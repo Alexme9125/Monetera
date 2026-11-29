@@ -1,0 +1,83 @@
+{
+  "id": "banking",
+  "category": "finance",
+  "order": 20,
+  "title": "银行、商会与终端",
+  "summary": "工业 ATM 存取款与自动找零、多人商会共享账户与邀请码，以及商业通讯终端的充电与远程绑定。",
+  "icon": "mnera:atm_machine",
+  "tags": ["mnera", "atm", "bank", "company", "guild", "terminal", "银行", "工业ATM机", "商会", "通讯终端"],
+  "item_bindings": [
+    "mnera:atm_machine",
+    "mnera:comm_terminal"
+  ],
+  "sections": [
+    {
+      "id": "atm",
+      "title": "工业 ATM 存取与零手续费找零",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:atm_machine> 使用纯原版材料即可合成，是管理银行资金、换钞与给终端充电的核心设备。所有存取款与面额兑换均§e免收手续费§r。"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "§e灵活存取§r：可将硬币逐堆存入，或点击§b全部存入§r一键将背包所有通用货币（含 mhera:coin）入账。",
+            "§e指定取款与自动找零§r：既可按固定面额取钞，也可输入任意 UC 金额，由机器按从大到小的最优面额组合自动出钞找零。",
+            "§e32 条流水记录§r：界面保留最近 32 条存取、交易与转账流水，方便查账。"
+          ]
+        },
+        {
+          "type": "recipe",
+          "item": "mnera:atm_machine",
+          "title": "工业 ATM 机合成"
+        }
+      ]
+    },
+    {
+      "id": "company",
+      "title": "商会共享账户、邀请码与转账",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "每位玩家首次使用 ATM 时会自动获得独立的§e个人账户§r。多人联机合资经营时，可在 ATM 的商会页创建§b商会共享账户§r："
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "§e邀请码入伙§r：创建商会后会生成专属邀请码，队友输入邀请码即可加入共同存取与结算（每人最多加入或创建 16 个商会）。",
+            "§e一键切换结算账户§r：在 ATM 或商业通讯终端中可随时切换当前结算账户（个人 / 商会），合作村庄的自动履约打款也会直接入账至当前选定账户。",
+            "§e即时 1:1 转账§r：支持向任意玩家个人账户或商会共享账户实时转账。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "terminal",
+      "title": "商业通讯终端充电与远程绑定",
+      "blocks": [
+        {
+          "type": "item_showcase",
+          "title": "金融与远程通讯设备",
+          "items": [
+            { "item": "mnera:atm_machine", "label": "工业ATM机" },
+            { "item": "mnera:comm_terminal", "label": "商业通讯终端" }
+          ]
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "§e多渠道充电§r：§<item;mnera:comm_terminal> 最大电量 §e20,000 EU（80,000 FE）§r。放入 ATM 右侧充电槽即可补电（ATM 兼容 EU、FE 与煤炭/红石燃料兜底，纯原版也可充电）；此外还可在工业铸币机槽位 4 或 MHERA 储电箱/充电座充电。",
+            "§e绑定村庄§r：手持充好电的终端§b潜行右键§r §<link;mnera:cooperation#mayor;村庄合作枢纽> 即可绑定，单台终端最多绑定 §e16 座§r 村庄。",
+            "§e跨区块远程运营§r：在任意地点右键终端即可查看库存余量、CPI 走势图、切换自动履约并执行远程银行结算（打开终端 20 EU，单笔买卖 50 EU，发起村庄升级/扩建/援建 100 EU），目标村庄未加载区块也能虚拟完成结算。"
+          ]
+        },
+        {
+          "type": "recipe",
+          "item": "mnera:comm_terminal",
+          "title": "商业通讯终端合成"
+        }
+      ]
+    }
+  ]
+}
