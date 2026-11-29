@@ -1,0 +1,78 @@
+{
+  "id": "cooperation",
+  "category": "villages",
+  "order": 10,
+  "title": "Village Cooperation Hub",
+  "summary": "Mayor election and startup requirements, 1,000-slot Inbound/Outbound warehouse zones, Auto-Fulfill, and Chunk Loading Upgrade integration.",
+  "icon": "mnera:cooperation_hub",
+  "tags": ["mnera", "village", "mayor", "cooperation_hub", "auto_fulfill", "warehouse"],
+  "item_bindings": [
+    "mnera:cooperation_hub"
+  ],
+  "sections": [
+    {
+      "id": "mayor",
+      "title": "Mayor Election & Partnership Requirements",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "Any village with a Vanilla Bell (minecraft:bell) and at least §e2 villagers§r within a §e48-block§r radius automatically elects an adult villager wearing a golden §6[Mayor]§r title. Villages with 0–1 villagers never elect a Mayor; if a Mayor dies while at least 2 villagers remain, a successor is elected immediately."
+        },
+        {
+          "type": "table",
+          "headers": ["Default Requirement", "Amount", "Notes"],
+          "rows": [
+            ["Startup Capital", "100 UC", "Paid via cash or bank balance; credited into the village treasury"],
+            ["Any Logs (#minecraft:logs)", "32", "Any wood species"],
+            ["Iron Ingots (#ingots/iron)", "16", "Basic metal supply"],
+            ["Basic Food", "32", "Bread, baked potatoes, cooked meat, carrots, etc."]
+          ]
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "§eBell Transformation§r: Signing the partnership turns the Bell into a blast-proof (resistance 3,600,000, protected against normal mining) §<item;mnera:cooperation_hub>. Local villagers disable emerald trading and shift all commerce to bulk UC orders.",
+            "§eSafe Relocation & Persistence§r: Only the owner, a company admin, or an OP can pack up the Hub for relocation or terminate the partnership in Settings. Even if a raid wipes out every villager, all data and 1,000 warehouse slots remain safe and resume once >= 2 villagers return."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warehouse",
+      "title": "1,000-Slot Inbound & Outbound Zones",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "The Hub provides a §e1,000-slot§r paginated, searchable warehouse strictly split into two loop-free §e500-slot§r zones for pipes, hoppers, and logistics stations:"
+        },
+        {
+          "type": "table",
+          "headers": ["Warehouse Zone", "Slot Range", "External Automation Rule", "Purpose"],
+          "rows": [
+            ["Inbound Zone", "Slots 0–499", "Insert ONLY (never extracted externally)", "Deliver goods for village buy orders and expansion requests"],
+            ["Outbound Zone", "Slots 500–999", "Extract ONLY (never inserted externally)", "Receive purchased goods for pipes or TRERA stations to pull out"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "automation",
+      "title": "Auto-Fulfill & Chunk Loading Synergy",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "§eAuto-Fulfill§r: Enable Auto-Fulfill on any buy or expansion order and the Hub checks Inbound slots every §e40 ticks§r (2 seconds), automatically consuming delivered items and paying your active bank account.",
+            "§bTRERA & MHERA Upgrades§r: The Hub features §e2 upgrade slots§r accepting Transitera's §<link;trera:stations#upgrades;Chunk Loading Upgrade> (trera:chunk_loading_upgrade) to force-load a §e3x3 chunk area§r for unattended pipe/boat/drone transfer, plus MHERA Ejector and Pulling upgrades."
+          ]
+        },
+        {
+          "type": "callout",
+          "style": "tip",
+          "title": "Virtual Background Operations",
+          "text": "Remote Comm Terminal trades, weekly order restocks, and macro economy updates run virtually even when village chunks are unloaded; you only need a Chunk Loading Upgrade when physical pipes or TRERA vehicles must load/unload while you are away."
+        }
+      ]
+    }
+  ]
+}

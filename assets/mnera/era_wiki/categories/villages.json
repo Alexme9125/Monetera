@@ -1,0 +1,10 @@
+{
+  "id": "villages",
+  "parent": "",
+  "order": 20,
+  "icon": "mnera:cooperation_hub",
+  "title": {
+    "zh_cn": "村庄与宏观经济",
+    "en_us": "Villages & Economy"
+  }
+}

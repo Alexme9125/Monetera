@@ -1,0 +1,16 @@
+{
+  "id": "mnera",
+  "required_mod": "mnera",
+  "order": 40,
+  "icon": "mnera:coin_100",
+  "accent_color": "#F59E0B",
+  "title": {
+    "zh_cn": "经贸纪元",
+    "en_us": "Monetera"
+  },
+  "subtitle": {
+    "zh_cn": "金属铸币、工业银行、村庄商贸与宏观经济指南",
+    "en_us": "Minting, Industrial Banking, Village Trade & Macro Economy Guide"
+  },
+  "landing_entry": "mnera:minting"
+}
