@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real Forge 1.19.2 Dedicated Server + Graphical Client (1280x720) Joint Test runner for TyC2."""
+"""Real Forge 1.19.2 Dedicated Server + Graphical Client (1280x720) Joint Test runner for Monetera."""
 
 import argparse
 import hashlib
@@ -18,18 +18,18 @@ import time
 ERROR_PATTERNS = [
     re.compile(r"MixinApplyError|InvalidMixinException|MixinTransformerError|MixinPrepareError", re.IGNORECASE),
     re.compile(r"Critical injection failure", re.IGNORECASE),
-    re.compile(r"Failed to load mod.*tyc2", re.IGNORECASE),
-    re.compile(r"\[tyc2[^\]]*\]/\w*ERROR", re.IGNORECASE),
-    re.compile(r"ERROR.*com\.tycooncraft\.tyc2", re.IGNORECASE),
-    re.compile(r"ERROR.*tyc2\.mixins\.json", re.IGNORECASE),
-    re.compile(r"\[TYC2-QA\] FAIL", re.IGNORECASE),
+    re.compile(r"Failed to load mod.*mnera", re.IGNORECASE),
+    re.compile(r"\[mnera[^\]]*\]/\w*ERROR", re.IGNORECASE),
+    re.compile(r"ERROR.*com\.monetera\.mnera", re.IGNORECASE),
+    re.compile(r"ERROR.*mnera\.mixins\.json", re.IGNORECASE),
+    re.compile(r"\[MNERA-QA\] FAIL", re.IGNORECASE),
     re.compile(r"Encountered an unexpected exception", re.IGNORECASE),
     re.compile(r"Crash report saved to", re.IGNORECASE),
-    re.compile(r"Missing texture.*tyc2", re.IGNORECASE),
-    re.compile(r"Unable to load model.*tyc2", re.IGNORECASE),
-    re.compile(r"Missing model.*tyc2", re.IGNORECASE),
+    re.compile(r"Missing texture.*mnera", re.IGNORECASE),
+    re.compile(r"Unable to load model.*mnera", re.IGNORECASE),
+    re.compile(r"Missing model.*mnera", re.IGNORECASE),
     re.compile(r"Using missing texture, unable to load mnera:", re.IGNORECASE),
-    re.compile(r"FileNotFoundException.*tyc2", re.IGNORECASE),
+    re.compile(r"FileNotFoundException.*mnera", re.IGNORECASE),
     re.compile(
         r"java\.lang\.(NoSuchMethodError|NoSuchFieldError|NoClassDefFoundError|ClassNotFoundException|VerifyError|IncompatibleClassChangeError|AbstractMethodError)",
         re.IGNORECASE,
@@ -84,8 +84,8 @@ def stream_proc(proc: subprocess.Popen, log_file: Path, tag: str) -> None:
             out.flush()
             s = line.rstrip("\r\n")
             if (
-                "[TYC2-" in s
-                or "TycoonCraft" in s
+                "[MNERA-" in s
+                or "Monetera" in s
                 or "ERROR]" in s
                 or "FATAL]" in s
                 or "Missing texture" in s
@@ -103,7 +103,7 @@ def stream_proc(proc: subprocess.Popen, log_file: Path, tag: str) -> None:
 def build_jvm_cmd(spec: dict, extra_jvm: list, extra_args: list, xmx: str) -> list:
     jvm = [
         a for a in spec["jvm"]
-        if not a.startswith("-Dtyc2.qa.mode=") and not a.startswith("-Dtyc2.qa.profile=")
+        if not a.startswith("-Dmnera.qa.mode=") and not a.startswith("-Dmnera.qa.profile=")
     ]
     jvm.extend(extra_jvm)
     if not any(a.startswith("-Xmx") for a in jvm):
@@ -122,10 +122,10 @@ def build_jvm_cmd(spec: dict, extra_jvm: list, extra_args: list, xmx: str) -> li
 
 def stage_mods(manifest: dict, mods_dir: Path, profile: str) -> None:
     mods_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(manifest["tyc2ModJar"], mods_dir / Path(manifest["tyc2ModJar"]).name)
+    shutil.copyfile(manifest["mneraModJar"], mods_dir / Path(manifest["mneraModJar"]).name)
     if profile == "enhanced":
-        shutil.copyfile(manifest["ic2ModJar"], mods_dir / Path(manifest["ic2ModJar"]).name)
-        shutil.copyfile(manifest["lc2ModJar"], mods_dir / Path(manifest["lc2ModJar"]).name)
+        shutil.copyfile(manifest["mheraModJar"], mods_dir / Path(manifest["mheraModJar"]).name)
+        shutil.copyfile(manifest["treraModJar"], mods_dir / Path(manifest["treraModJar"]).name)
 
 
 def prepare_server_dir(manifest: dict, run_dir: Path, profile: str, port: int) -> None:
@@ -220,9 +220,9 @@ def main() -> int:
     server_cmd = build_jvm_cmd(
         server_spec,
         [
-            "-Dtyc2.qa.mode=live_server",
-            f"-Dtyc2.qa.profile={args.profile}",
-            f"-Dtyc2.live.lang={args.lang}",
+            "-Dmnera.qa.mode=live_server",
+            f"-Dmnera.qa.profile={args.profile}",
+            f"-Dmnera.live.lang={args.lang}",
         ],
         [],
         "2048M",
@@ -232,7 +232,7 @@ def main() -> int:
         server_env[str(k)] = str(v)
 
     print(
-        f"\n[TYC2-LIVE] === Starting Forge 1.19.2 Dedicated Server (profile={args.profile}, lang={args.lang}, port={port}) ===",
+        f"\n[MNERA-LIVE] === Starting Forge 1.19.2 Dedicated Server (profile={args.profile}, lang={args.lang}, port={port}) ===",
         flush=True,
     )
     start_time = time.monotonic()
@@ -268,7 +268,7 @@ def main() -> int:
             time.sleep(0.4)
 
         if server_proc.poll() is not None and not ready_marker.is_file():
-            print(f"[TYC2-LIVE] Server exited early (rc={server_proc.returncode}) before client launch!", flush=True)
+            print(f"[MNERA-LIVE] Server exited early (rc={server_proc.returncode}) before client launch!", flush=True)
         else:
             ready_props = parse_properties(ready_marker)
             live_port = int(ready_props.get("port", str(port)))
@@ -287,13 +287,13 @@ def main() -> int:
             client_cmd = build_jvm_cmd(
                 client_spec,
                 [
-                    "-Dtyc2.qa.mode=live_client",
-                    f"-Dtyc2.qa.profile={args.profile}",
-                    f"-Dtyc2.live.lang={args.lang}",
-                    f"-Dtyc2.live.port={live_port}",
-                    f"-Dtyc2.live.screenshotsDir={screenshots_dir.resolve()}",
+                    "-Dmnera.qa.mode=live_client",
+                    f"-Dmnera.qa.profile={args.profile}",
+                    f"-Dmnera.live.lang={args.lang}",
+                    f"-Dmnera.live.port={live_port}",
+                    f"-Dmnera.live.screenshotsDir={screenshots_dir.resolve()}",
                 ],
-                ["--username", "TyC2Tester", "--width", "1280", "--height", "720"],
+                ["--username", "MoneteraTester", "--width", "1280", "--height", "720"],
                 "2048M",
             )
             client_env = os.environ.copy()
@@ -301,7 +301,7 @@ def main() -> int:
                 client_env[str(k)] = str(v)
 
             print(
-                f"\n[TYC2-LIVE] === Starting Real Forge 1.19.2 Graphical Client (1280x720 -> 127.0.0.1:{live_port}) ===",
+                f"\n[MNERA-LIVE] === Starting Real Forge 1.19.2 Graphical Client (1280x720 -> 127.0.0.1:{live_port}) ===",
                 flush=True,
             )
             client_proc = subprocess.Popen(
@@ -354,7 +354,7 @@ def main() -> int:
 
     report_path = report_dir / f"live-client-server-{args.profile}-{args.lang}-report.properties"
     lines = [
-        f"# TycoonCraft 2 Forge 1.19.2 Live Client-Server Report ({args.profile}, lang={args.lang})",
+        f"# Monetera Forge 1.19.2 Live Client-Server Report ({args.profile}, lang={args.lang})",
         f"status={'PASSED' if overall_ok else 'FAILED'}",
         f"profile={args.profile}",
         f"lang={args.lang}",
@@ -372,32 +372,32 @@ def main() -> int:
     report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     elapsed = time.monotonic() - start_time
-    print("\n[TYC2-LIVE] ==============================================", flush=True)
-    print(f"[TYC2-LIVE] Forge 1.19.2 Client-Server ({args.profile}, {args.lang}): {'PASSED' if overall_ok else 'FAILED'} ({elapsed:.1f}s)", flush=True)
+    print("\n[MNERA-LIVE] ==============================================", flush=True)
+    print(f"[MNERA-LIVE] Forge 1.19.2 Client-Server ({args.profile}, {args.lang}): {'PASSED' if overall_ok else 'FAILED'} ({elapsed:.1f}s)", flush=True)
     print(
-        f"[TYC2-LIVE] Server: rc={srv_rc}, status={srv_props.get('status', 'MISSING')}, "
+        f"[MNERA-LIVE] Server: rc={srv_rc}, status={srv_props.get('status', 'MISSING')}, "
         f"passed={srv_props.get('passedChecks', '0')}, logErrors={len(srv_errors)}",
         flush=True,
     )
     print(
-        f"[TYC2-LIVE] Client: rc={cli_rc}, status={cli_props.get('status', 'MISSING')}, "
+        f"[MNERA-LIVE] Client: rc={cli_rc}, status={cli_props.get('status', 'MISSING')}, "
         f"passed={cli_props.get('passedChecks', '0')}, logErrors={len(cli_errors)}",
         flush=True,
     )
-    for png in sorted(screenshots_dir.glob(f"tyc2_1192_{args.profile}_{args.lang}_*.png")):
+    for png in sorted(screenshots_dir.glob(f"mnera_1192_{args.profile}_{args.lang}_*.png")):
         print(f"  Screenshot: {png.resolve()} ({png.stat().st_size} bytes)", flush=True)
     if srv_errors:
-        print("[TYC2-LIVE] Server log errors:", flush=True)
+        print("[MNERA-LIVE] Server log errors:", flush=True)
         for e in srv_errors[:30]:
             print(f"  - {e}", flush=True)
     if cli_errors:
-        print("[TYC2-LIVE] Client log errors:", flush=True)
+        print("[MNERA-LIVE] Client log errors:", flush=True)
         for e in cli_errors[:30]:
             print(f"  - {e}", flush=True)
     if not overall_ok:
         for fp in (server_dir / "live-server-failure.txt", client_dir / "live-client-failure.txt"):
             if fp.is_file():
-                print(f"\n[TYC2-LIVE] Contents of {fp}:", flush=True)
+                print(f"\n[MNERA-LIVE] Contents of {fp}:", flush=True)
                 print(fp.read_text(encoding="utf-8", errors="replace"), flush=True)
         return 1
     return 0

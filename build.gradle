@@ -4,7 +4,7 @@ plugins {
 }
 
 allprojects {
-    group = 'com.tycooncraft.tyc2'
+    group = 'com.monetera.mnera'
     version = rootProject.property('mod_version')
     repositories {
         mavenCentral()

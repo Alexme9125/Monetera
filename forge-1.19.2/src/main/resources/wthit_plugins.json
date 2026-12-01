@@ -1,8 +1,8 @@
 {
   "mnera:telemetry": {
     "entrypoints": {
-      "common": "com.tycooncraft.tyc2.forge.compat.TyC2WthitPlugin",
-      "client": "com.tycooncraft.tyc2.forge.compat.TyC2WthitPlugin"
+      "common": "com.monetera.mnera.forge.compat.MneraWthitPlugin",
+      "client": "com.monetera.mnera.forge.compat.MneraWthitPlugin"
     },
     "side": "*",
     "required": [

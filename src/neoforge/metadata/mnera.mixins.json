@@ -1,14 +1,14 @@
 {
   "required": false,
   "minVersion": "0.8",
-  "package": "com.tycooncraft.tyc2.mixin",
-  "plugin": "com.tycooncraft.tyc2.mixin.TyC2MixinPlugin",
+  "package": "com.monetera.mnera.mixin",
+  "plugin": "com.monetera.mnera.mixin.MneraMixinPlugin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
-    "Ic2CableBlockMixin",
-    "Ic2PortableGearMixin",
-    "Ic2ProcessingRecipesMixin",
-    "Ic2WorkshopRecipesMixin"
+    "MheraCableBlockMixin",
+    "MheraPortableGearMixin",
+    "MheraProcessingRecipesMixin",
+    "MheraWorkshopRecipesMixin"
   ],
   "injectors": {
     "defaultRequire": 0

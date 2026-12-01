@@ -4,7 +4,7 @@ license="GPL-3.0-only"
 
 [[mods]]
 modId="mnera_qa"
-version="2.0.0"
+version="2.0.1"
 displayName="Monetera Forge 1.19.2 QA"
 description="Live dedicated-server and graphical client-server verification harness for Monetera on Forge 1.19.2."
 

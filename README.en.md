@@ -6,26 +6,26 @@
 
 Monetera (`mnera`) is a Minecraft mod built around currency minting, personal and company banking, village trade hubs, dynamic macro prices, and automated village expansion. It runs standalone in plain Vanilla Minecraft with no required dependencies.
 
-If you also install [Machinera (`mhera`)](https://github.com/spectrum527/Machinera) or [Transitera (`trera`)](https://github.com/spectrum527/Transitera), optional integration activates automatically: the Industrial Minting Machine connects directly to EU cables and accepts MHERA upgrades, `1x` coins unify onto `mhera:coin`, MHERA alloys, iridium shards, and crops enter village trade, and the Cooperation Hub supports TRERA chunk loading and automated cargo routes.
+If you also install [Machinera (`mhera`)](https://github.com/spectrum527/Machinera) or [Transitera (`trera`)](https://github.com/spectrum527/Transitera), optional integration activates automatically: the Industrial Minting Machine connects directly to EU cables and accepts Machinera upgrades, `1x` coins unify onto `mhera:coin`, Machinera alloys, iridium shards, and crops enter village trade, and the Cooperation Hub supports Transitera chunk loading and automated cargo routes.
 
 ## Downloads and installation
 
 Pick the JAR that matches your Minecraft version and mod loader, then drop it into your instance's `mods/` folder. Multiplayer requires the mod on both client and server.
 
-[v2.0.0 Release Notes](https://github.com/Alexme9125/Monetera/releases/tag/v2.0.0) · [SHA-256 Checksums](https://github.com/Alexme9125/Monetera/releases/download/v2.0.0/SHA256SUMS.txt) · [Live Server & Client-Server Field Test Report](docs/FIELD_TEST_REPORT.md) · [Design Specification](docs/DESIGN.md)
+[v2.0.1 Release Notes](https://github.com/Alexme9125/Monetera/releases/tag/v2.0.1) · [SHA-256 Checksums](https://github.com/Alexme9125/Monetera/releases/download/v2.0.1/SHA256SUMS.txt) · [Live Server & Client-Server Field Test Report](docs/FIELD_TEST_REPORT.md) · [Design Specification](docs/DESIGN.md)
 
 | Minecraft | Loader | Java | Download |
 | --- | --- | ---: | --- |
-| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.0.0/mnera-forge-1.19.2-2.0.0.jar) |
-| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.0.0/mnera-neoforge-1.21.1-2.0.0.jar) |
-| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.0.0/mnera-neoforge-26.1.2-2.0.0.jar) |
-| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.0.0/mnera-neoforge-26.2-2.0.0.jar) |
+| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.0.1/mnera-forge-1.19.2-2.0.1.jar) |
+| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.0.1/mnera-neoforge-1.21.1-2.0.1.jar) |
+| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.0.1/mnera-neoforge-26.1.2-2.0.1.jar) |
+| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.0.1/mnera-neoforge-26.2-2.0.1.jar) |
 
-> **v2.0.0 update**: Polished English and Chinese item tooltips, EMI info pages, and trade UI copy for in-world immersion (removing meta/design phrasing), and gated the `1x` coin compatibility line so it only appears when MHERA is installed.
+> **v2.0.1 update**: Polished English and Chinese item tooltips, EMI info pages, and trade UI copy for in-world immersion (removing meta/design phrasing), and gated the `1x` coin compatibility line so it only appears when Machinera is installed.
 
-MNERA detects optional companion mods at startup and ignores any you do not install.
+Monetera detects optional companion mods at startup and ignores any you do not install.
 
-- Industry and logistics: [Machinera (`mhera` v2.0.0+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Transitera (`trera` v2.0.0+)](https://github.com/spectrum527/Transitera)
+- Industry and logistics: [Machinera (`mhera` v2.0.1+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Transitera (`trera` v2.0.1+)](https://github.com/spectrum527/Transitera)
 - Seasons and farming: Serene Seasons, Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery
 - HUD and recipe viewers: The One Probe, Jade, WTHIT, JEI, EMI
 
@@ -41,12 +41,12 @@ Place furnace fuel such as coal, charcoal, or planks in the bottom fuel slot and
 
 Once you have power generation, upgrade the Primitive Minting Machine into an Industrial Minting Machine (`mnera:mint_machine`):
 
-- With MHERA installed, the crafting recipe switches to MHERA parts (`mhera:machine`, `mhera:circuit`, `mhera:electric_motor`, and `mhera:iron_plate` around your Primitive Minting Machine).
-- Without MHERA, the crafting recipe switches to iron blocks, redstone blocks, a diamond, gold ingots, and pistons around your Primitive Minting Machine, ready for FE tech mods.
+- With Machinera installed, the crafting recipe switches to Machinera parts (`mhera:machine`, `mhera:circuit`, `mhera:electric_motor`, and `mhera:iron_plate` around your Primitive Minting Machine).
+- Without Machinera, the crafting recipe switches to iron blocks, redstone blocks, a diamond, gold ingots, and pistons around your Primitive Minting Machine, ready for FE tech mods.
 
-The Industrial Minting Machine is strictly electric and does not burn coal. It accepts MHERA EU cables (`16,000 EU` base buffer, LV `32 EU/t`), standard Forge/NeoForge FE (`1 EU = 4 FE`), and rechargeable or single-use MHERA/FE batteries in Slot 3. It runs at full `1.0x` speed, mints every denomination from `1x` to `1000x` along with MHERA and tagged `#c:ingots/*` or `#forge:ingots/*` alloys, accepts four MHERA upgrades (Overclocker, Transformer, Energy Storage, Ejector, Pulling), and charges a Comm Terminal in Slot 4.
+The Industrial Minting Machine is strictly electric and does not burn coal. It accepts Machinera EU cables (`16,000 EU` base buffer, LV `32 EU/t`), standard Forge/NeoForge FE (`1 EU = 4 FE`), and rechargeable or single-use Machinera/FE batteries in Slot 3. It runs at full `1.0x` speed, mints every denomination from `1x` to `1000x` along with Machinera and tagged `#c:ingots/*` or `#forge:ingots/*` alloys, accepts four Machinera upgrades (Overclocker, Transformer, Energy Storage, Ejector, Pulling), and charges a Comm Terminal in Slot 4.
 
-When MHERA is installed, both minting machines and the ATM output `mhera:coin` as the standard `1x` coin, while still accepting `mnera:coin_1` at 1:1. MHERA's Metal Former cutting recipe from iron casing to `mhera:coin` is disabled by default (configurable in `config/mnera/general.json`) so all newly minted money is counted in the world's money supply.
+When Machinera is installed, both minting machines and the ATM output `mhera:coin` as the standard `1x` coin, while still accepting `mnera:coin_1` at 1:1. Machinera's Metal Former cutting recipe from iron casing to `mhera:coin` is disabled by default (configurable in `config/mnera/general.json`) so all newly minted money is counted in the world's money supply.
 
 ### Set up banking and a comm terminal
 
@@ -54,7 +54,7 @@ Craft an Industrial ATM (`mnera:atm_machine`) from iron ingots, glass panes, gol
 
 Every player gets a personal bank account automatically. On multiplayer servers, you can also create a named company account, generate an invite code for teammates, switch your active settlement account between personal and company, send 1:1 transfers to players or companies, and inspect the last `32` transactions.
 
-Next, craft a handheld Commerce Comm Terminal (`mnera:comm_terminal`, capacity `20,000 EU` or `80,000 FE`). Recharge it in the ATM's right-side charging slot. Because the ATM accepts EU, FE, and coal or redstone fuel as a fallback, standalone Vanilla players can always recharge their terminal. With MHERA installed, the terminal also charges inside BatBoxes, CESUs, MFEs, MFSUs, and charge pads.
+Next, craft a handheld Commerce Comm Terminal (`mnera:comm_terminal`, capacity `20,000 EU` or `80,000 FE`). Recharge it in the ATM's right-side charging slot. Because the ATM accepts EU, FE, and coal or redstone fuel as a fallback, standalone Vanilla players can always recharge their terminal. With Machinera installed, the terminal also charges inside BatBoxes, CESUs, MFEs, MFSUs, and charge pads.
 
 ### Negotiate with a village mayor
 
@@ -72,22 +72,22 @@ Open the Cooperation Hub to browse village sell orders (goods you buy from the v
 
 The Hub's `1,000`-slot paginated warehouse (with search) is divided into two separate `500`-slot halves so pipes and logistics blocks never pull back what they just delivered:
 
-- Inbound zone (slots `0` to `499`): external pipes, hoppers, MHERA Pulling Upgrades, and TRERA Smart Ports or Cargo Stations can insert here only. Delivered goods satisfy village buy orders and expansion material requests.
-- Outbound zone (slots `500` to `999`): goods you buy from the village land here, and external pipes, hoppers, MHERA Ejector Upgrades, and TRERA stations can extract from here only.
+- Inbound zone (slots `0` to `499`): external pipes, hoppers, Machinera Pulling Upgrades, and Transitera Smart Ports or Cargo Stations can insert here only. Delivered goods satisfy village buy orders and expansion material requests.
+- Outbound zone (slots `500` to `999`): goods you buy from the village land here, and external pipes, hoppers, Machinera Ejector Upgrades, and Transitera stations can extract from here only.
 
 Turn on Auto-Fulfill for any buy or expansion order and the Hub checks the Inbound zone every `40` ticks, consuming delivered items and paying your active bank account automatically.
 
-To manage villages from anywhere, sneak and right-click a Hub with a charged Comm Terminal to bind it (up to `16` villages per terminal). Right-click the terminal in the air to switch villages, check stock counts, run bank-settled trades (`50 EU` per trade), toggle Auto-Fulfill, read the CPI chart, or trigger upgrades and expansions (`100 EU`). Remote banking and order timers run virtually even when the village chunk is unloaded. If you also want pipes or TRERA boats and drones to keep moving cargo while you are away, place `trera:chunk_loading_upgrade` in one of the Hub's two upgrade slots to keep a `3x3` chunk area loaded.
+To manage villages from anywhere, sneak and right-click a Hub with a charged Comm Terminal to bind it (up to `16` villages per terminal). Right-click the terminal in the air to switch villages, check stock counts, run bank-settled trades (`50 EU` per trade), toggle Auto-Fulfill, read the CPI chart, or trigger upgrades and expansions (`100 EU`). Remote banking and order timers run virtually even when the village chunk is unloaded. If you also want pipes or Transitera boats and drones to keep moving cargo while you are away, place `trera:chunk_loading_upgrade` in one of the Hub's two upgrade slots to keep a `3x3` chunk area loaded.
 
 ### Village levels, inflation, seasons, and expansion
 
-Villages grow from Lv 1 to Lv 10 once they meet three targets in the Hub's Growth tab: population, cumulative trade volume, and village treasury balance (upgrading spends part of the village treasury). Low-level villages (Lv 1 to 3) mostly sell crops, wool, leather, and mob drops while buying coal, ores, and basic ingots. High-level villages (Lv 7 to 10) buy cooked meals and gourmet dishes while selling high-tier enchanted books and alloys, with Lv 10 unlocking Iridium Shards (or Ancient Debris when MHERA is absent). By default, offered goods stay below the player's or company's current industrial tier so villages do not skip your progression.
+Villages grow from Lv 1 to Lv 10 once they meet three targets in the Hub's Growth tab: population, cumulative trade volume, and village treasury balance (upgrading spends part of the village treasury). Low-level villages (Lv 1 to 3) mostly sell crops, wool, leather, and mob drops while buying coal, ores, and basic ingots. High-level villages (Lv 7 to 10) buy cooked meals and gourmet dishes while selling high-tier enchanted books and alloys, with Lv 10 unlocking Iridium Shards (or Ancient Debris when Machinera is absent). By default, offered goods stay below the player's or company's current industrial tier so villages do not skip your progression.
 
 Prices move with a global Consumer Price Index (CPI) driven by total money supply `M` against rolling goods circulation `Q`, adjusted by each village's cash reserve, per-item supply and demand, season, and biome specialty (clamped between `0.25x` and `4.00x`). Heavy minting without trade pushes CPI up into inflation. Steady trading combined with village upgrade costs, expansion budgets, and daily municipal upkeep drains excess money and brings prices down. Both the Hub and the Comm Terminal display a `48`-point CPI line chart.
 
-When Serene Seasons or Ecliptic Seasons is installed, farming villages sell in-season harvests at `0.75x` price and double volume. Once a crop goes out of season, especially in winter, villages stop selling it and post `1.45x` to `1.75x` buy orders instead, so you can stockpile harvests and sell them in the off-season. Farmer's Delight, Kaleidoscope Cookery, and MHERA crops and dishes join the catalog automatically when those mods are present.
+When Serene Seasons or Ecliptic Seasons is installed, farming villages sell in-season harvests at `0.75x` price and double volume. Once a crop goes out of season, especially in winter, villages stop selling it and post `1.45x` to `1.75x` buy orders instead, so you can stockpile harvests and sell them in the off-season. Farmer's Delight, Kaleidoscope Cookery, and Machinera crops and dishes join the catalog automatically when those mods are present.
 
-Partnered villages also post periodic expansion material orders. Once supplied, the village builds outward `2` blocks every `3` ticks from the ground up using templates tailored to its biome (Plains, Desert, Savanna, Taiga, Snowy, Jungle, or Swamp — 7 biome palettes): roads and streetlights, crop farms, animal ranches, cottages, larger homes, multi-story townhouses, and open waterfront piers or helipad plazas sized for TRERA ports and drone stations. The builder checks live terrain and a player-placed block tracker so it never overwrites player builds, chests, machines, pipes, or existing village structures. Finished houses attract new villagers automatically. You can pause expansion or adjust the allowed radius (`10` to `72` blocks) anytime in the Hub settings.
+Partnered villages also post periodic expansion material orders. Once supplied, the village builds outward `2` blocks every `3` ticks from the ground up using templates tailored to its biome (Plains, Desert, Savanna, Taiga, Snowy, Jungle, or Swamp — 7 biome palettes): roads and streetlights, crop farms, animal ranches, cottages, larger homes, multi-story townhouses, and open waterfront piers or helipad plazas sized for Transitera ports and drone stations. The builder checks live terrain and a player-placed block tracker so it never overwrites player builds, chests, machines, pipes, or existing village structures. Finished houses attract new villagers automatically. You can pause expansion or adjust the allowed radius (`10` to `72` blocks) anytime in the Hub settings.
 
 #### Village Aid Construction and Low-Unemployment Bonus
 
@@ -114,8 +114,8 @@ Built-in commands (the last six require OP):
 Modpack authors and developers can extend the mod through three layers:
 
 1. Datapack JSON (supports `/reload`): add or override `data/<namespace>/mnera/goods/*.json`, `mint_recipes/*.json` (supports `#ingots/*` tags), `seasons/*.json`, `levels/*.json`, and `workplaces/*.json`.
-2. External config folder (created on first launch): edit `config/mnera/general.json` (toggle MHERA Metal Former coin blocking, negotiation costs, CPI bounds, refresh/expansion timers, aid/unemployment tuning, and modded profession blacklist), or add entries to `custom_goods.json`, `custom_mint_recipes.json`, and `custom_workplaces.json` and run `/mnera reload`.
-3. Public Java API: use `com.tycooncraft.tyc2.api.TyC2RegistryApi` to register custom goods, minting recipes, aided workplaces (`registerWorkplace`), season providers, and industrial tier detectors from another mod.
+2. External config folder (created on first launch): edit `config/mnera/general.json` (toggle Machinera Metal Former coin blocking, negotiation costs, CPI bounds, refresh/expansion timers, aid/unemployment tuning, and modded profession blacklist), or add entries to `custom_goods.json`, `custom_mint_recipes.json`, and `custom_workplaces.json` and run `/mnera reload`.
+3. Public Java API: use `com.monetera.mnera.api.MneraRegistryApi` to register custom goods, minting recipes, aided workplaces (`registerWorkplace`), season providers, and industrial tier detectors from another mod.
 
 ## Building from source
 
@@ -130,16 +130,16 @@ This repository builds all four targets: Forge `1.19.2` and NeoForge `1.21.1`, `
 | JDK 25 | OpenJDK 25 | NeoForge `26.1.2` and NeoForge `26.2` |
 | Python 3 | 3.10+ | Cross-version resource generation and JAR audit (install Pillow only if regenerating textures) |
 
-### Place compile-only MHERA JARs in `.mhera-deps/`
+### Place compile-only Machinera JARs in `.mhera-deps/`
 
-MHERA is optional at runtime, but compiling the isolated soft-integration bridges requires the four MHERA `v2.0.0` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) v2.0.0 release](https://github.com/spectrum527/Machinera/releases/tag/v2.0.0) and place them in `.mhera-deps/` at the repository root with these exact filenames:
+Machinera is optional at runtime, but compiling the isolated soft-integration bridges requires the four Machinera `v2.0.1` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) v2.0.1 release](https://github.com/spectrum527/Machinera/releases/tag/v2.0.1) and place them in `.mhera-deps/` at the repository root with these exact filenames:
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-2.0.0.jar
-├── mhera-neoforge-1.21.1-2.0.0.jar
-├── mhera-neoforge-26.1.2-2.0.0.jar
-└── mhera-neoforge-26.2-2.0.0.jar
+├── mhera-forge-1.19.2-2.0.1.jar
+├── mhera-neoforge-1.21.1-2.0.1.jar
+├── mhera-neoforge-26.1.2-2.0.1.jar
+└── mhera-neoforge-26.2-2.0.1.jar
 ```
 
 ### Build all four targets
@@ -156,27 +156,27 @@ JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 build reobfJar
 
 Built JARs appear at:
 
-- Forge 1.19.2: `forge-1.19.2/build/libs/mnera-forge-1.19.2-2.0.0.jar`
-- NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-2.0.0.jar`
-- NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-2.0.0.jar`
-- NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-2.0.0.jar`
+- Forge 1.19.2: `forge-1.19.2/build/libs/mnera-forge-1.19.2-2.0.1.jar`
+- NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-2.0.1.jar`
+- NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-2.0.1.jar`
+- NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-2.0.1.jar`
 
 ### Run static audits and live QA (optional)
 
-Verify assets, conditional recipes, and zero hard MHERA dependencies across all four built JARs:
+Verify assets, conditional recipes, and zero hard Machinera dependencies across all four built JARs:
 
 ```sh
 python3 src/qa/audit_jars.py
 ```
 
-To run the full standalone and MHERA+TRERA live dedicated-server QA suites, also place the matching TRERA `v1.1.0` JAR into `.mhera-deps/` (or pass `-Plc2Jar=/path/to/lc2.jar`):
+To run the full standalone and Machinera+Transitera live dedicated-server QA suites, also place the matching Transitera `v2.0.1` JAR into `.mhera-deps/` (or pass `-PtreraJar=/path/to/trera.jar`):
 
 ```sh
 # NeoForge (swap 1.21.1 for 26.1.2 or 26.2 as needed)
-./gradlew --init-script src/qa/neoforge-init.gradle :neoforge:1.21.1:tyc2QaAll
+./gradlew --init-script src/qa/neoforge-init.gradle :neoforge:1.21.1:mneraQaAll
 
 # Forge 1.19.2
-JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 runTyc2QaAll
+JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 runMneraQaStandalone / runMneraQaEnhanced
 ```
 
 ## License

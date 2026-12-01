@@ -3,7 +3,7 @@ plugins {
     id 'net.minecraftforge.gradle'
 }
 
-group = 'com.tycooncraft.tyc2'
+group = 'com.monetera.mnera'
 version = project.property('mod_version')
 base.archivesName = "mnera-forge-${minecraft_version}"
 
@@ -48,7 +48,7 @@ minecraft {
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-    compileOnly fg.deobf("com.industrialage.ia2:mhera-forge-1.19.2:${mhera_version}")
+    compileOnly fg.deobf("com.machinera.mhera:mhera-forge-1.19.2:${mhera_version}")
     compileOnly(fg.deobf("maven.modrinth:wthit:FuMynGus")) { transitive = false }
     compileOnly(fg.deobf("maven.modrinth:emi:lvh62wOB")) { transitive = false }
 }

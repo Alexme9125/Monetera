@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a real graphical Minecraft Client connected to a Dedicated Server for TyC2 NeoForge Joint QA."""
+"""Run a real graphical Minecraft Client connected to a Dedicated Server for Monetera NeoForge Joint QA."""
 
 from __future__ import annotations
 
@@ -61,14 +61,14 @@ class LiveJointSession:
         (self.server_dir / "mods").mkdir(parents=True)
         (self.client_dir / "mods").mkdir(parents=True)
 
-        tyc2_jar = Path(self.manifest["tyc2Jar"])
-        ic2_jar = Path(self.manifest["ic2Jar"])
-        lc2_jar = Path(self.manifest["lc2Jar"])
+        mnera_jar = Path(self.manifest["mneraJar"])
+        mhera_jar = Path(self.manifest["mheraJar"])
+        trera_jar = Path(self.manifest["treraJar"])
         for side_dir in (self.server_dir, self.client_dir):
-            shutil.copy2(tyc2_jar, side_dir / "mods" / tyc2_jar.name)
+            shutil.copy2(mnera_jar, side_dir / "mods" / mnera_jar.name)
             if self.profile == "enhanced":
-                shutil.copy2(ic2_jar, side_dir / "mods" / ic2_jar.name)
-                shutil.copy2(lc2_jar, side_dir / "mods" / lc2_jar.name)
+                shutil.copy2(mhera_jar, side_dir / "mods" / mhera_jar.name)
+                shutil.copy2(trera_jar, side_dir / "mods" / trera_jar.name)
 
         (self.server_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
         (self.server_dir / "server.properties").write_text(
@@ -119,9 +119,9 @@ class LiveJointSession:
         jvm = list(launch["jvmArgs"])
         args = list(launch["args"])
         extra_props = [
-            f"-Dtyc2.qa.clientHost={HOST}",
-            f"-Dtyc2.qa.clientPort={self.port}",
-            f"-Dtyc2.qa.profile={self.profile}",
+            f"-Dmnera.qa.clientHost={HOST}",
+            f"-Dmnera.qa.clientPort={self.port}",
+            f"-Dmnera.qa.profile={self.profile}",
         ]
         macos_first_thread = ["-XstartOnFirstThread"] if (role == "client" and sys.platform == "darwin") else []
         cmd = [
@@ -190,13 +190,13 @@ class LiveJointSession:
     def server_live_action(self, action: str) -> dict:
         state_file = self.server_dir / "server-state.json"
         before_mtime = state_file.stat().st_mtime_ns if state_file.is_file() else 0
-        self.server_cmd(f"tyc2live {action}")
+        self.server_cmd(f"mneralive {action}")
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             if state_file.is_file() and state_file.stat().st_mtime_ns > before_mtime:
                 return json.loads(state_file.read_text(encoding="utf-8"))
             time.sleep(0.1)
-        raise TimeoutError(f"Timed out waiting for server-state.json after /tyc2live {action}")
+        raise TimeoutError(f"Timed out waiting for server-state.json after /mneralive {action}")
 
     def act(self, action: str, **kwargs) -> dict:
         self.seq += 1
@@ -300,7 +300,7 @@ def scan_log_for_errors(log_path: Path, role: str) -> None:
             or "MixinTransformerError" in line
             or "MixinPrepareError" in line
             or "Critical injection failure" in line
-            or ("mixin" in lower and ("mnera" in lower or "tyc2" in lower) and ("error" in lower or "failed" in lower))
+            or ("mixin" in lower and ("mnera" in lower ) and ("error" in lower or "failed" in lower))
         )
         is_classload = (
             "NoClassDefFoundError" in line
@@ -309,17 +309,17 @@ def scan_log_for_errors(log_path: Path, role: str) -> None:
             or "NoSuchFieldError" in line
             or "AbstractMethodError" in line
         )
-        is_tyc2_err = (
+        is_mnera_err = (
             ("/ERROR]" in line or "Exception" in line or "AssertionError" in line)
             and (
-                "com.tycooncraft.tyc2" in line
+                "com.monetera.mnera" in line
                 or "mnera:" in line
                 or "mnera.mixins.json" in line
                 or ("missing texture" in lower and "mnera" in lower)
                 or ("unable to load model" in lower and "mnera" in lower)
             )
         )
-        if is_mixin or is_classload or is_tyc2_err:
+        if is_mixin or is_classload or is_mnera_err:
             bad.append(f"L{idx}: {line}")
     if bad:
         raise AssertionError(f"Errors detected in {role} log ({log_path}):\n" + "\n".join(bad[:25]))
@@ -351,12 +351,12 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
     try:
         site = session.start()
 
-        # 1. Wait for client title screen ready, verify ALL 35 TyC2 textures/sprites loaded
+        # 1. Wait for client title screen ready, verify ALL 35 Monetera textures/sprites loaded
         session.wait_until("client_booted", lambda s: not s.get("overlay", True), timeout=120.0)
         sprites = session.act("check_sprites")
         if not sprites.get("spritesOk") or sprites.get("spritesChecked") != 35:
             raise AssertionError(
-                f"Missing TyC2 sprites/textures on {mc_version}: checked={sprites.get('spritesChecked')}, "
+                f"Missing Monetera sprites/textures on {mc_version}: checked={sprites.get('spritesChecked')}, "
                 f"missing={sprites.get('missingSprites')}"
             )
         print(f"[{mc_version}/{profile}] Sprite audit PASSED ({sprites['spritesChecked']}/35 textures)", flush=True)
@@ -367,26 +367,26 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         time.sleep(1.5)
         session.act("clear_hud")
 
-        # Verify /tyc2 status command works live from client -> server -> client chat!
+        # Verify /mnera status command works live from client -> server -> client chat!
         before_chat = session.act("state").get("chatCount", 0)
         session.act("command", cmd="mnera status")
         st_chat = session.wait_until(
-            "tyc2_status_chat",
+            "mnera_status_chat",
             lambda s: s.get("chatCount", 0) > before_chat
-            and ("[TyC2]" in s.get("lastChat", "") or "Nearest:" in s.get("lastChat", "")),
+            and ("[MNERA]" in s.get("lastChat", "") or "Nearest:" in s.get("lastChat", "")),
             timeout=15.0,
         )
         last_chat = st_chat.get("lastChat", "")
-        if "[TyC2]" not in last_chat and "Nearest:" not in last_chat:
-            raise AssertionError(f"Unexpected /tyc2 status chat response: {last_chat}")
+        if "[MNERA]" not in last_chat and "Nearest:" not in last_chat:
+            raise AssertionError(f"Unexpected /mnera status chat response: {last_chat}")
 
-        # Screenshot 1: Daylight showcase plaza (Primitive Mint lit firebox + Electric Mint + ATM + Hub [+ IC2/LC2])
+        # Screenshot 1: Daylight showcase plaza (Primitive Mint lit firebox + Electric Mint + ATM + Hub [+ Machinera/Transitera])
         session.server_live_action("tp_plaza")
         time.sleep(0.8)
         session.act("look", yaw=180.0, pitch=11.0)
         time.sleep(0.5)
         lang_suffix = "" if lang == "en_us" else f"_{lang}"
-        prefix = f"tyc2_{mc_version.replace('.', '_')}_{profile}{lang_suffix}"
+        prefix = f"mnera_{mc_version.replace('.', '_')}_{profile}{lang_suffix}"
         capture(f"{prefix}_01_plaza.png")
 
         # Screenshot 2a & 2b: Open PrimitiveMintMachineScreen (active coal minting + amber upgrade-required warning!)

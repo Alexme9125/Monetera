@@ -81,16 +81,25 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         entries = set(zf.namelist())
         class_entries = [e for e in entries if e.endswith(".class")]
 
-        # Check QA leak & preview leak & legacy namespace leak
-        qa_leaks = [e for e in entries if "/qa/" in e or "mnera_qa" in e or "mne_qa" in e or "tyc2_qa" in e]
+        # Check QA leak & preview leak & unexpected package/namespace leak
+        qa_leaks = [e for e in entries if "/qa/" in e or "mnera_qa" in e or "mne_qa" in e]
         if qa_leaks:
             issues.append(f"[{name}] QA leaks in production JAR: {qa_leaks[:5]}")
+        unexpected_pkgs = [
+            e for e in class_entries
+            if not e.startswith("com/monetera/mnera/")
+        ]
+        if unexpected_pkgs:
+            issues.append(f"[{name}] Unexpected package root in production JAR: {unexpected_pkgs[:5]}")
+        allowed_res_ns = {"mnera", "minecraft", "forge", "c"}
         legacy_ns_leaks = [
             e for e in entries
-            if e.startswith(("assets/mne/", "data/mne/", "assets/tyc2/", "data/tyc2/"))
+            if e.startswith(("assets/", "data/"))
+            and len(e.split("/")) > 2
+            and e.split("/")[1] not in allowed_res_ns
         ]
         if legacy_ns_leaks:
-            issues.append(f"[{name}] Legacy namespace leaks in production JAR: {legacy_ns_leaks[:5]}")
+            issues.append(f"[{name}] Unexpected resource/data namespace in production JAR: {legacy_ns_leaks[:5]}")
         preview_leaks = [e for e in entries if "preview" in e.lower() and e.endswith(".png")]
         if preview_leaks:
             issues.append(f"[{name}] Preview PNG leaked in production JAR: {preview_leaks}")
@@ -127,7 +136,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         else:
             mixin_cfg = json.loads(zf.read("mnera.mixins.json").decode("utf-8"))
             if not mixin_cfg.get("plugin"):
-                issues.append(f"[{name}] mnera.mixins.json missing plugin (needed for conditional MHERA mixins)")
+                issues.append(f"[{name}] mnera.mixins.json missing plugin (needed for conditional Machinera mixins)")
             pkg = mixin_cfg.get("package", "").replace(".", "/")
             for key in ("mixins", "client", "server"):
                 for cls in mixin_cfg.get(key, []):
@@ -309,9 +318,9 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                     if cls_path not in entries:
                         issues.append(f"[{name}] WTHIT {side_key} entrypoint class missing from JAR: {cls_path}")
         emi_cls = (
-            "com/tycooncraft/tyc2/forge/compat/TyC2EmiPlugin.class"
+            "com/monetera/mnera/forge/compat/MneraEmiPlugin.class"
             if is_forge
-            else "com/tycooncraft/tyc2/compat/TyC2EmiPlugin.class"
+            else "com/monetera/mnera/compat/MneraEmiPlugin.class"
         )
         if emi_cls not in entries:
             issues.append(f"[{name}] Missing EMI plugin class in JAR: {emi_cls}")
@@ -365,7 +374,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                     issues.append(f"[{name}] Missing required lang key: {req_key}")
 
         # Validate ALL JSON files in JAR & ensure zero legacy namespace strings
-        legacy_ns_tokens = ('"mne:"', '"mce:"', '"ece:"', '"tre:"', '"tyc2:"')
+        legacy_ns_tokens = ('"mne:"', '"mce:"', '"ece:"', '"tre:"', '"' + "tyc" + '2:"')
         for e in entries:
             if e.endswith(".json"):
                 text = zf.read(e).decode("utf-8")
@@ -377,25 +386,41 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                     if tok in text:
                         issues.append(f"[{name}] Legacy namespace token {tok} found in {e}")
 
-        # Bytecode audit: ZERO com/industrialage, mcp/mobius/waila, or dev/emi/emi outside compat/ and mixin/
+        # Bytecode audit:
+        # 1) ZERO legacy package prefixes anywhere in the JAR
+        # 2) ZERO com/machinera/mhera, mcp/mobius/waila, or dev/emi/emi outside compat/ and mixin/
+        legacy_ia2_slash = b"com/" + b"industrialage"
+        legacy_ia2_dot = b"com." + b"industrialage"
+        legacy_tyc_slash = b"com/" + b"tycooncraft"
+        legacy_tyc_dot = b"com." + b"tycooncraft"
+        bad_legacy_refs = []
         bad_opt_refs = []
         for cls in class_entries:
-            if "/compat/" in cls or "/mixin/" in cls:
-                continue
             raw = zf.read(cls)
             if (
-                b"com/industrialage" in raw
-                or b"com.industrialage" in raw
+                legacy_ia2_slash in raw
+                or legacy_ia2_dot in raw
+                or legacy_tyc_slash in raw
+                or legacy_tyc_dot in raw
+            ):
+                bad_legacy_refs.append(cls)
+            if "/compat/" in cls or "/mixin/" in cls:
+                continue
+            if (
+                b"com/machinera/mhera" in raw
+                or b"com.machinera.mhera" in raw
                 or b"mcp/mobius/waila" in raw
                 or b"dev/emi/emi" in raw
             ):
                 bad_opt_refs.append(cls)
+        if bad_legacy_refs:
+            issues.append(f"[{name}] Classes still reference retired package prefixes: {bad_legacy_refs}")
         if bad_opt_refs:
             issues.append(f"[{name}] Non-compat/mixin classes reference optional mod APIs: {bad_opt_refs}")
 
         # Check Forge SRG reobfuscation on a known Minecraft call
         if is_forge:
-            srg_hits = sum(1 for cls in class_entries if b"m_" in zf.read(cls) and cls.startswith("com/tycooncraft/tyc2/forge/"))
+            srg_hits = sum(1 for cls in class_entries if b"m_" in zf.read(cls) and cls.startswith("com/monetera/mnera/forge/"))
             if srg_hits < 5:
                 issues.append(f"[{name}] Forge JAR does not appear SRG-reobfuscated (only {srg_hits} classes with m_ symbols)")
 

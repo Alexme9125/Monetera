@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Two-phase (write + cold-restart read) live Forge 1.19.2 dedicated server QA runner for TyC2."""
+"""Two-phase (write + cold-restart read) live Forge 1.19.2 dedicated server QA runner for Monetera."""
 
 import argparse
 import hashlib
@@ -16,10 +16,10 @@ import time
 ERROR_PATTERNS = [
     re.compile(r"MixinApplyError|InvalidMixinException|MixinTransformerError|MixinPrepareError", re.IGNORECASE),
     re.compile(r"Critical injection failure", re.IGNORECASE),
-    re.compile(r"Failed to load mod.*tyc2", re.IGNORECASE),
-    re.compile(r"\[tyc2[^\]]*\]/\w*ERROR", re.IGNORECASE),
-    re.compile(r"ERROR.*com\.tycooncraft\.tyc2", re.IGNORECASE),
-    re.compile(r"ERROR.*tyc2\.mixins\.json", re.IGNORECASE),
+    re.compile(r"Failed to load mod.*mnera", re.IGNORECASE),
+    re.compile(r"\[mnera[^\]]*\]/\w*ERROR", re.IGNORECASE),
+    re.compile(r"ERROR.*com\.monetera\.mnera", re.IGNORECASE),
+    re.compile(r"ERROR.*mnera\.mixins\.json", re.IGNORECASE),
     re.compile(r"\[TYC2-QA\] FAIL", re.IGNORECASE),
     re.compile(r"Encountered an unexpected exception", re.IGNORECASE),
     re.compile(r"Crash report saved to", re.IGNORECASE),
@@ -67,10 +67,10 @@ def build_command(manifest: dict, profile: str, phase: str) -> list:
     spec = manifest["server"]
     jvm_args = [
         arg for arg in spec["jvm"]
-        if not arg.startswith("-Dtyc2.qa.mode=") and not arg.startswith("-Dtyc2.qa.profile=")
+        if not arg.startswith("-Dmnera.qa.mode=") and not arg.startswith("-Dmnera.qa.profile=")
     ]
-    jvm_args.append(f"-Dtyc2.qa.mode=server_{phase}")
-    jvm_args.append(f"-Dtyc2.qa.profile={profile}")
+    jvm_args.append(f"-Dmnera.qa.mode=server_{phase}")
+    jvm_args.append(f"-Dmnera.qa.profile={profile}")
     if not any(arg.startswith("-Xmx") for arg in jvm_args):
         jvm_args.append("-Xmx2048M")
     return [
@@ -89,16 +89,16 @@ def prepare_run_directory(manifest: dict, run_dir: Path, profile: str) -> None:
     mods_dir = run_dir / "mods"
     mods_dir.mkdir(parents=True, exist_ok=True)
 
-    tyc2_jar_name = Path(manifest["tyc2ModJar"]).name
-    shutil.copyfile(manifest["tyc2ModJar"], mods_dir / tyc2_jar_name)
+    mnera_jar_name = Path(manifest["mneraModJar"]).name
+    shutil.copyfile(manifest["mneraModJar"], mods_dir / mnera_jar_name)
     if profile == "enhanced":
-        shutil.copyfile(manifest["ic2ModJar"], mods_dir / Path(manifest["ic2ModJar"]).name)
-        shutil.copyfile(manifest["lc2ModJar"], mods_dir / Path(manifest["lc2ModJar"]).name)
+        shutil.copyfile(manifest["mheraModJar"], mods_dir / Path(manifest["mheraModJar"]).name)
+        shutil.copyfile(manifest["treraModJar"], mods_dir / Path(manifest["treraModJar"]).name)
     else:
-        # Strict standalone check: ONLY tyc2 JAR in mods/
+        # Strict standalone check: ONLY Monetera JAR in mods/
         jars = [p.name for p in mods_dir.glob("*.jar")]
-        if jars != [tyc2_jar_name]:
-            raise RuntimeError(f"Standalone mods/ must contain ONLY TyC2 JAR, got: {jars}")
+        if jars != [mnera_jar_name]:
+            raise RuntimeError(f"Standalone mods/ must contain ONLY Monetera JAR, got: {jars}")
 
     (run_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     (run_dir / "server.properties").write_text(
@@ -137,9 +137,9 @@ def run_phase(manifest: dict, run_dir: Path, profile: str, phase: str, timeout_s
         env[str(k)] = str(v)
 
     console_log = run_dir / f"qa-{profile}-{phase}-console.log"
-    print(f"\n[TYC2-QA] === Starting Forge 1.19.2 Dedicated Server (profile={profile}, phase={phase}) ===", flush=True)
-    print(f"[TYC2-QA] Run dir: {run_dir}", flush=True)
-    print(f"[TYC2-QA] Mods staged: {[p.name for p in sorted((run_dir / 'mods').glob('*.jar'))]}", flush=True)
+    print(f"\n[MNERA-QA] === Starting Forge 1.19.2 Dedicated Server (profile={profile}, phase={phase}) ===", flush=True)
+    print(f"[MNERA-QA] Run dir: {run_dir}", flush=True)
+    print(f"[MNERA-QA] Mods staged: {[p.name for p in sorted((run_dir / 'mods').glob('*.jar'))]}", flush=True)
 
     start = time.monotonic()
     proc = subprocess.Popen(
@@ -163,9 +163,9 @@ def run_phase(manifest: dict, run_dir: Path, profile: str, phase: str, timeout_s
                 out.flush()
                 stripped = line.rstrip("\r\n")
                 if (
-                    "[TYC2-QA]" in stripped
-                    or "TycoonCraft" in stripped
-                    or "TyC2" in stripped
+                    "[MNERA-QA]" in stripped
+                    or "Monetera" in stripped
+                    or "MNERA" in stripped
                     or "ERROR]" in stripped
                     or "FATAL]" in stripped
                     or "Mixin" in stripped
@@ -184,7 +184,7 @@ def run_phase(manifest: dict, run_dir: Path, profile: str, phase: str, timeout_s
             proc.wait()
 
     elapsed = time.monotonic() - start
-    print(f"[TYC2-QA] === Phase '{profile}/{phase}' exited rc={rc} in {elapsed:.1f}s ===", flush=True)
+    print(f"[MNERA-QA] === Phase '{profile}/{phase}' exited rc={rc} in {elapsed:.1f}s ===", flush=True)
 
     latest_log = run_dir / "logs" / "latest.log"
     archived_log = run_dir / "logs" / f"{profile}-{phase}-latest.log"
@@ -241,11 +241,11 @@ def main() -> int:
     overall_ok = write_ok and read_ok
     report_path = report_dir / f"qa-server-{args.profile}-report.properties"
     lines = [
-        f"# TycoonCraft 2 Forge 1.19.2 Dedicated Server QA ({args.profile})",
+        f"# Monetera Forge 1.19.2 Dedicated Server QA ({args.profile})",
         f"status={'PASSED' if overall_ok else 'FAILED'}",
         f"profile={args.profile}",
-        f"packaged.tyc2.jar={manifest['packagedTyc2Jar']}",
-        f"packaged.tyc2.sha256={sha256(Path(manifest['packagedTyc2Jar']))}",
+        f"packaged.mnera.jar={manifest['packagedMneraJar']}",
+        f"packaged.mnera.sha256={sha256(Path(manifest['packagedMneraJar']))}",
         f"write.exitCode={write_rc}",
         f"write.status={write_props.get('status', 'MISSING')}",
         f"write.passedChecks={write_props.get('passedChecks', '0')}",
@@ -262,33 +262,33 @@ def main() -> int:
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    print("\n[TYC2-QA] ==============================================", flush=True)
-    print(f"[TYC2-QA] Forge 1.19.2 Server QA ({args.profile}): {'PASSED' if overall_ok else 'FAILED'}", flush=True)
+    print("\n[MNERA-QA] ==============================================", flush=True)
+    print(f"[MNERA-QA] Forge 1.19.2 Server QA ({args.profile}): {'PASSED' if overall_ok else 'FAILED'}", flush=True)
     print(
-        f"[TYC2-QA] Write: rc={write_rc}, status={write_props.get('status', 'MISSING')}, "
+        f"[MNERA-QA] Write: rc={write_rc}, status={write_props.get('status', 'MISSING')}, "
         f"passed={write_props.get('passedChecks', '0')}, failed={write_props.get('failedChecks', '?')}, "
         f"logErrors={len(write_errors)}, pid={write_props.get('pid', '?')}",
         flush=True,
     )
     print(
-        f"[TYC2-QA] Read : rc={read_rc}, status={read_props.get('status', 'MISSING')}, "
+        f"[MNERA-QA] Read : rc={read_rc}, status={read_props.get('status', 'MISSING')}, "
         f"passed={read_props.get('passedChecks', '0')}, failed={read_props.get('failedChecks', '?')}, "
         f"logErrors={len(read_errors)}, pid={read_props.get('pid', '?')}",
         flush=True,
     )
     if write_errors:
-        print("[TYC2-QA] Write log errors:", flush=True)
+        print("[MNERA-QA] Write log errors:", flush=True)
         for e in write_errors[:30]:
             print(f"  - {e}", flush=True)
     if read_errors:
-        print("[TYC2-QA] Read log errors:", flush=True)
+        print("[MNERA-QA] Read log errors:", flush=True)
         for e in read_errors[:30]:
             print(f"  - {e}", flush=True)
     if not overall_ok:
         for name in (f"qa-{args.profile}-write-failure.txt", f"qa-{args.profile}-read-failure.txt"):
             fp = run_dir / name
             if fp.is_file():
-                print(f"\n[TYC2-QA] Contents of {fp}:", flush=True)
+                print(f"\n[MNERA-QA] Contents of {fp}:", flush=True)
                 print(fp.read_text(encoding="utf-8", errors="replace"), flush=True)
         return 1
     return 0
