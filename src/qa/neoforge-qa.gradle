@@ -7,16 +7,16 @@ def mheraVersionProp = rootProject.property('mhera_version')
 def mheraDepJar = rootProject.file(".mhera-deps/mhera-neoforge-${minecraftVersion}-${mheraVersionProp}.jar")
 def treraCandidates = [
         providers.gradleProperty('treraJar').orNull ? file(providers.gradleProperty('treraJar').get()) : null,
-        rootProject.file(".mhera-deps/trera-neoforge-${minecraftVersion}-2.0.0.jar"),
-        rootProject.file("../LC2/src/neoforge/${minecraftVersion}/build/libs/trera-neoforge-${minecraftVersion}-2.0.0.jar")
+        rootProject.file(".mhera-deps/trera-neoforge-${minecraftVersion}-2.0.1.jar"),
+        rootProject.file("../Transitera/src/neoforge/${minecraftVersion}/build/libs/trera-neoforge-${minecraftVersion}-2.0.1.jar")
 ].findAll { it != null }
 def treraDepJar = treraCandidates.find { it.isFile() } ?: treraCandidates.last()
 
 if (!mheraDepJar.isFile()) {
-    throw new GradleException("Missing MHERA dependency JAR for QA: ${mheraDepJar}")
+    throw new GradleException("Missing Machinera dependency JAR for QA: ${mheraDepJar}")
 }
 if (!treraDepJar.isFile()) {
-    throw new GradleException("Missing TRERA dependency JAR for QA: ${treraDepJar}")
+    throw new GradleException("Missing Transitera dependency JAR for QA: ${treraDepJar}")
 }
 
 sourceSets {
@@ -51,11 +51,11 @@ def qaMod = neoForge.mods.create('mnera_qa') {
     sourceSet sourceSets.qa
 }
 
-def productionTyc2Jar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def productionMneraJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
 
 def loadQaProperties = { File file ->
     if (!file.isFile()) {
-        throw new GradleException("Missing TyC2 QA report file: ${file}")
+        throw new GradleException("Missing Monetera QA report file: ${file}")
     }
     def props = new Properties()
     file.withReader('UTF-8') { props.load(it) }
@@ -76,21 +76,21 @@ def scanLatestLogForErrors = { File runDir, String profile, String phaseName ->
                 || line.contains('MixinTransformerError')
                 || line.contains('MixinPrepareError')
                 || line.contains('Critical injection failure')
-                || (lower.contains('mixin') && (lower.contains('mnera') || lower.contains('tyc2')) && (lower.contains('error') || lower.contains('failed')))
+                || (lower.contains('mixin') && (lower.contains('mnera') ) && (lower.contains('error') || lower.contains('failed')))
         boolean isClassLoadingError = line.contains('NoClassDefFoundError')
                 || line.contains('ClassNotFoundException')
                 || line.contains('NoSuchMethodError')
                 || line.contains('NoSuchFieldError')
                 || line.contains('AbstractMethodError')
                 || line.contains('IncompatibleClassChangeError')
-        boolean isTyc2Error = (line.contains('/ERROR]') || line.contains('Exception') || line.contains('AssertionError'))
-                && (line.contains('com.tycooncraft.tyc2')
+        boolean isMneraError = (line.contains('/ERROR]') || line.contains('Exception') || line.contains('AssertionError'))
+                && (line.contains('com.monetera.mnera')
                     || line.contains('mnera:')
                     || line.contains('mnera.mixins.json')
-                    || (lower.contains('failed to load mod') && (lower.contains('mnera') || lower.contains('tyc2')))
-                    || (lower.contains('error loading recipe') && (lower.contains('mnera') || lower.contains('tyc2')))
+                    || (lower.contains('failed to load mod') && (lower.contains('mnera') ))
+                    || (lower.contains('error loading recipe') && (lower.contains('mnera') ))
                     || (lower.contains('failed to parse mnera')))
-        if (isMixinError || isClassLoadingError || isTyc2Error) {
+        if (isMixinError || isClassLoadingError || isMneraError) {
             badLines << "L${idx + 1}: ${line}"
         }
     }
@@ -112,13 +112,13 @@ def scanLatestLogForErrors = { File runDir, String profile, String phaseName ->
             sourceSet.set(sourceSets.qa)
             loadedMods.set([qaMod])
             gameDirectory.set(runDir)
-            systemProperty 'tyc2.qa.mode', 'flat'
-            systemProperty 'tyc2.qa.profile', profile
-            systemProperty 'tyc2.qa.phase', phase
-            systemProperty 'tyc2.qa.mcVersion', minecraftVersion
-            systemProperty 'tyc2.qa.expectedTyc2Jar', "mnera-neoforge-${minecraftVersion}-${project.version}.jar"
-            systemProperty 'tyc2.qa.expectedIc2Jar', mheraDepJar.name
-            systemProperty 'tyc2.qa.expectedLc2Jar', treraDepJar.name
+            systemProperty 'mnera.qa.mode', 'flat'
+            systemProperty 'mnera.qa.profile', profile
+            systemProperty 'mnera.qa.phase', phase
+            systemProperty 'mnera.qa.mcVersion', minecraftVersion
+            systemProperty 'mnera.qa.expectedMneraJar', "mnera-neoforge-${minecraftVersion}-${project.version}.jar"
+            systemProperty 'mnera.qa.expectedMheraJar', mheraDepJar.name
+            systemProperty 'mnera.qa.expectedTreraJar', treraDepJar.name
         }
 
         tasks.named("run${runName.capitalize()}", JavaExec) {
@@ -130,14 +130,14 @@ def scanLatestLogForErrors = { File runDir, String profile, String phaseName ->
             }
             doFirst {
                 def dir = runDir.get().asFile
-                def tyc2Artifact = productionTyc2Jar.get().asFile
+                def mneraArtifact = productionMneraJar.get().asFile
                 if (phase == 'write') {
                     delete dir
                     dir.mkdirs()
                     def modsDir = new File(dir, 'mods')
                     modsDir.mkdirs()
                     copy {
-                        from tyc2Artifact
+                        from mneraArtifact
                         if (profile == 'enhanced') {
                             from mheraDepJar
                             from treraDepJar
@@ -159,26 +159,26 @@ level-type=minecraft:flat
 generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:stone","height":60},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains","structure_overrides":[]}
 '''
                 }
-                def installedTyc2 = new File(dir, "mods/${tyc2Artifact.name}")
-                if (!installedTyc2.isFile() || Files.mismatch(installedTyc2.toPath(), tyc2Artifact.toPath()) != -1) {
-                    throw new GradleException("QA must load the exact packaged TyC2 JAR: ${tyc2Artifact}")
+                def installedMnera = new File(dir, "mods/${mneraArtifact.name}")
+                if (!installedMnera.isFile() || Files.mismatch(installedMnera.toPath(), mneraArtifact.toPath()) != -1) {
+                    throw new GradleException("QA must load the exact packaged Monetera JAR: ${mneraArtifact}")
                 }
                 if (profile == 'standalone') {
-                    def extraJars = new File(dir, 'mods').listFiles()?.findAll { it.name.endsWith('.jar') && it.name != tyc2Artifact.name }
+                    def extraJars = new File(dir, 'mods').listFiles()?.findAll { it.name.endsWith('.jar') && it.name != mneraArtifact.name }
                     if (extraJars && !extraJars.isEmpty()) {
-                        throw new GradleException("Standalone QA mods/ must contain ONLY TyC2 JAR, found: ${extraJars}")
+                        throw new GradleException("Standalone QA mods/ must contain ONLY Monetera JAR, found: ${extraJars}")
                     }
                 } else {
-                    def installedIc2 = new File(dir, "mods/${mheraDepJar.name}")
-                    def installedLc2 = new File(dir, "mods/${treraDepJar.name}")
-                    if (!installedIc2.isFile() || !installedLc2.isFile()) {
-                        throw new GradleException("Enhanced QA missing MHERA/TRERA JARs in ${dir}/mods")
+                    def installedMhera = new File(dir, "mods/${mheraDepJar.name}")
+                    def installedTrera = new File(dir, "mods/${treraDepJar.name}")
+                    if (!installedMhera.isFile() || !installedTrera.isFile()) {
+                        throw new GradleException("Enhanced QA missing Machinera/Transitera JARs in ${dir}/mods")
                     }
                 }
             }
             doLast {
                 def dir = runDir.get().asFile
-                def tyc2Artifact = productionTyc2Jar.get().asFile
+                def mneraArtifact = productionMneraJar.get().asFile
                 def reportFile = new File(dir, "qa-report-${profile}-${phase}.properties")
                 def jsonFile = new File(dir, "qa-report-${profile}-${phase}.json")
                 def result = loadQaProperties(reportFile)
@@ -187,11 +187,11 @@ generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":
                 }
                 if (result.status != 'passed') {
                     throw new GradleException(
-                            "TyC2 NeoForge ${minecraftVersion} QA [${profile}/${phase}] FAILED: ${result.problem}\n${result.getProperty('trace', '')}"
+                            "Monetera NeoForge ${minecraftVersion} QA [${profile}/${phase}] FAILED: ${result.problem}\n${result.getProperty('trace', '')}"
                     )
                 }
-                if (result.tyc2Artifact != tyc2Artifact.name) {
-                    throw new GradleException("QA loaded unexpected TyC2 JAR: ${result.tyc2Artifact}")
+                if (result.mneraArtifact != mneraArtifact.name) {
+                    throw new GradleException("QA loaded unexpected Monetera JAR: ${result.mneraArtifact}")
                 }
                 if (!new File(dir, 'world/level.dat').isFile()) {
                     throw new GradleException("Missing saved world/level.dat in ${dir}")
@@ -203,22 +203,22 @@ generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":
                     }
                 }
                 scanLatestLogForErrors(dir, profile, phase)
-                logger.lifecycle("TyC2 NeoForge ${minecraftVersion} QA [${profile}/${phase}] PASSED (${result.passedCount} checks, ticks=${result.ticks}, pid=${result.pid})")
+                logger.lifecycle("Monetera NeoForge ${minecraftVersion} QA [${profile}/${phase}] PASSED (${result.passedCount} checks, ticks=${result.ticks}, pid=${result.pid})")
             }
         }
     }
 
-    tasks.register("tyc2Qa${profile.capitalize()}") {
+    tasks.register("mneraQa${profile.capitalize()}") {
         group = 'verification'
-        description = "Runs TyC2 NeoForge ${minecraftVersion} ${profile} live-server QA (write + cold-restart read)."
+        description = "Runs Monetera NeoForge ${minecraftVersion} ${profile} live-server QA (write + cold-restart read)."
         dependsOn "runQa${profile.capitalize()}Read"
     }
 }
 
-tasks.register('tyc2QaAll') {
+tasks.register('mneraQaAll') {
     group = 'verification'
-    description = "Runs BOTH Standalone and Enhanced (IC2+LC2) live-server QA suites on NeoForge ${minecraftVersion}."
-    dependsOn 'tyc2QaStandalone', 'tyc2QaEnhanced'
+    description = "Runs BOTH Standalone and Enhanced (Machinera+Transitera) live-server QA suites on NeoForge ${minecraftVersion}."
+    dependsOn 'mneraQaStandalone', 'mneraQaEnhanced'
 }
 
 // --- Real Graphical Client + Dedicated Server Live Joint Test Export ---
@@ -226,23 +226,23 @@ tasks.register('tyc2QaAll') {
 def clientLiveOutput = layout.buildDirectory.dir('client-server-live')
 def clientLiveRuns = [:]
 ['server', 'client'].each { side ->
-    def runName = "tyc2Live${side.capitalize()}"
+    def runName = "mneraLive${side.capitalize()}"
     def runDir = layout.buildDirectory.dir("run/client-server-live/template-${side}")
     neoForge.runs.create(runName) {
         if (side == 'client') {
             client()
             programArguments.addAll '--username', 'TycoonTester', '--width', '1280', '--height', '720'
-            systemProperty 'tyc2.qa.mode', 'client_only'
-            systemProperty 'tyc2.qa.clientDriver', 'true'
+            systemProperty 'mnera.qa.mode', 'client_only'
+            systemProperty 'mnera.qa.clientDriver', 'true'
         } else {
             server()
             programArgument '--nogui'
-            systemProperty 'tyc2.qa.mode', 'client_live'
+            systemProperty 'mnera.qa.mode', 'client_live'
         }
         sourceSet.set(sourceSets.qa)
         loadedMods.set([qaMod])
         gameDirectory.set(runDir)
-        systemProperty 'tyc2.qa.mcVersion', minecraftVersion
+        systemProperty 'mnera.qa.mcVersion', minecraftVersion
     }
     clientLiveRuns[side] = tasks.named("run${runName.capitalize()}", JavaExec)
 }
@@ -273,9 +273,9 @@ tasks.register('prepareClientServerPlay') {
             ]]
         }
         launch.minecraftVersion = minecraftVersion
-        launch.tyc2Jar = productionTyc2Jar.get().asFile.absolutePath
-        launch.ic2Jar = mheraDepJar.absolutePath
-        launch.lc2Jar = treraDepJar.absolutePath
+        launch.mneraJar = productionMneraJar.get().asFile.absolutePath
+        launch.mheraJar = mheraDepJar.absolutePath
+        launch.treraJar = treraDepJar.absolutePath
         def outFile = manifest.get().asFile
         outFile.parentFile.mkdirs()
         outFile.setText(JsonOutput.prettyPrint(JsonOutput.toJson(launch)) + '\n', 'UTF-8')

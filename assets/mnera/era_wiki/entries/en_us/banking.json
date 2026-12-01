@@ -67,7 +67,7 @@
         {
           "type": "bullets",
           "items": [
-            "§eFlexible Charging§r: The §<item;mnera:comm_terminal> holds §e20,000 EU (80,000 FE)§r. Charge it in the ATM's right-side slot (accepts EU, FE, or coal/redstone fallback for Vanilla worlds), Slot 4 of an Industrial Minting Machine, or MHERA BatBoxes/MFSUs/ChargePads.",
+            "§eFlexible Charging§r: The §<item;mnera:comm_terminal> holds §e20,000 EU (80,000 FE)§r. Charge it in the ATM's right-side slot (accepts EU, FE, or coal/redstone fallback for Vanilla worlds), Slot 4 of an Industrial Minting Machine, or Machinera BatBoxes/MFSUs/ChargePads.",
             "§eBind Villages§r: §bSneak-right-click§r a §<link;mnera:cooperation#mayor;Village Cooperation Hub> to bind up to §e16 villages§r per terminal.",
             "§eUnloaded-Chunk Remote Trade§r: Right-click anywhere to inspect warehouse counts, CPI charts, toggle Auto-Fulfill, and settle bank trades remotely (20 EU to open, 50 EU per trade, 100 EU for upgrades/expansion/aid)—works even when village chunks are unloaded."
           ]

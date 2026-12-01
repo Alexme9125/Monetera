@@ -128,7 +128,7 @@ SHAPED_RECIPES: dict[str, tuple[str, list[str], dict[str, str], int]] = {
     ),
 }
 
-# Conditional Industrial Minting Machine recipes (MHERA industrial vs standalone redstone upgrade)
+# Conditional Industrial Minting Machine recipes (Machinera industrial vs standalone redstone upgrade)
 # Format: recipe_name -> (result_item_name, condition_mode, pattern, key_map, count)
 CONDITIONAL_SHAPED_RECIPES: dict[str, tuple[str, str, list[str], dict[str, str], int]] = {
     "mint_machine_mhera": (
@@ -555,7 +555,7 @@ def _workplace(
     profession_id: str,
     workstation_block_id: str,
     archetype: str,
-    base_cost_small_ic: int,
+    base_cost_small_uc: int,
     trade_categories: list[str],
     large_cost_multiplier: float = 2.2,
     min_level_small: int = 1,
@@ -566,7 +566,7 @@ def _workplace(
         "professionId": profession_id,
         "workstationBlockId": workstation_block_id,
         "archetype": archetype,
-        "baseCostSmallIc": base_cost_small_ic,
+        "baseCostSmallUc": base_cost_small_uc,
         "largeCostMultiplier": large_cost_multiplier,
         "minVillageLevelSmall": min_level_small,
         "minVillageLevelLarge": min_level_large,
@@ -935,7 +935,7 @@ def generate(target: str, destination: Path) -> int:
             },
         )
 
-        # Convenience item tag grouping all 9 MNERA coins + optional MHERA coin
+        # Convenience item tag grouping all 9 Monetera coins + optional Machinera coin
         coin_tag_values = [mod(c) for c in COIN_ITEMS] + [{"id": "mhera:coin", "required": False}]
         write_json(
             f"data/{MOD_ID}/{item_tag_dir}coins.json",
@@ -970,7 +970,7 @@ def generate(target: str, destination: Path) -> int:
         data("workplaces/vanilla_workplaces", WORKPLACES_VANILLA)
 
         # ---------------------------------------------------------------------
-        # 6. Forge 1.19.2 pack.mcmeta
+        # 6. Platform pack.mcmeta (Forge 1.19.2 & NeoForge 1.21.1 / 26.x)
         # ---------------------------------------------------------------------
         if forge:
             write_json(
@@ -981,6 +981,28 @@ def generate(target: str, destination: Path) -> int:
                         "forge:resource_pack_format": 9,
                         "forge:data_pack_format": 10,
                         "description": "Monetera resources for Minecraft 1.19.2",
+                    }
+                },
+            )
+        elif target == "neoforge-1.21.1":
+            write_json(
+                "pack.mcmeta",
+                {
+                    "pack": {
+                        "pack_format": 34,
+                        "description": "Monetera resources for Minecraft 1.21.1",
+                    }
+                },
+            )
+        else:
+            mc_ver = target.replace("neoforge-", "")
+            write_json(
+                "pack.mcmeta",
+                {
+                    "pack": {
+                        "min_format": 84,
+                        "max_format": 999,
+                        "description": f"Monetera resources for Minecraft {mc_ver}",
                     }
                 },
             )

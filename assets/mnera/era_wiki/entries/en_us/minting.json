@@ -58,16 +58,16 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Start with the 100% Vanilla §<item;mnera:primitive_mint_machine> burning furnace fuel. Once you have power generation, upgrade it into the electric §<item;mnera:mint_machine> (its recipe automatically uses MHERA components when MHERA is loaded, or high-tier Vanilla redstone/diamond parts standalone)."
+          "text": "Start with the 100% Vanilla §<item;mnera:primitive_mint_machine> burning furnace fuel. Once you have power generation, upgrade it into the electric §<item;mnera:mint_machine> (its recipe automatically uses Machinera components when Machinera is loaded, or high-tier Vanilla redstone/diamond parts standalone)."
         },
         {
           "type": "table",
           "headers": ["Feature", "Primitive Minting Machine", "Industrial Minting Machine"],
           "rows": [
-            ["Power Source", "Furnace fuel only (coal, charcoal, planks)", "Pure electric: MHERA EU (16,000 EU, LV 32 EU/t), FE (1 EU = 4 FE), or batteries"],
-            ["Supported Coins", "Vanilla 1x–100x coins only", "All 9 tiers (1x–1000x) plus MHERA & #c:ingots/* modded alloys"],
+            ["Power Source", "Furnace fuel only (coal, charcoal, planks)", "Pure electric: Machinera EU (16,000 EU, LV 32 EU/t), FE (1 EU = 4 FE), or batteries"],
+            ["Supported Coins", "Vanilla 1x–100x coins only", "All 9 tiers (1x–1000x) plus Machinera & #c:ingots/* modded alloys"],
             ["Speed", "1.5x slower base time", "1.0x full speed, overclockable"],
-            ["Expansion", "No upgrade or charging slots", "4 MHERA upgrade slots + Slot 4 recharges Comm Terminals"]
+            ["Expansion", "No upgrade or charging slots", "4 Machinera upgrade slots + Slot 4 recharges Comm Terminals"]
           ]
         },
         {
@@ -94,7 +94,7 @@
         },
         {
           "type": "paragraph",
-          "text": "By default, MHERA's Metal Former cutting recipe from iron casing to mhera:coin is disabled (configurable in config/mnera/general.json) so all newly issued money passes through a Minting Machine and is tracked in the macro money supply."
+          "text": "By default, Machinera's Metal Former cutting recipe from iron casing to mhera:coin is disabled (configurable in config/mnera/general.json) so all newly issued money passes through a Minting Machine and is tracked in the macro money supply."
         }
       ]
     }

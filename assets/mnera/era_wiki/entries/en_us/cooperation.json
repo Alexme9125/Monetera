@@ -50,7 +50,7 @@
           "headers": ["Warehouse Zone", "Slot Range", "External Automation Rule", "Purpose"],
           "rows": [
             ["Inbound Zone", "Slots 0–499", "Insert ONLY (never extracted externally)", "Deliver goods for village buy orders and expansion requests"],
-            ["Outbound Zone", "Slots 500–999", "Extract ONLY (never inserted externally)", "Receive purchased goods for pipes or TRERA stations to pull out"]
+            ["Outbound Zone", "Slots 500–999", "Extract ONLY (never inserted externally)", "Receive purchased goods for pipes or Transitera stations to pull out"]
           ]
         }
       ]
@@ -63,14 +63,14 @@
           "type": "bullets",
           "items": [
             "§eAuto-Fulfill§r: Enable Auto-Fulfill on any buy or expansion order and the Hub checks Inbound slots every §e40 ticks§r (2 seconds), automatically consuming delivered items and paying your active bank account.",
-            "§bTRERA & MHERA Upgrades§r: The Hub features §e2 upgrade slots§r accepting Transitera's §<link;trera:stations#upgrades;Chunk Loading Upgrade> (trera:chunk_loading_upgrade) to force-load a §e3x3 chunk area§r for unattended pipe/boat/drone transfer, plus MHERA Ejector and Pulling upgrades."
+            "§bTRERA & Machinera Upgrades§r: The Hub features §e2 upgrade slots§r accepting Transitera's §<link;trera:stations#upgrades;Chunk Loading Upgrade> (trera:chunk_loading_upgrade) to force-load a §e3x3 chunk area§r for unattended pipe/boat/drone transfer, plus Machinera Ejector and Pulling upgrades."
           ]
         },
         {
           "type": "callout",
           "style": "tip",
           "title": "Virtual Background Operations",
-          "text": "Remote Comm Terminal trades, weekly order restocks, and macro economy updates run virtually even when village chunks are unloaded; you only need a Chunk Loading Upgrade when physical pipes or TRERA vehicles must load/unload while you are away."
+          "text": "Remote Comm Terminal trades, weekly order restocks, and macro economy updates run virtually even when village chunks are unloaded; you only need a Chunk Loading Upgrade when physical pipes or Transitera vehicles must load/unload while you are away."
         }
       ]
     }

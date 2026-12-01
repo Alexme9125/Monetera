@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Deterministic pixel-art texture generator for TycoonCraft²: The New Era (tyc2).
+"""Deterministic pixel-art texture generator for Monetera (mnera).
 
-Generates all original CC BY-SA 4.0 textures under assets/tyc2/textures/:
+Generates all original CC BY-SA 4.0 textures under assets/mnera/textures/:
   - 9 Industrial Coin items (16x16): coin_1 .. coin_1000
   - 2 Communication Terminal item states (16x16): comm_terminal, comm_terminal_empty
   - 18 Block textures (16x16):
@@ -18,7 +18,7 @@ Generates all original CC BY-SA 4.0 textures under assets/tyc2/textures/:
       * gui/mayor_negotiation.png      (panel 220x192 + sprites at v=196..240)
 
 Also generates a crisp labeled preview sheet at:
-  assets/tyc2/preview/texture_atlas_preview.png
+  assets/mnera/preview/texture_atlas_preview.png
 
 Usage:
   python3 src/datagen/generate_textures.py
@@ -3205,7 +3205,7 @@ def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
 
     draw.text(
         (24, 14),
-        "TycoonCraft2: The New Era (tyc2) - Complete Original CC BY-SA 4.0 Pixel Art & GUI Atlas (35 Textures)",
+        "Monetera (mnera) - Complete Original CC BY-SA 4.0 Pixel Art & GUI Atlas (35 Textures)",
         fill=hdr_col,
     )
 
@@ -3260,7 +3260,7 @@ def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Generate all TyC2 pixel-art textures and GUI atlases.")
+    parser = argparse.ArgumentParser(description="Generate all Monetera pixel-art textures and GUI atlases.")
     parser.add_argument("--output", type=Path, default=TEX_ROOT, help="Output textures directory")
     parser.add_argument("--preview", type=Path, default=DEFAULT_PREVIEW, help="Output labeled preview atlas PNG")
     parser.add_argument("--no-preview", action="store_true", help="Skip generating the preview atlas")

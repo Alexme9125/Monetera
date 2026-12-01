@@ -1,11 +1,13 @@
 ${loaderMetadata}
 license="GPL-3.0-only"
+issueTrackerURL="https://github.com/Alexme9125/Monetera/issues"
 
 [[mods]]
 modId="mnera"
 version="${version}"
 displayName="Monetera"
 displayURL="https://github.com/Alexme9125/Monetera"
+authors="Monetera Contributors"
 description="Industrial economy, Universal Currency minting, banking, dynamic village trade hubs, inflation/deflation simulation, and automated village expansion. Enhanced by Machinera, Ecolera, and Transitera."
 
 [[dependencies.mnera]]
@@ -25,7 +27,7 @@ side="BOTH"
 [[dependencies.mnera]]
 modId="mhera"
 type="optional"
-versionRange="[2.0.0,)"
+versionRange="[2.0.1,)"
 ordering="AFTER"
 side="BOTH"
 
@@ -70,6 +72,13 @@ type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
+
+[[dependencies.mnera]]
+modId="wikiera"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="CLIENT"
 
 [[mixins]]
 config="mnera.mixins.json"
