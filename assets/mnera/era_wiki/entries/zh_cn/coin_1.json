@@ -1,0 +1,128 @@
+{
+  "id": "coin_1",
+  "category": "currency",
+  "order": 10,
+  "title": "通用货币 (1x)",
+  "summary": "面值 1 UC 的最小面额通用货币，支持铜锭或锡锭压铸，安装机电纪元时与工业币 mhera:coin 按 1:1 等值统一流通。",
+  "icon": "mnera:coin_1",
+  "tags": [
+    "mnera",
+    "coin_1",
+    "1x",
+    "coin",
+    "uc",
+    "currency",
+    "通用货币",
+    "硬币",
+    "铸币"
+  ],
+  "item_bindings": [
+    "mnera:coin_1"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "面值规格与压铸途径",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_1> 是经贸纪元面值体系的 1 UC 基准零钱单位，用于精确结算个位数贸易差额与找零，可在 §<link;mnera:primitive_mint_machine#overview;原始铸币机> 中由铜锭直接冲压，也可在 §<link;mnera:mint_machine#overview;工业铸币机> 中使用铜锭或锡锭压铸。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "参数项",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "单枚面值",
+              "1 UC"
+            ],
+            [
+              "单组面值 (64 枚)",
+              "64 UC"
+            ],
+            [
+              "原始铸币机压铸",
+              "支持（1.5 倍耗时，燃煤驱动）"
+            ],
+            [
+              "银行与贸易流通",
+              "可在工业ATM机不收手续费存取与兑换，或在村庄合作枢纽现金结算"
+            ],
+            [
+              "物品标签",
+              "#mnera:coins，以及通用标签 #c:coins（1.19.2 为 #forge:coins）"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "适用铸币设备",
+            "投入原料",
+            "单次产出",
+            "能耗与耗时"
+          ],
+          "rows": [
+            [
+              "原始铸币机",
+              "1× 铜锭 (#ingots/copper)",
+              "2 枚 (共 2 UC)",
+              "固体燃料，90 tick (4.5 秒)"
+            ],
+            [
+              "工业铸币机",
+              "1× 铜锭 (#ingots/copper)",
+              "2 枚 (共 2 UC)",
+              "300 EU (5 EU/t)，60 tick (3.0 秒)"
+            ],
+            [
+              "工业铸币机",
+              "1× 锡锭 (#ingots/tin)",
+              "2 枚 (共 2 UC)",
+              "300 EU (5 EU/t)，60 tick (3.0 秒)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "工业铸币机（铜锭铸币）",
+          "inputs": [
+            {
+              "item": "minecraft:copper_ingot",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_1",
+              "count": 2
+            }
+          ],
+          "energy_per_tick": 5,
+          "duration_ticks": 60,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "银行兑换与宏观物价影响",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "每次压铸产出 2 枚硬币会使全服货币总量 M 增加 2 UC；存入 §<link;mnera:atm_machine#overview;工业ATM机> 可不收手续费合并为大面额硬币或银行存款。",
+            "安装机电纪元（`mhera`）时，两台铸币机的 1x 配方与工业ATM机的 1x 取款统一输出 §<link;mhera:coin#overview;工业币>（`mhera:coin`），而玩家已持有的 `mnera:coin_1` 与 `mhera:coin` 在所有银行槽位、现金槽和村庄签约中始终 1:1 等值通用。",
+            "为防止绕过宏观货币统计，安装机电纪元时默认禁用 §<link;mhera:metal_former#overview;金属成型机> 将铁质外壳切割为工业币的配方（可在 `config/mnera/general.json` 中调整）。"
+          ]
+        }
+      ]
+    }
+  ]
+}

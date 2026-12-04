@@ -1,0 +1,106 @@
+{
+  "id": "mint_machine",
+  "category": "machines",
+  "order": 20,
+  "title": "工业铸币机",
+  "summary": "电动铸币设备，兼容 EU、FE 与电池供电，可压铸全部 9 档面额硬币并为商业通讯终端充电。",
+  "icon": "mnera:mint_machine",
+  "tags": [
+    "mnera",
+    "mint_machine",
+    "mint",
+    "eu",
+    "fe",
+    "coin",
+    "工业铸币机",
+    "电动铸币"
+  ],
+  "item_bindings": [
+    "mnera:mint_machine"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "设备规格与条件合成",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:mint_machine> 由 §<link;mnera:primitive_mint_machine#overview;原始铸币机> 升级而成，是支持全套 9 档通用货币（1x 至 1000x）与模组工业合金配方的电动铸币设备。设备同时兼容机电纪元 EU 电网、Forge / NeoForge Energy（FE，1 EU = 4 FE）以及槽位 3 的电池放电，不接受煤炭等固体燃料。合成表按运行环境自动切换：安装机电纪元时由铁板和电动机，配合基础电路板与基础机器外壳合成；独立游玩时由铁块与钻石，配合红石块、金锭与活塞合成。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "技术参数",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "基础输入电压与缓存",
+              "LV 32 EU/t (128 FE/t)，内部容量 16,000 EU (64,000 FE)"
+            ],
+            [
+              "内部槽位布局 (9 格)",
+              "槽位 0 至 1 原料槽（无序匹配）；槽位 2 硬币输出；槽位 3 电池放电槽；槽位 4 商业通讯终端充电槽；槽位 5 至 8 机器升级槽"
+            ],
+            [
+              "商业通讯终端充电",
+              "槽位 4 在扣除下一刻铸币所需电量后，以最高 128 EU/t 为商业通讯终端充电，不会抢占铸币电力"
+            ],
+            [
+              "支持的机器升级",
+              "机电纪元超频、高压、储能、弹出、高级弹出、抽入与高级抽入升级"
+            ],
+            [
+              "漏斗与红石比较器",
+              "顶面输入铸币原料，侧面输入原料与放电电池，底面抽出硬币与空电电池；比较器输出 0 至 15"
+            ]
+          ]
+        },
+        {
+          "type": "recipe",
+          "item": "mnera:mint_machine",
+          "title": "工业铸币机合成配方"
+        }
+      ]
+    },
+    {
+      "id": "recipes_and_upgrades",
+      "title": "升级倍率与机电纪元联动规则",
+      "blocks": [
+        {
+          "type": "table",
+          "headers": [
+            "机电纪元升级组件",
+            "单张叠加计算规则"
+          ],
+          "rows": [
+            [
+              "超频升级 (mhera:overclocker_upgrade)",
+              "每张使铸币耗时乘以 0.70x，每刻耗电乘以 1.60x（有效计算上限 16 张）"
+            ],
+            [
+              "高压升级 (mhera:transformer_upgrade)",
+              "每张提升 1 级输入电压等级，最多 4 张升至 5 级 IV (8,192 EU/t = 32,768 FE/t)"
+            ],
+            [
+              "储能升级 (mhera:energy_storage_upgrade)",
+              "每张增加 +10,000 EU (+40,000 FE) 内部缓存容量（有效计算上限 64 张）"
+            ],
+            [
+              "弹出 / 抽入升级（含高级版）",
+              "自动将成品硬币推入指定面容器，或从相邻容器拉取合规铸币金属"
+            ]
+          ]
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "除全部原版配方外，工业铸币机额外解锁 200x（钻石 + 金锭，或高级合金 + 钻石）、500x（下界合金碎片 + 金锭，或下界合金锭）与 1000x（下界合金锭 + 钻石，或铱锭 / 铱矿石 + 高级合金），以及锡、青铜、银、钢、精炼铁和混合金属锭等铸币路线，详见各面额词条。",
+            "每次压铸产出的硬币总面值都会实时计入全服货币供应量 M，大规模连续铸币需配合村庄贸易提升商品流通量 Q，否则会推高 §<link;mnera:economy_overview#overview;物价指数 CPI>。",
+            "安装机电纪元时，1x 面额配方统一产出 §<item;mhera:coin>，且默认禁用金属成型机切割铁质外壳制币的配方（可在 `config/mnera/general.json` 的 `disableMheraMetalFormerCoinRecipe` 调整）。"
+          ]
+        }
+      ]
+    }
+  ]
+}

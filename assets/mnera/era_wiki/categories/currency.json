@@ -1,0 +1,10 @@
+{
+  "id": "currency",
+  "parent": "",
+  "order": 40,
+  "icon": "mnera:coin_100",
+  "title": {
+    "zh_cn": "通用货币面额",
+    "en_us": "Currency denominations"
+  }
+}

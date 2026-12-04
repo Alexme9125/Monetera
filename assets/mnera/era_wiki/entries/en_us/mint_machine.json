@@ -1,0 +1,105 @@
+{
+  "id": "mint_machine",
+  "category": "machines",
+  "order": 20,
+  "title": "Industrial Minting Machine",
+  "summary": "Pure-electric coin press powered by EU, FE, or batteries that unlocks all 9 denominations, modded alloys, terminal charging, and machine upgrades.",
+  "icon": "mnera:mint_machine",
+  "tags": [
+    "mnera",
+    "mint_machine",
+    "mint",
+    "eu",
+    "fe",
+    "coin",
+    "alloy"
+  ],
+  "item_bindings": [
+    "mnera:mint_machine"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Specifications and conditional crafting",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "The §<item;mnera:mint_machine> upgrades a §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> into a pure-electric press capable of minting all 9 Universal Currency denominations (1x to 1000x) from both Vanilla metals and modded alloys. It accepts Machinera EU cables, Forge or NeoForge FE cables (1 EU = 4 FE), and electric batteries in slot 3, and does not burn solid fuel. Its crafting recipe adapts automatically: Iron Plates, an Electric Motor, Basic Circuits, and a Basic Machine Casing when Machinera is loaded, or Iron Blocks, a Diamond, Redstone Blocks, Gold Ingots, and a Piston in standalone Vanilla."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Base power input and buffer",
+              "LV 32 EU/t (128 FE/t), 16,000 EU (64,000 FE) capacity"
+            ],
+            [
+              "Inventory layout (9 slots)",
+              "Slots 0 to 1 order-independent inputs; slot 2 coin output; slot 3 battery discharge; slot 4 terminal charger; slots 5 to 8 upgrades"
+            ],
+            [
+              "Terminal charging priority",
+              "Slot 4 charges a Commerce Comm Terminal at up to 128 EU/t using only surplus EU above active minting demand"
+            ],
+            [
+              "Supported upgrades",
+              "Machinera Overclocker, Transformer, Energy Storage, Ejector, Advanced Ejector, Pulling, and Advanced Pulling Upgrades"
+            ],
+            [
+              "Sided hopper & comparator I/O",
+              "Top: mint inputs; Sides: inputs + batteries; Bottom: minted coins + depleted batteries; comparator 0 to 15"
+            ]
+          ]
+        },
+        {
+          "type": "recipe",
+          "item": "mnera:mint_machine",
+          "title": "Industrial Minting Machine recipe"
+        }
+      ]
+    },
+    {
+      "id": "recipes_and_upgrades",
+      "title": "Upgrade scaling and Machinera coin unification",
+      "blocks": [
+        {
+          "type": "table",
+          "headers": [
+            "Machinera upgrade",
+            "Per-upgrade scaling rule"
+          ],
+          "rows": [
+            [
+              "Overclocker Upgrade (mhera:overclocker_upgrade)",
+              "Multiplies duration by 0.70x and EU/t draw by 1.60x per upgrade (capped at 16 effective)"
+            ],
+            [
+              "Transformer Upgrade (mhera:transformer_upgrade)",
+              "+1 input voltage tier per upgrade, up to 4 upgrades for Tier 5 IV (8,192 EU/t = 32,768 FE/t)"
+            ],
+            [
+              "Energy Storage Upgrade (mhera:energy_storage_upgrade)",
+              "+10,000 EU (+40,000 FE) internal buffer per upgrade (capped at 64 effective)"
+            ],
+            [
+              "Ejector / Pulling Upgrades (standard & advanced)",
+              "Push minted coins to adjacent inventories or pull valid minting metals into slots 0 and 1"
+            ]
+          ]
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Beyond the 6 Vanilla recipes, the Industrial Minting Machine unlocks 200x (Diamond + Gold, or Advanced Alloy + Diamond), 500x (Netherite Scrap + Gold, or Netherite Ingot), and 1000x (Netherite + Diamond, or Iridium + Advanced Alloy), plus Tin, Bronze, Silver, Steel, Refined Iron, and Mixed Metal Ingot routes detailed on each coin page.",
+            "Every minted coin adds its face value to global money supply M, so sustained large-scale minting should be paired with active village goods trade Q to keep §<link;mnera:economy_overview#overview;Market CPI> balanced.",
+            "When Machinera is installed, 1x recipes output §<item;mhera:coin> and the Metal Former iron-casing coin cutting recipe is disabled by default (`disableMheraMetalFormerCoinRecipe` in `config/mnera/general.json`)."
+          ]
+        }
+      ]
+    }
+  ]
+}

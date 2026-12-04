@@ -1,0 +1,128 @@
+{
+  "id": "coin_200",
+  "category": "currency",
+  "order": 70,
+  "title": "Universal Currency (200x)",
+  "summary": "200 UC high-value denomination pressed exclusively in an Industrial Minting Machine from Diamond plus Gold or Advanced Alloy, or withdrawn at an ATM.",
+  "icon": "mnera:coin_200",
+  "tags": [
+    "mnera",
+    "coin_200",
+    "200x",
+    "coin",
+    "uc",
+    "currency"
+  ],
+  "item_bindings": [
+    "mnera:coin_200"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Face value and minting recipes",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_200> has a face value of 200 UC (12,800 UC per stack of 64) and marks the first Industrial-Mint-exclusive denomination, obtainable via an §<link;mnera:mint_machine#overview;Industrial Minting Machine> or §<link;mnera:atm_machine#overview;Industrial ATM> withdrawal."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Single-coin face value",
+              "200 UC"
+            ],
+            [
+              "Full-stack value (64 coins)",
+              "12,800 UC"
+            ],
+            [
+              "Primitive Minting Machine",
+              "Not supported (requires Industrial Minting Machine)"
+            ],
+            [
+              "Banking and village settlement",
+              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
+            ],
+            [
+              "Published item tags",
+              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Minting machine",
+            "Metal / gem inputs",
+            "Output per cycle",
+            "Energy and duration"
+          ],
+          "rows": [
+            [
+              "Primitive Minting Machine",
+              "Not supported (displays Requires Industrial Mint)",
+              "None",
+              "None"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Diamond (#gems/diamond) + 2x Gold Ingot (#ingots/gold)",
+              "1 coin (200 UC)",
+              "2,500 EU (16 EU/t), 160 ticks (8.0s)"
+            ],
+            [
+              "Industrial Minting Machine (Machinera)",
+              "2x Advanced Alloy (mhera:alloy) + 1x Diamond (#gems/diamond)",
+              "1 coin (200 UC)",
+              "2,500 EU (16 EU/t), 160 ticks (8.0s)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "Industrial Minting Machine (Diamond + Gold)",
+          "inputs": [
+            {
+              "item": "minecraft:diamond",
+              "count": 1
+            },
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 2
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_200",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 16,
+          "duration_ticks": 160,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "ATM exchange and CPI supply rules",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Before building an Industrial Minting Machine, players can still obtain 200x coins by depositing smaller coins or village trade payouts into an §<link;mnera:atm_machine#overview;Industrial ATM> and clicking `Withdraw 200x`.",
+            "Convenient for cash-mode settlement of enchanted book sell orders and Small Workplace aid fees (250 to 600 UC base)."
+          ]
+        }
+      ]
+    }
+  ]
+}

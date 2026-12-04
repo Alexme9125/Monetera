@@ -1,0 +1,131 @@
+{
+  "id": "coin_10",
+  "category": "currency",
+  "order": 30,
+  "title": "通用货币 (10x)",
+  "summary": "面值 10 UC 的通用货币，支持由两枚铁锭在两台铸币机压铸，或由单枚青铜锭在工业铸币机压铸。",
+  "icon": "mnera:coin_10",
+  "tags": [
+    "mnera",
+    "coin_10",
+    "10x",
+    "coin",
+    "uc",
+    "currency",
+    "通用货币",
+    "硬币",
+    "铸币"
+  ],
+  "item_bindings": [
+    "mnera:coin_10"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "面值规格与压铸途径",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_10> 单枚面值 10 UC（整组 640 UC），仅需 10 枚即可凑足与村庄村长签署合作协议所需的默认 100 UC 启动资金。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "参数项",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "单枚面值",
+              "10 UC"
+            ],
+            [
+              "单组面值 (64 枚)",
+              "640 UC"
+            ],
+            [
+              "原始铸币机压铸",
+              "支持（1.5 倍耗时，燃煤驱动）"
+            ],
+            [
+              "银行与贸易流通",
+              "可在工业ATM机不收手续费存取与兑换，或在村庄合作枢纽现金结算"
+            ],
+            [
+              "物品标签",
+              "#mnera:coins，以及通用标签 #c:coins（1.19.2 为 #forge:coins）"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "适用铸币设备",
+            "投入原料",
+            "单次产出",
+            "能耗与耗时"
+          ],
+          "rows": [
+            [
+              "原始铸币机",
+              "2× 铁锭（槽位 0 与槽位 1 各放 1 枚）",
+              "1 枚 (10 UC)",
+              "固体燃料，150 tick (7.5 秒)"
+            ],
+            [
+              "工业铸币机",
+              "2× 铁锭（槽位 0 与槽位 1 各放 1 枚）",
+              "1 枚 (10 UC)",
+              "600 EU (6 EU/t)，100 tick (5.0 秒)"
+            ],
+            [
+              "工业铸币机",
+              "1× 青铜锭 (#ingots/bronze)",
+              "1 枚 (10 UC)",
+              "600 EU (6 EU/t)，100 tick (5.0 秒)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "工业铸币机（2 块铁锭铸币）",
+          "inputs": [
+            {
+              "item": "minecraft:iron_ingot",
+              "count": 1
+            },
+            {
+              "item": "minecraft:iron_ingot",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_10",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 6,
+          "duration_ticks": 100,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "银行兑换与宏观物价影响",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "使用纯铁锭压铸 10x 硬币时，需将铁锭分别放入槽位 0 与槽位 1（只在一个槽位放入铁锭会匹配单铁锭的 §<link;mnera:coin_5#overview;5x 配方>）。",
+            "在 §<link;mnera:mint_machine#overview;工业铸币机> 中使用单枚青铜锭压铸比单枚铁锭路线节省了槽位拆分，单次能耗为 600 EU；同样可在 §<link;mnera:atm_machine#overview;工业ATM机> 自由存取互换。"
+          ]
+        }
+      ]
+    }
+  ]
+}

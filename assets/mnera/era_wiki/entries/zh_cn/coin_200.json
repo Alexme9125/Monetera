@@ -1,0 +1,131 @@
+{
+  "id": "coin_200",
+  "category": "currency",
+  "order": 70,
+  "title": "通用货币 (200x)",
+  "summary": "面值 200 UC 的高面额通用货币，仅限工业铸币机以钻石搭配金锭或高级合金压铸，亦可通过工业ATM机换钞取得。",
+  "icon": "mnera:coin_200",
+  "tags": [
+    "mnera",
+    "coin_200",
+    "200x",
+    "coin",
+    "uc",
+    "currency",
+    "通用货币",
+    "硬币",
+    "铸币"
+  ],
+  "item_bindings": [
+    "mnera:coin_200"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "面值规格与压铸途径",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_200> 单枚面值 200 UC（整组 12,800 UC），是进入电动工业阶段后的首档高面值货币，必须通过 §<link;mnera:mint_machine#overview;工业铸币机> 压铸或由 §<link;mnera:atm_machine#overview;工业ATM机> 提现。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "参数项",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "单枚面值",
+              "200 UC"
+            ],
+            [
+              "单组面值 (64 枚)",
+              "12,800 UC"
+            ],
+            [
+              "原始铸币机压铸",
+              "不支持（需使用工业铸币机）"
+            ],
+            [
+              "银行与贸易流通",
+              "可在工业ATM机不收手续费存取与兑换，或在村庄合作枢纽现金结算"
+            ],
+            [
+              "物品标签",
+              "#mnera:coins，以及通用标签 #c:coins（1.19.2 为 #forge:coins）"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "适用铸币设备",
+            "投入原料",
+            "单次产出",
+            "能耗与耗时"
+          ],
+          "rows": [
+            [
+              "原始铸币机",
+              "不支持（放入原料会提示需使用工业铸币机）",
+              "不支持",
+              "不支持"
+            ],
+            [
+              "工业铸币机",
+              "1× 钻石 (#gems/diamond) + 2× 金锭 (#ingots/gold)",
+              "1 枚 (200 UC)",
+              "2,500 EU (约 16 EU/t)，160 tick (8.0 秒)"
+            ],
+            [
+              "工业铸币机（需机电纪元）",
+              "2× 高级合金 (mhera:alloy) + 1× 钻石 (#gems/diamond)",
+              "1 枚 (200 UC)",
+              "2,500 EU (约 16 EU/t)，160 tick (8.0 秒)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "工业铸币机（钻石与金锭铸币）",
+          "inputs": [
+            {
+              "item": "minecraft:diamond",
+              "count": 1
+            },
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 2
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_200",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 16,
+          "duration_ticks": 160,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "银行兑换与宏观物价影响",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "尚未建造工业铸币机时，玩家仍可将小额硬币或村庄收购货款存入 §<link;mnera:atm_machine#overview;工业ATM机>，再点击 `取 200x` 不收手续费兑出 200x 硬币。",
+            "适合在现金模式下结算中高等级村庄的附魔书采购单与小型职业工作屋援建费用（250 至 600 UC）。"
+          ]
+        }
+      ]
+    }
+  ]
+}

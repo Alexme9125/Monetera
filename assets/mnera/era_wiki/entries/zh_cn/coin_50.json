@@ -1,0 +1,137 @@
+{
+  "id": "coin_50",
+  "category": "currency",
+  "order": 50,
+  "title": "通用货币 (50x)",
+  "summary": "面值 50 UC 的合金通用货币，可用金锭配铁锭压铸，也支持搭配钢锭、银锭或精炼铁锭。",
+  "icon": "mnera:coin_50",
+  "tags": [
+    "mnera",
+    "coin_50",
+    "50x",
+    "coin",
+    "uc",
+    "currency",
+    "通用货币",
+    "硬币",
+    "铸币"
+  ],
+  "item_bindings": [
+    "mnera:coin_50"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "面值规格与压铸途径",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_50> 单枚面值 50 UC（整组 3,200 UC），由 1 块金锭搭配 1 块副金属锭合铸而成，相比单独压铸 1 金锭（20 UC）与 1 铁锭（5 UC）合计产出高出 25 UC。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "参数项",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "单枚面值",
+              "50 UC"
+            ],
+            [
+              "单组面值 (64 枚)",
+              "3,200 UC"
+            ],
+            [
+              "原始铸币机压铸",
+              "支持（1.5 倍耗时，燃煤驱动）"
+            ],
+            [
+              "银行与贸易流通",
+              "可在工业ATM机不收手续费存取与兑换，或在村庄合作枢纽现金结算"
+            ],
+            [
+              "物品标签",
+              "#mnera:coins，以及通用标签 #c:coins（1.19.2 为 #forge:coins）"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "适用铸币设备",
+            "投入原料",
+            "单次产出",
+            "能耗与耗时"
+          ],
+          "rows": [
+            [
+              "原始铸币机",
+              "1× 金锭 + 1× 铁锭",
+              "1 枚 (50 UC)",
+              "固体燃料，180 tick (9.0 秒)"
+            ],
+            [
+              "工业铸币机",
+              "1× 金锭 + 1× 铁锭",
+              "1 枚 (50 UC)",
+              "1,200 EU (10 EU/t)，120 tick (6.0 秒)"
+            ],
+            [
+              "工业铸币机",
+              "1× 金锭 + 1× 钢锭 (#ingots/steel) 或 1× 银锭 (#ingots/silver)",
+              "1 枚 (50 UC)",
+              "1,200 EU (10 EU/t)，120 tick (6.0 秒)"
+            ],
+            [
+              "工业铸币机（需机电纪元）",
+              "1× 金锭 + 1× 精炼铁锭 (mhera:refined_iron_ingot)",
+              "1 枚 (50 UC)",
+              "1,200 EU (10 EU/t)，120 tick (6.0 秒)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "工业铸币机（金铁合铸）",
+          "inputs": [
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 1
+            },
+            {
+              "item": "minecraft:iron_ingot",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_50",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 10,
+          "duration_ticks": 120,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "银行兑换与宏观物价影响",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "两台铸币机的两个原料槽均为无序匹配，金锭与副金属锭无论放在槽位 0 还是槽位 1 均可正常合成。",
+            "金锭 + 铁锭配方可在 §<link;mnera:primitive_mint_machine#overview;原始铸币机> 上直接冲压；搭配钢锭、银锭或精炼铁锭的路线仅限 §<link;mnera:mint_machine#overview;工业铸币机>，所有 50x 硬币均可在 §<link;mnera:atm_machine#overview;工业ATM机> 不收手续费存取与兑换。"
+          ]
+        }
+      ]
+    }
+  ]
+}

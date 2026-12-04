@@ -1,0 +1,137 @@
+{
+  "id": "coin_100",
+  "category": "currency",
+  "order": 60,
+  "title": "通用货币 (100x)",
+  "summary": "面值 100 UC 的百元面额通用货币，也是原始铸币机可压铸的最高面额，可用 2 块金锭配绿宝石压铸，也支持机电纪元合金路线。",
+  "icon": "mnera:coin_100",
+  "tags": [
+    "mnera",
+    "coin_100",
+    "100x",
+    "coin",
+    "uc",
+    "currency",
+    "通用货币",
+    "硬币",
+    "铸币"
+  ],
+  "item_bindings": [
+    "mnera:coin_100"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "面值规格与压铸途径",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_100> 单枚面值 100 UC（整组 6,400 UC），是 §<link;mnera:primitive_mint_machine#overview;原始铸币机> 支持的最高面额货币，单枚即可支付与新村庄签约的默认 100 UC 启动资金，也可支付 Lv.1 升 Lv.2 的 100 UC 升级投入。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "参数项",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "单枚面值",
+              "100 UC"
+            ],
+            [
+              "单组面值 (64 枚)",
+              "6,400 UC"
+            ],
+            [
+              "原始铸币机压铸",
+              "支持（1.5 倍耗时，燃煤驱动）"
+            ],
+            [
+              "银行与贸易流通",
+              "可在工业ATM机不收手续费存取与兑换，或在村庄合作枢纽现金结算"
+            ],
+            [
+              "物品标签",
+              "#mnera:coins，以及通用标签 #c:coins（1.19.2 为 #forge:coins）"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "适用铸币设备",
+            "投入原料",
+            "单次产出",
+            "能耗与耗时"
+          ],
+          "rows": [
+            [
+              "原始铸币机",
+              "2× 金锭 (#ingots/gold) + 1× 绿宝石 (#gems/emerald)",
+              "1 枚 (100 UC)",
+              "固体燃料，210 tick (10.5 秒)"
+            ],
+            [
+              "工业铸币机",
+              "2× 金锭 (#ingots/gold) + 1× 绿宝石 (#gems/emerald)",
+              "1 枚 (100 UC)",
+              "1,800 EU (约 13 EU/t)，140 tick (7.0 秒)"
+            ],
+            [
+              "工业铸币机（需机电纪元）",
+              "1× 高级合金 (mhera:alloy) + 1× 金锭",
+              "1 枚 (100 UC)",
+              "1,800 EU (约 13 EU/t)，140 tick (7.0 秒)"
+            ],
+            [
+              "工业铸币机（需机电纪元）",
+              "1× 混合金属锭 (mhera:mixed_metal_ingot) + 1× 金锭",
+              "1 枚 (100 UC)",
+              "1,800 EU (约 13 EU/t)，140 tick (7.0 秒)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "工业铸币机（金锭与绿宝石铸币）",
+          "inputs": [
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 2
+            },
+            {
+              "item": "minecraft:emerald",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_100",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 13,
+          "duration_ticks": 140,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "银行兑换与宏观物价影响",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "安装机电纪元后，使用 1 枚混合金属锭或高级合金搭配 1 枚金锭即可在 §<link;mnera:mint_machine#overview;工业铸币机> 中替代绿宝石并省下 1 枚金锭。",
+            "在 §<link;mnera:atm_machine#overview;工业ATM机> 中存入任意零钱后点击 `取 100x`，也可无需绿宝石或合金直接兑换出 100x 硬币。"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "id": "coin_1",
+  "category": "currency",
+  "order": 10,
+  "title": "Universal Currency (1x)",
+  "summary": "1 UC base denomination minted from Copper or Tin Ingots, circulating 1:1 with Machinera's mhera:coin when Machinera is installed.",
+  "icon": "mnera:coin_1",
+  "tags": [
+    "mnera",
+    "coin_1",
+    "1x",
+    "coin",
+    "uc",
+    "currency"
+  ],
+  "item_bindings": [
+    "mnera:coin_1"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Face value and minting recipes",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_1> is the base 1 UC denomination of Monetera, used for exact unit-level settlement and change-making. It can be stamped from Copper Ingots in a §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> or pressed from Copper or Tin Ingots in an §<link;mnera:mint_machine#overview;Industrial Minting Machine>."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Single-coin face value",
+              "1 UC"
+            ],
+            [
+              "Full-stack value (64 coins)",
+              "64 UC"
+            ],
+            [
+              "Primitive Minting Machine",
+              "Supported (1.5x base time, solid fuel)"
+            ],
+            [
+              "Banking and village settlement",
+              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
+            ],
+            [
+              "Published item tags",
+              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Minting machine",
+            "Metal / gem inputs",
+            "Output per cycle",
+            "Energy and duration"
+          ],
+          "rows": [
+            [
+              "Primitive Minting Machine",
+              "1x Copper Ingot (#ingots/copper)",
+              "2 coins (2 UC)",
+              "Solid fuel, 90 ticks (4.5s)"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Copper Ingot (#ingots/copper)",
+              "2 coins (2 UC)",
+              "300 EU (5 EU/t), 60 ticks (3.0s)"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Tin Ingot (#ingots/tin)",
+              "2 coins (2 UC)",
+              "300 EU (5 EU/t), 60 ticks (3.0s)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "Industrial Minting Machine (Copper Ingot)",
+          "inputs": [
+            {
+              "item": "minecraft:copper_ingot",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_1",
+              "count": 2
+            }
+          ],
+          "energy_per_tick": 5,
+          "duration_ticks": 60,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "ATM exchange and CPI supply rules",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Each minting cycle adds 2 UC to global money supply M; depositing stacks at an §<link;mnera:atm_machine#overview;Industrial ATM> consolidates small change into bank balance or larger denominations at zero fee.",
+            "When Machinera (`mhera`) is installed, both Minting Machines and Industrial ATM 1x withdrawals dispense §<link;mhera:coin#overview;Industrial Coins> (`mhera:coin`), while both `mnera:coin_1` and `mhera:coin` remain 1:1 legal tender across every ATM and Cooperation Hub.",
+            "By default, Monetera disables the Machinera §<link;mhera:metal_former#overview;Metal Former> iron-casing coin cutting recipe (`disableMheraMetalFormerCoinRecipe` in `config/mnera/general.json`) so newly minted 1x currency stays tracked by the CPI engine."
+          ]
+        }
+      ]
+    }
+  ]
+}

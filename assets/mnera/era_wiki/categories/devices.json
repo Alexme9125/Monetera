@@ -1,0 +1,10 @@
+{
+  "id": "devices",
+  "parent": "",
+  "order": 30,
+  "icon": "mnera:comm_terminal",
+  "title": {
+    "zh_cn": "远程终端",
+    "en_us": "Remote terminal"
+  }
+}

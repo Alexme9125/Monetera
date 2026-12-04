@@ -1,0 +1,133 @@
+{
+  "id": "coin_20",
+  "category": "currency",
+  "order": 40,
+  "title": "通用货币 (20x)",
+  "summary": "面值 20 UC 的中额通用货币，支持金锭在原始或工业铸币机压铸，或使用银锭、钢锭与精炼铁锭在工业铸币机压铸。",
+  "icon": "mnera:coin_20",
+  "tags": [
+    "mnera",
+    "coin_20",
+    "20x",
+    "coin",
+    "uc",
+    "currency",
+    "通用货币",
+    "硬币",
+    "铸币"
+  ],
+  "item_bindings": [
+    "mnera:coin_20"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "面值规格与压铸途径",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_20> 单枚面值 20 UC（整组 1,280 UC），在原版阶段由金锭冲压，在工业阶段兼容银锭、钢锭与机电纪元精炼铁锭。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "参数项",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "单枚面值",
+              "20 UC"
+            ],
+            [
+              "单组面值 (64 枚)",
+              "1,280 UC"
+            ],
+            [
+              "原始铸币机压铸",
+              "支持（1.5 倍耗时，燃煤驱动）"
+            ],
+            [
+              "银行与贸易流通",
+              "可在工业ATM机不收手续费存取与兑换，或在村庄合作枢纽现金结算"
+            ],
+            [
+              "物品标签",
+              "#mnera:coins，以及通用标签 #c:coins（1.19.2 为 #forge:coins）"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "适用铸币设备",
+            "投入原料",
+            "单次产出",
+            "能耗与耗时"
+          ],
+          "rows": [
+            [
+              "原始铸币机",
+              "1× 金锭 (#ingots/gold)",
+              "1 枚 (20 UC)",
+              "固体燃料，150 tick (7.5 秒)"
+            ],
+            [
+              "工业铸币机",
+              "1× 金锭 (#ingots/gold)",
+              "1 枚 (20 UC)",
+              "800 EU (8 EU/t)，100 tick (5.0 秒)"
+            ],
+            [
+              "工业铸币机",
+              "1× 银锭 (#ingots/silver) 或 1× 钢锭 (#ingots/steel)",
+              "1 枚 (20 UC)",
+              "800 EU (8 EU/t)，100 tick (5.0 秒)"
+            ],
+            [
+              "工业铸币机（需机电纪元）",
+              "1× 精炼铁锭 (mhera:refined_iron_ingot)",
+              "1 枚 (20 UC)",
+              "800 EU (8 EU/t)，100 tick (5.0 秒)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "工业铸币机（金锭铸币）",
+          "inputs": [
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_20",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 8,
+          "duration_ticks": 100,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "银行兑换与宏观物价影响",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "银锭、钢锭与精炼铁锭属于工业铸币配方，必须使用 §<link;mnera:mint_machine#overview;工业铸币机> 压铸；纯金锭配方在两台铸币机上均可运行。",
+            "宏观经济引擎内置防套利底价保护，村庄出售原矿或金属时的最低单价不低于其可铸币面值的 1.10 倍，无法通过低买矿石再去铸币获利；可在 §<link;mnera:atm_machine#overview;工业ATM机> 无损存取与兑换换。"
+          ]
+        }
+      ]
+    }
+  ]
+}

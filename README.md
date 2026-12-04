@@ -12,16 +12,16 @@
 
 按当前 Minecraft 版本和加载器挑好对应的 JAR 文件，放进游戏实例的 `mods/` 目录即可。多人联机需要客户端和服务端同时安装。
 
-[v2.2.1 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v2.2.1) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v2.2.1/SHA256SUMS.txt) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
+[v2.2.2 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v2.2.2) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v2.2.2/SHA256SUMS.txt) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
 
 | Minecraft | 加载器 | Java | 下载 |
 | --- | --- | ---: | --- |
-| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.2.1/mnera-forge-1.19.2-2.2.1.jar) |
-| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.2.1/mnera-neoforge-1.21.1-2.2.1.jar) |
-| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.2.1/mnera-neoforge-26.1.2-2.2.1.jar) |
-| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.2.1/mnera-neoforge-26.2-2.2.1.jar) |
+| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.2.2/mnera-forge-1.19.2-2.2.2.jar) |
+| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.2.2/mnera-neoforge-1.21.1-2.2.2.jar) |
+| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.2.2/mnera-neoforge-26.1.2-2.2.2.jar) |
+| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v2.2.2/mnera-neoforge-26.2-2.2.2.jar) |
 
-> **v2.2.1 生态对齐**：同步润色内置百科词条并对齐 **机电纪元（`mhera` v2.2.1）** 与全纪元生态 2.2.1 版本构建与发布校验，保持独立运行与全部可选联动行为不变。
+> **v2.2.2 生态对齐**：同步润色内置百科词条并对齐 **机电纪元（`mhera` v2.2.2）** 与全纪元生态 2.2.2 版本构建与发布校验，保持独立运行与全部可选联动行为不变。
 
 所有联动模组都按需安装，未安装时自动跳过，不会影响启动。
 
@@ -138,14 +138,14 @@
 
 ### 放入编译期机电纪元参考 JAR
 
-虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元v2.2.1 的四个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) v2.2.1 发布页](https://github.com/spectrum527/Machinera/releases/tag/v2.2.1) 下载对应版本的 4 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
+虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元v2.2.2 的四个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) v2.2.2 发布页](https://github.com/spectrum527/Machinera/releases/tag/v2.2.2) 下载对应版本的 4 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-2.2.1.jar
-├── mhera-neoforge-1.21.1-2.2.1.jar
-├── mhera-neoforge-26.1.2-2.2.1.jar
-└── mhera-neoforge-26.2-2.2.1.jar
+├── mhera-forge-1.19.2-2.2.2.jar
+├── mhera-neoforge-1.21.1-2.2.2.jar
+├── mhera-neoforge-26.1.2-2.2.2.jar
+└── mhera-neoforge-26.2-2.2.2.jar
 ```
 
 ### 一键编译全部四个版本
@@ -162,10 +162,10 @@ JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 build reobfJar
 
 编译完成后，四个发行 JAR 分别落在各自模块的 `build/libs` 目录。
 
-- Forge 1.19.2：`forge-1.19.2/build/libs/mnera-forge-1.19.2-2.2.1.jar`
-- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-2.2.1.jar`
-- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-2.2.1.jar`
-- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-2.2.1.jar`
+- Forge 1.19.2：`forge-1.19.2/build/libs/mnera-forge-1.19.2-2.2.2.jar`
+- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-2.2.2.jar`
+- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-2.2.2.jar`
+- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-2.2.2.jar`
 
 ### 运行打包审计与实机测试（开发者可选）
 
@@ -175,7 +175,7 @@ JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 build reobfJar
 python3 src/qa/audit_jars.py
 ```
 
-如需运行完整的纯原版与 机电纪元/物流纪元 实机服务端 QA，先将对应版本的物流纪元v2.2.1 JAR 放进 `.mhera-deps/`（或用 `-PtreraJar=<路径>` 指定），再执行下面命令。
+如需运行完整的纯原版与 机电纪元/物流纪元 实机服务端 QA，先将对应版本的物流纪元v2.2.2 JAR 放进 `.mhera-deps/`（或用 `-PtreraJar=<路径>` 指定），再执行下面命令。
 
 ```sh
 # NeoForge（将 1.21.1 替换为 26.1.2 或 26.2 可测对应版本）
