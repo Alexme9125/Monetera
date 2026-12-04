@@ -2,8 +2,8 @@
   "id": "minting",
   "category": "finance",
   "order": 10,
-  "title": "Currency & Minting",
-  "summary": "The 9-tier Universal Currency system, Primitive vs. Industrial Minting Machines, and automatic mhera:coin unification.",
+  "title": "Currency and minting",
+  "summary": "9-tier Universal Currency denominations, Primitive and Industrial Minting Machines, and mhera:coin unification.",
   "icon": "mnera:mint_machine",
   "tags": ["mnera", "coin", "mint", "currency", "mhera", "primitive", "industrial"],
   "item_bindings": [
@@ -22,15 +22,15 @@
   "sections": [
     {
       "id": "denominations",
-      "title": "9-Tier Denomination System",
+      "title": "9 coin denominations",
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Monetera settles commerce in Universal Currency (UC) across §e9 denominations§r: 1x, 5x, 10x, 20x, 50x, 100x, 200x, 500x, and 1000x. Every coin minted adds its face value to the global money supply M; heavy minting without trade drives up §<link;mnera:economy#macro_cpi;Market CPI>."
+          "text": "Monetera settles trades in Universal Currency (UC) across §e9 denominations§r: 1x, 5x, 10x, 20x, 50x, 100x, 200x, 500x, and 1000x. Each minted coin adds its face value to the global money supply M; heavy minting without trade raises §<link;mnera:economy#macro_cpi;Market CPI>."
         },
         {
           "type": "item_showcase",
-          "title": "Universal Currency Denominations",
+          "title": "Universal Currency coins",
           "items": [
             { "item": "mnera:coin_1", "label": "1x" },
             { "item": "mnera:coin_5", "label": "5x" },
@@ -43,10 +43,10 @@
         },
         {
           "type": "table",
-          "headers": ["Denomination", "Example Inputs", "Required Machine"],
+          "headers": ["Denomination", "Example inputs", "Required machine"],
           "rows": [
             ["1x / 5x / 10x", "Copper / Iron / 2x Iron (or Tin, Bronze)", "Primitive or Industrial Mint"],
-            ["20x / 50x / 100x", "Gold / Gold+Iron / 2x Gold+Emerald (or Steel, Silver, Alloys)", "Primitive (Vanilla only) or Industrial Mint"],
+            ["20x / 50x / 100x", "Gold / Gold+Iron / 2x Gold+Emerald (or Steel, Silver, Alloys)", "Primitive (vanilla only) or Industrial Mint"],
             ["200x / 500x / 1000x", "Diamond+Gold / Netherite / Iridium+Advanced Alloy", "Industrial Minting Machine only"]
           ]
         }
@@ -54,47 +54,47 @@
     },
     {
       "id": "machines",
-      "title": "Primitive vs. Industrial Minting Machine",
+      "title": "Primitive and Industrial Minting Machines",
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Start with the 100% Vanilla §<item;mnera:primitive_mint_machine> burning furnace fuel. Once you have power generation, upgrade it into the electric §<item;mnera:mint_machine> (its recipe automatically uses Machinera components when Machinera is loaded, or high-tier Vanilla redstone/diamond parts standalone)."
+          "text": "Start with the vanilla §<item;mnera:primitive_mint_machine> burning furnace fuel. Once you have electric power, upgrade to the §<item;mnera:mint_machine>, whose crafting recipe uses Machinera parts when Machinera is installed or vanilla redstone and diamond parts standalone."
         },
         {
           "type": "table",
-          "headers": ["Feature", "Primitive Minting Machine", "Industrial Minting Machine"],
+          "headers": ["Property", "Primitive Minting Machine", "Industrial Minting Machine"],
           "rows": [
-            ["Power Source", "Furnace fuel only (coal, charcoal, planks)", "Pure electric: Machinera EU (16,000 EU, LV 32 EU/t), FE (1 EU = 4 FE), or batteries"],
-            ["Supported Coins", "Vanilla 1x–100x coins only", "All 9 tiers (1x–1000x) plus Machinera & #c:ingots/* modded alloys"],
-            ["Speed", "1.5x slower base time", "1.0x full speed, overclockable"],
-            ["Expansion", "No upgrade or charging slots", "4 Machinera upgrade slots + Slot 4 recharges Comm Terminals"]
+            ["Power source", "Furnace fuel only (coal, charcoal, planks)", "Electric: Machinera EU (16,000 EU, LV 32 EU/t), FE (1 EU = 4 FE), or batteries"],
+            ["Supported coins", "Vanilla 1x to 100x coins only", "All 9 tiers (1x to 1000x) plus Machinera and #c:ingots/* alloys"],
+            ["Speed", "1.5x base duration", "1.0x base duration, accepts Overclockers"],
+            ["Extra slots", "None", "4 Machinera upgrade slots; Slot 4 charges Comm Terminals"]
           ]
         },
         {
           "type": "recipe",
           "item": "mnera:primitive_mint_machine",
-          "title": "Primitive Minting Machine Recipe"
+          "title": "Primitive Minting Machine recipe"
         },
         {
           "type": "recipe",
           "item": "mnera:mint_machine",
-          "title": "Industrial Minting Machine Recipe"
+          "title": "Industrial Minting Machine recipe"
         }
       ]
     },
     {
       "id": "mhera_compat",
-      "title": "Automatic mhera:coin Unification",
+      "title": "mhera:coin unification",
       "blocks": [
         {
           "type": "callout",
           "style": "info",
-          "title": "Unified 1x Legal Tender",
-          "text": "When Machinera (mhera) is installed, both minting machines and the Industrial ATM automatically output mhera:coin as the canonical 1x coin, while mhera:coin and mnera:coin_1 remain accepted 1:1 everywhere."
+          "title": "Shared 1x coin",
+          "text": "When Machinera (`mhera`) is installed, both minting machines and the Industrial ATM output `mhera:coin` as the standard 1x coin, while `mhera:coin` and `mnera:coin_1` remain interchangeable 1:1 everywhere."
         },
         {
           "type": "paragraph",
-          "text": "By default, Machinera's Metal Former cutting recipe from iron casing to mhera:coin is disabled (configurable in config/mnera/general.json) so all newly issued money passes through a Minting Machine and is tracked in the macro money supply."
+          "text": "By default, Machinera's Metal Former recipe that cuts iron casings into `mhera:coin` is disabled (configurable in `config/mnera/general.json`) so newly minted currency goes through a Minting Machine and counts toward the macro money supply."
         }
       ]
     }
