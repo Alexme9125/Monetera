@@ -1,0 +1,10 @@
+{
+  "id": "machines",
+  "parent": "",
+  "order": 20,
+  "icon": "mnera:mint_machine",
+  "title": {
+    "zh_cn": "金融与村落设施",
+    "en_us": "Machines and village hub"
+  }
+}

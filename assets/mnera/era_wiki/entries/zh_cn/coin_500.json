@@ -1,0 +1,131 @@
+{
+  "id": "coin_500",
+  "category": "currency",
+  "order": 80,
+  "title": "通用货币 (500x)",
+  "summary": "面值 500 UC 的下界合金级大额通用货币，仅限工业铸币机压铸，单枚下界合金锭一次可压出 2 枚（共 1,000 UC）。",
+  "icon": "mnera:coin_500",
+  "tags": [
+    "mnera",
+    "coin_500",
+    "500x",
+    "coin",
+    "uc",
+    "currency",
+    "通用货币",
+    "硬币",
+    "铸币"
+  ],
+  "item_bindings": [
+    "mnera:coin_500"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "面值规格与压铸途径",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_500> 单枚面值 500 UC（整组 32,000 UC），属于下界合金级大面额通用货币，需在 §<link;mnera:mint_machine#overview;工业铸币机> 中压铸或从 §<link;mnera:atm_machine#overview;工业ATM机> 提取。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "参数项",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "单枚面值",
+              "500 UC"
+            ],
+            [
+              "单组面值 (64 枚)",
+              "32,000 UC"
+            ],
+            [
+              "原始铸币机压铸",
+              "不支持（需使用工业铸币机）"
+            ],
+            [
+              "银行与贸易流通",
+              "可在工业ATM机不收手续费存取与兑换，或在村庄合作枢纽现金结算"
+            ],
+            [
+              "物品标签",
+              "#mnera:coins，以及通用标签 #c:coins（1.19.2 为 #forge:coins）"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "适用铸币设备",
+            "投入原料",
+            "单次产出",
+            "能耗与耗时"
+          ],
+          "rows": [
+            [
+              "原始铸币机",
+              "不支持（放入原料会提示需使用工业铸币机）",
+              "不支持",
+              "不支持"
+            ],
+            [
+              "工业铸币机",
+              "1× 下界合金碎片 (minecraft:netherite_scrap) + 2× 金锭",
+              "1 枚 (500 UC)",
+              "4,000 EU (20 EU/t)，200 tick (10.0 秒)"
+            ],
+            [
+              "工业铸币机",
+              "1× 下界合金锭 (#ingots/netherite)",
+              "2 枚 (共 1,000 UC)",
+              "4,000 EU (20 EU/t)，200 tick (10.0 秒)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "工业铸币机（下界合金碎片铸币）",
+          "inputs": [
+            {
+              "item": "minecraft:netherite_scrap",
+              "count": 1
+            },
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 2
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_500",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 20,
+          "duration_ticks": 200,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "银行兑换与宏观物价影响",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "合成 1 枚下界合金锭原本需要 4 个下界合金碎片与 4 个金锭（分开压铸可出 4 枚 500x 共 2,000 UC，耗电 16,000 EU）；直接放入碎片加 2 个金锭单块收益更高，而已有现成下界合金锭时单次仅需 4,000 EU 即可产出 2 枚 500x 硬币（1,000 UC）。",
+            "安装多张超频升级时需留意每刻耗电增长（基准 20 EU/t，装入 2 张超频升级后升至 52 EU/t，若仅靠 LV 32 EU/t 导线持续供电需配合内部缓存或加装高压升级）。"
+          ]
+        }
+      ]
+    }
+  ]
+}

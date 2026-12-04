@@ -1,0 +1,10 @@
+{
+  "id": "overview",
+  "parent": "",
+  "order": 10,
+  "icon": "mnera:cooperation_hub",
+  "title": {
+    "zh_cn": "宏观经济与商贸机制",
+    "en_us": "Macro economy and trade"
+  }
+}

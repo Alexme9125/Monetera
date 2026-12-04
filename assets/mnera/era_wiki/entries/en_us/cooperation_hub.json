@@ -1,0 +1,78 @@
+{
+  "id": "cooperation_hub",
+  "category": "machines",
+  "order": 40,
+  "title": "Village Cooperation Hub",
+  "summary": "Central village trade and logistics block converted from a village Bell upon signing a Mayor partnership, housing 500 Inbound slots and 500 Outbound slots.",
+  "icon": "mnera:cooperation_hub",
+  "tags": [
+    "mnera",
+    "cooperation_hub",
+    "village",
+    "mayor",
+    "hub",
+    "warehouse"
+  ],
+  "item_bindings": [
+    "mnera:cooperation_hub"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Mayor negotiation and hub specifications",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "The §<item;mnera:cooperation_hub> has no crafting recipe. Any village with a Vanilla Bell (`minecraft:bell`) and at least 2 villagers within 48 blocks automatically elects an adult villager as `[Mayor]`. Right-clicking the Mayor and supplying the default startup package (100 UC in cash or bank funds, 32 Logs, 16 Iron Ingots, and 32 Basic Food) signs a formal partnership, converting the Bell into a Village Cooperation Hub and replacing individual Emerald trades with bulk Universal Currency orders."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Default partnership cost",
+              "100 UC (credited to village treasury) + 32 Logs + 16 Iron Ingots + 32 Basic Food"
+            ],
+            [
+              "Paginated warehouse zones",
+              "500 Inbound slots + 500 Outbound slots (50 slots per page, 10 pages per zone, searchable)"
+            ],
+            [
+              "Local GUI slots (3 slots)",
+              "1 physical cash coin slot + 2 upgrade slots (isolated from external pipe I/O)"
+            ],
+            [
+              "Auto-Fulfill scan interval",
+              "Every 40 ticks (2 seconds); deducts Inbound stock and credits the active bank account"
+            ],
+            [
+              "Supported upgrades",
+              "Transitera Chunk Loading Upgrade (trera:chunk_loading_upgrade) and Machinera Ejector / Pulling Upgrades"
+            ],
+            [
+              "Protection and relocation",
+              "Cannot be mined directly and resists Wither and Ender Dragon destruction; pack and relocate via Settings"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warehouse_and_automation",
+      "title": "Inbound and outbound automation and chunk loading",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "External hoppers, pipes, Machinera §<link;mhera:pulling_upgrade#overview;Pulling Upgrades>, and Transitera stations can insert items only into the 500 Inbound slots (consumed by village buy orders and expansion checklists). Goods bought from village sell orders go into the 500 Outbound slots, and external pipes or §<link;mhera:ejector_upgrade#overview;Ejector Upgrades> can extract only from Outbound; comparators output 0 to 15 based on Outbound slot occupancy.",
+            "Installing a Transitera §<link;trera:chunk_loading_upgrade#overview;Chunk Loading Upgrade> in either upgrade slot force-loads a 3x3 chunk area around the Hub with no EU cost so physical pipes, §<link;trera:smart_port#overview;Smart Ports>, and §<link;trera:cargo_station#overview;Cargo Stations> stay active while unattended. The Settings tab also scans and lists nearby Transitera stations.",
+            "Warehouse contents and municipal accounts live in server SavedData: packing the Hub for relocation preserves all items and levels, and if village population drops below 2, trade orders pause without losing data until at least 2 villagers are present again (terminating a partnership applies a 1-cycle re-signing cooldown)."
+          ]
+        }
+      ]
+    }
+  ]
+}

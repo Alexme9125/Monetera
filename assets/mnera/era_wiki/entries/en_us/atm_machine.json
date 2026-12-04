@@ -1,0 +1,84 @@
+{
+  "id": "atm_machine",
+  "category": "machines",
+  "order": 30,
+  "title": "Industrial ATM",
+  "summary": "Banking terminal for Personal and Company accounts with zero-fee coin deposit, withdrawal, denomination exchange, 1:1 transfers, and terminal charging.",
+  "icon": "mnera:atm_machine",
+  "tags": [
+    "mnera",
+    "atm_machine",
+    "atm",
+    "bank",
+    "company",
+    "guild"
+  ],
+  "item_bindings": [
+    "mnera:atm_machine"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Specifications, power modes, and crafting",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "The §<item;mnera:atm_machine> is crafted from Vanilla materials and manages Personal and shared Company bank accounts, 1:1 coin deposits and withdrawals, denomination exchange, player or company transfers, and §<link;mnera:comm_terminal#overview;Commerce Comm Terminal> charging. All external hopper and pipe faces are closed so other automation cannot access deposited coins."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Banking and transfer fee",
+              "0 UC (all deposits, withdrawals, exchanges, and transfers settle 1:1 and require 0 EU)"
+            ],
+            [
+              "Charger buffer and cable input",
+              "16,000 EU / 64,000 FE buffer; LV 32 EU/t (128 FE/t) input; charges terminals at up to 128 EU/t"
+            ],
+            [
+              "Slot 3 battery & fuel fallback",
+              "Accepts EU/FE batteries or burns solid fuel at 16 EU/t (Coal/Charcoal 1,600 EU, Redstone 800 EU, Blaze Rod 2,400 EU, Coal Block 14,400 EU)"
+            ],
+            [
+              "Inventory layout (4 slots)",
+              "Slot 0 coin deposit; slot 1 coin withdrawal; slot 2 terminal charger; slot 3 fuel or battery"
+            ],
+            [
+              "Single cash withdrawal cap",
+              "4,096,000 UC (64 full stacks of 1000x coins)"
+            ],
+            [
+              "Ledger and company limits",
+              "32 recent transaction logs per account; up to 16 companies per player"
+            ]
+          ]
+        },
+        {
+          "type": "recipe",
+          "item": "mnera:atm_machine",
+          "title": "Industrial ATM recipe"
+        }
+      ]
+    },
+    {
+      "id": "accounts_and_exchange",
+      "title": "Personal and company accounts and coin exchange",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Opening an ATM creates a Personal Account automatically; deposit single stacks in slot 0 or click Deposit All to sweep every legal-tender coin (all 9 Monetera denominations plus §<item;mhera:coin>) from your inventory.",
+            "Withdrawals can dispense any typed UC amount using greedy high-to-low change-making or dispense an exact chosen denomination, letting players convert low-tier coins into high-tier coins without an Industrial Minting Machine.",
+            "Players can create a shared Company Account to generate an invite code for teammates, then toggle their active settlement account between Personal and Company so Village Cooperation Hub trades and Auto-Fulfill payouts route straight into shared funds.",
+            "If a company owner leaves while members remain, ownership passes to the next member; if the last member leaves, any remaining company balance refunds automatically into their Personal Account."
+          ]
+        }
+      ]
+    }
+  ]
+}

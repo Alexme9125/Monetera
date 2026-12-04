@@ -1,0 +1,134 @@
+{
+  "id": "coin_100",
+  "category": "currency",
+  "order": 60,
+  "title": "Universal Currency (100x)",
+  "summary": "100 UC denomination and the highest coin pressable in a Primitive Minting Machine, minted from Gold plus Emerald or Machinera alloys.",
+  "icon": "mnera:coin_100",
+  "tags": [
+    "mnera",
+    "coin_100",
+    "100x",
+    "coin",
+    "uc",
+    "currency"
+  ],
+  "item_bindings": [
+    "mnera:coin_100"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Face value and minting recipes",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_100> carries a face value of 100 UC (6,400 UC per stack of 64) and is the highest denomination supported by the §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine>. A single coin covers either the default 100 UC Mayor partnership fee or the Lv.1 to Lv.2 village upgrade cost."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Single-coin face value",
+              "100 UC"
+            ],
+            [
+              "Full-stack value (64 coins)",
+              "6,400 UC"
+            ],
+            [
+              "Primitive Minting Machine",
+              "Supported (1.5x base time, solid fuel)"
+            ],
+            [
+              "Banking and village settlement",
+              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
+            ],
+            [
+              "Published item tags",
+              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Minting machine",
+            "Metal / gem inputs",
+            "Output per cycle",
+            "Energy and duration"
+          ],
+          "rows": [
+            [
+              "Primitive Minting Machine",
+              "2x Gold Ingot + 1x Emerald (#gems/emerald)",
+              "1 coin (100 UC)",
+              "Solid fuel, 210 ticks (10.5s)"
+            ],
+            [
+              "Industrial Minting Machine",
+              "2x Gold Ingot + 1x Emerald (#gems/emerald)",
+              "1 coin (100 UC)",
+              "1,800 EU (13 EU/t), 140 ticks (7.0s)"
+            ],
+            [
+              "Industrial Minting Machine (Machinera)",
+              "1x Advanced Alloy (mhera:alloy) + 1x Gold Ingot",
+              "1 coin (100 UC)",
+              "1,800 EU (13 EU/t), 140 ticks (7.0s)"
+            ],
+            [
+              "Industrial Minting Machine (Machinera)",
+              "1x Mixed Metal Ingot (mhera:mixed_metal_ingot) + 1x Gold Ingot",
+              "1 coin (100 UC)",
+              "1,800 EU (13 EU/t), 140 ticks (7.0s)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "Industrial Minting Machine (Gold + Emerald)",
+          "inputs": [
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 2
+            },
+            {
+              "item": "minecraft:emerald",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_100",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 13,
+          "duration_ticks": 140,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "ATM exchange and CPI supply rules",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "With Machinera installed, pairing 1 Mixed Metal Ingot or Advanced Alloy with 1 Gold Ingot in an §<link;mnera:mint_machine#overview;Industrial Minting Machine> replaces the Emerald and saves 1 Gold Ingot per coin.",
+            "Players can also obtain 100x coins without Emeralds or alloys by depositing smaller coins or trade earnings at an §<link;mnera:atm_machine#overview;Industrial ATM> and clicking `Withdraw 100x`."
+          ]
+        }
+      ]
+    }
+  ]
+}

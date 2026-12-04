@@ -1,0 +1,128 @@
+{
+  "id": "coin_500",
+  "category": "currency",
+  "order": 80,
+  "title": "Universal Currency (500x)",
+  "summary": "500 UC Netherite-tier denomination pressed exclusively in an Industrial Minting Machine; 1 Netherite Ingot yields 2 coins (1,000 UC).",
+  "icon": "mnera:coin_500",
+  "tags": [
+    "mnera",
+    "coin_500",
+    "500x",
+    "coin",
+    "uc",
+    "currency"
+  ],
+  "item_bindings": [
+    "mnera:coin_500"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Face value and minting recipes",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_500> carries a face value of 500 UC (32,000 UC per stack of 64) as a Netherite-tier high denomination, pressed in an §<link;mnera:mint_machine#overview;Industrial Minting Machine> or withdrawn from an §<link;mnera:atm_machine#overview;Industrial ATM>."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Single-coin face value",
+              "500 UC"
+            ],
+            [
+              "Full-stack value (64 coins)",
+              "32,000 UC"
+            ],
+            [
+              "Primitive Minting Machine",
+              "Not supported (requires Industrial Minting Machine)"
+            ],
+            [
+              "Banking and village settlement",
+              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
+            ],
+            [
+              "Published item tags",
+              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Minting machine",
+            "Metal / gem inputs",
+            "Output per cycle",
+            "Energy and duration"
+          ],
+          "rows": [
+            [
+              "Primitive Minting Machine",
+              "Not supported (displays Requires Industrial Mint)",
+              "None",
+              "None"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Netherite Scrap + 2x Gold Ingot (#ingots/gold)",
+              "1 coin (500 UC)",
+              "4,000 EU (20 EU/t), 200 ticks (10.0s)"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Netherite Ingot (#ingots/netherite)",
+              "2 coins (1,000 UC)",
+              "4,000 EU (20 EU/t), 200 ticks (10.0s)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "Industrial Minting Machine (Netherite Scrap)",
+          "inputs": [
+            {
+              "item": "minecraft:netherite_scrap",
+              "count": 1
+            },
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 2
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_500",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 20,
+          "duration_ticks": 200,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "ATM exchange and CPI supply rules",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Crafting 1 Netherite Ingot normally consumes 4 Netherite Scraps and 4 Gold Ingots: pressing each Netherite Scrap with 2 Gold Ingots yields 500 UC per scrap (2,000 UC across 4 scraps for 16,000 EU), whereas pressing an existing Netherite Ingot yields 2x 500 UC coins (1,000 UC) in a single 4,000 EU cycle.",
+            "At 20 EU/t base draw, installing 2 or more Overclocker Upgrades pushes active draw above LV 32 EU/t (52 EU/t at 2 overclockers), so pair overclocking with Transformer Upgrades for continuous pressing."
+          ]
+        }
+      ]
+    }
+  ]
+}

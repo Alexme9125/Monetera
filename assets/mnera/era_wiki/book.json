@@ -9,8 +9,8 @@
     "en_us": "Monetera"
   },
   "subtitle": {
-    "zh_cn": "金属铸币与工业银行，村庄商贸及宏观经济指南",
-    "en_us": "Coin minting, banking, village trade hubs, and macro economy"
+    "zh_cn": "金属铸币与银行账户，以及村庄商贸和宏观物价体系",
+    "en_us": "Coin minting, banking accounts, village trade, and macro-economic pricing"
   },
-  "landing_entry": "mnera:minting"
+  "landing_entry": "mnera:economy_overview"
 }

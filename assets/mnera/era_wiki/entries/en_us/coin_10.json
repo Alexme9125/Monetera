@@ -1,0 +1,128 @@
+{
+  "id": "coin_10",
+  "category": "currency",
+  "order": 30,
+  "title": "Universal Currency (10x)",
+  "summary": "10 UC denomination minted from 2 Iron Ingots in either Minting Machine, or from 1 Bronze Ingot in an Industrial Minting Machine.",
+  "icon": "mnera:coin_10",
+  "tags": [
+    "mnera",
+    "coin_10",
+    "10x",
+    "coin",
+    "uc",
+    "currency"
+  ],
+  "item_bindings": [
+    "mnera:coin_10"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Face value and minting recipes",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_10> has a face value of 10 UC (640 UC per stack of 64). Ten coins cover the default 100 UC startup capital required to sign a partnership with a Village Mayor."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Single-coin face value",
+              "10 UC"
+            ],
+            [
+              "Full-stack value (64 coins)",
+              "640 UC"
+            ],
+            [
+              "Primitive Minting Machine",
+              "Supported (1.5x base time, solid fuel)"
+            ],
+            [
+              "Banking and village settlement",
+              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
+            ],
+            [
+              "Published item tags",
+              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Minting machine",
+            "Metal / gem inputs",
+            "Output per cycle",
+            "Energy and duration"
+          ],
+          "rows": [
+            [
+              "Primitive Minting Machine",
+              "2x Iron Ingot (1 in each input slot)",
+              "1 coin (10 UC)",
+              "Solid fuel, 150 ticks (7.5s)"
+            ],
+            [
+              "Industrial Minting Machine",
+              "2x Iron Ingot (1 in each input slot)",
+              "1 coin (10 UC)",
+              "600 EU (6 EU/t), 100 ticks (5.0s)"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Bronze Ingot (#ingots/bronze)",
+              "1 coin (10 UC)",
+              "600 EU (6 EU/t), 100 ticks (5.0s)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "Industrial Minting Machine (Iron Ingot Pair)",
+          "inputs": [
+            {
+              "item": "minecraft:iron_ingot",
+              "count": 1
+            },
+            {
+              "item": "minecraft:iron_ingot",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_10",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 6,
+          "duration_ticks": 100,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "ATM exchange and CPI supply rules",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "To press the pure-iron 10x recipe, place at least 1 Iron Ingot in both input slot 0 and input slot 1; placing Iron Ingots into only one input slot matches the single-ingot §<link;mnera:coin_5#overview;5x recipe> instead.",
+            "In an §<link;mnera:mint_machine#overview;Industrial Minting Machine>, a single `#ingots/bronze` ingot produces 1x 10 UC coin directly for 600 EU, and §<link;mnera:atm_machine#overview;Industrial ATMs> convert freely between 10x and other denominations."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "id": "coin_1000",
+  "category": "currency",
+  "order": 90,
+  "title": "通用货币 (1000x)",
+  "summary": "面值 1,000 UC 的最高面额通用货币，仅限工业铸币机以下界合金加钻石或铱材料加高级合金压铸。",
+  "icon": "mnera:coin_1000",
+  "tags": [
+    "mnera",
+    "coin_1000",
+    "1000x",
+    "coin",
+    "uc",
+    "currency",
+    "通用货币",
+    "硬币",
+    "铸币"
+  ],
+  "item_bindings": [
+    "mnera:coin_1000"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "面值规格与压铸途径",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_1000> 单枚面值 1,000 UC（整组 64,000 UC），是经贸纪元面值最高的实物通用货币，适合大额现金储备与后期大都会采购结算，仅限在 §<link;mnera:mint_machine#overview;工业铸币机> 中压铸或由 §<link;mnera:atm_machine#overview;工业ATM机> 提取。"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "参数项",
+            "数值 / 规则"
+          ],
+          "rows": [
+            [
+              "单枚面值",
+              "1,000 UC"
+            ],
+            [
+              "单组面值 (64 枚)",
+              "64,000 UC"
+            ],
+            [
+              "原始铸币机压铸",
+              "不支持（需使用工业铸币机）"
+            ],
+            [
+              "银行与贸易流通",
+              "可在工业ATM机不收手续费存取与兑换，或在村庄合作枢纽现金结算"
+            ],
+            [
+              "物品标签",
+              "#mnera:coins，以及通用标签 #c:coins（1.19.2 为 #forge:coins）"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "适用铸币设备",
+            "投入原料",
+            "单次产出",
+            "能耗与耗时"
+          ],
+          "rows": [
+            [
+              "原始铸币机",
+              "不支持（放入原料会提示需使用工业铸币机）",
+              "不支持",
+              "不支持"
+            ],
+            [
+              "工业铸币机",
+              "1× 下界合金锭 (#ingots/netherite) + 1× 钻石 (#gems/diamond)",
+              "1 枚 (1,000 UC)",
+              "6,000 EU (25 EU/t)，240 tick (12.0 秒)"
+            ],
+            [
+              "工业铸币机（需机电纪元）",
+              "1× 铱锭 (#ingots/iridium) + 1× 高级合金 (mhera:alloy)",
+              "1 枚 (1,000 UC)",
+              "6,000 EU (25 EU/t)，240 tick (12.0 秒)"
+            ],
+            [
+              "工业铸币机（需机电纪元）",
+              "1× 铱矿石 (mhera:iridium_ore) + 1× 高级合金 (mhera:alloy)",
+              "1 枚 (1,000 UC)",
+              "6,000 EU (25 EU/t)，240 tick (12.0 秒)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "工业铸币机（下界合金与钻石铸币）",
+          "inputs": [
+            {
+              "item": "minecraft:netherite_ingot",
+              "count": 1
+            },
+            {
+              "item": "minecraft:diamond",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_1000",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 25,
+          "duration_ticks": 240,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "银行兑换与宏观物价影响",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "同时安装机电纪元与环保纪元时，环保纪元的 §<link;ecera:iridium_ingot#overview;铱锭>（带有 `#c:ingots/iridium` 通用标签）与机电纪元的铱材料均可匹配铱锭 + 高级合金铸币路线。",
+            "在 §<link;mnera:atm_machine#overview;工业ATM机> 提取大额现金时，智能找零算法会优先以 1000x 硬币出钞，单次现金取款上限为 64 组 1000x 硬币（4,096,000 UC）；每压铸 1 枚新 1000x 硬币都会向全服货币供应量 M 注入 1,000 UC，批量压铸前应留意 §<link;mnera:economy_overview#overview;物价指数 CPI>。"
+          ]
+        }
+      ]
+    }
+  ]
+}

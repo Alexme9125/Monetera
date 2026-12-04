@@ -1,0 +1,130 @@
+{
+  "id": "coin_20",
+  "category": "currency",
+  "order": 40,
+  "title": "Universal Currency (20x)",
+  "summary": "20 UC denomination minted from Gold Ingots in either Minting Machine, or from Silver, Steel, or Refined Iron Ingots in an Industrial Minting Machine.",
+  "icon": "mnera:coin_20",
+  "tags": [
+    "mnera",
+    "coin_20",
+    "20x",
+    "coin",
+    "uc",
+    "currency"
+  ],
+  "item_bindings": [
+    "mnera:coin_20"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Face value and minting recipes",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_20> has a face value of 20 UC (1,280 UC per stack of 64), stamped from Gold Ingots in early play or from Silver, Steel, and Machinera Refined Iron Ingots in an electric press."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Single-coin face value",
+              "20 UC"
+            ],
+            [
+              "Full-stack value (64 coins)",
+              "1,280 UC"
+            ],
+            [
+              "Primitive Minting Machine",
+              "Supported (1.5x base time, solid fuel)"
+            ],
+            [
+              "Banking and village settlement",
+              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
+            ],
+            [
+              "Published item tags",
+              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Minting machine",
+            "Metal / gem inputs",
+            "Output per cycle",
+            "Energy and duration"
+          ],
+          "rows": [
+            [
+              "Primitive Minting Machine",
+              "1x Gold Ingot (#ingots/gold)",
+              "1 coin (20 UC)",
+              "Solid fuel, 150 ticks (7.5s)"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Gold Ingot (#ingots/gold)",
+              "1 coin (20 UC)",
+              "800 EU (8 EU/t), 100 ticks (5.0s)"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Silver Ingot (#ingots/silver) or 1x Steel Ingot (#ingots/steel)",
+              "1 coin (20 UC)",
+              "800 EU (8 EU/t), 100 ticks (5.0s)"
+            ],
+            [
+              "Industrial Minting Machine (Machinera)",
+              "1x Refined Iron Ingot (mhera:refined_iron_ingot)",
+              "1 coin (20 UC)",
+              "800 EU (8 EU/t), 100 ticks (5.0s)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "Industrial Minting Machine (Gold Ingot)",
+          "inputs": [
+            {
+              "item": "minecraft:gold_ingot",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_20",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 8,
+          "duration_ticks": 100,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "ATM exchange and CPI supply rules",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Silver, Steel, and Refined Iron Ingots require an §<link;mnera:mint_machine#overview;Industrial Minting Machine>, whereas pure Gold Ingots work in both Minting Machines.",
+            "The macro-economy engine enforces a 1.10x mint-value arbitrage floor on village sell orders for raw ores and mintable ingots so players cannot buy metals from a village for less than their coin value. Deposit or exchange freely at any §<link;mnera:atm_machine#overview;Industrial ATM>."
+          ]
+        }
+      ]
+    }
+  ]
+}

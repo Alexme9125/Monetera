@@ -1,0 +1,134 @@
+{
+  "id": "coin_1000",
+  "category": "currency",
+  "order": 90,
+  "title": "Universal Currency (1000x)",
+  "summary": "1,000 UC top denomination pressed exclusively in an Industrial Minting Machine from Netherite plus Diamond or Iridium plus Advanced Alloy.",
+  "icon": "mnera:coin_1000",
+  "tags": [
+    "mnera",
+    "coin_1000",
+    "1000x",
+    "coin",
+    "uc",
+    "currency"
+  ],
+  "item_bindings": [
+    "mnera:coin_1000"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Face value and minting recipes",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "§<item;mnera:coin_1000> is Monetera's highest physical denomination at 1,000 UC per coin (64,000 UC per stack of 64), pressed exclusively in an §<link;mnera:mint_machine#overview;Industrial Minting Machine> or withdrawn from an §<link;mnera:atm_machine#overview;Industrial ATM>."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Single-coin face value",
+              "1,000 UC"
+            ],
+            [
+              "Full-stack value (64 coins)",
+              "64,000 UC"
+            ],
+            [
+              "Primitive Minting Machine",
+              "Not supported (requires Industrial Minting Machine)"
+            ],
+            [
+              "Banking and village settlement",
+              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
+            ],
+            [
+              "Published item tags",
+              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Minting machine",
+            "Metal / gem inputs",
+            "Output per cycle",
+            "Energy and duration"
+          ],
+          "rows": [
+            [
+              "Primitive Minting Machine",
+              "Not supported (displays Requires Industrial Mint)",
+              "None",
+              "None"
+            ],
+            [
+              "Industrial Minting Machine",
+              "1x Netherite Ingot + 1x Diamond (#gems/diamond)",
+              "1 coin (1,000 UC)",
+              "6,000 EU (25 EU/t), 240 ticks (12.0s)"
+            ],
+            [
+              "Industrial Minting Machine (Machinera)",
+              "1x Iridium Ingot (#ingots/iridium) + 1x Advanced Alloy (mhera:alloy)",
+              "1 coin (1,000 UC)",
+              "6,000 EU (25 EU/t), 240 ticks (12.0s)"
+            ],
+            [
+              "Industrial Minting Machine (Machinera)",
+              "1x Iridium Ore (mhera:iridium_ore) + 1x Advanced Alloy (mhera:alloy)",
+              "1 coin (1,000 UC)",
+              "6,000 EU (25 EU/t), 240 ticks (12.0s)"
+            ]
+          ]
+        },
+        {
+          "type": "machine_recipe",
+          "machine": "mnera:mint_machine",
+          "machine_name": "Industrial Minting Machine (Netherite + Diamond)",
+          "inputs": [
+            {
+              "item": "minecraft:netherite_ingot",
+              "count": 1
+            },
+            {
+              "item": "minecraft:diamond",
+              "count": 1
+            }
+          ],
+          "outputs": [
+            {
+              "item": "mnera:coin_1000",
+              "count": 1
+            }
+          ],
+          "energy_per_tick": 25,
+          "duration_ticks": 240,
+          "fluid_input": "",
+          "fluid_output": "",
+          "progress_style": "compress"
+        }
+      ]
+    },
+    {
+      "id": "circulation",
+      "title": "ATM exchange and CPI supply rules",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "When both Machinera and Ecolera are installed, Ecolera's §<link;ecera:iridium_ingot#overview;Iridium Ingot> (tagged `#c:ingots/iridium`) and Machinera iridium items both match the Iridium + Advanced Alloy recipe.",
+            "Greedy ATM change-making dispenses 1000x coins first for large cash withdrawals up to the 64-stack single withdrawal limit (4,096,000 UC). Minting each new 1000x coin adds 1,000 UC directly to global money supply M, so watch §<link;mnera:economy_overview#overview;Market CPI> before batch-pressing."
+          ]
+        }
+      ]
+    }
+  ]
+}

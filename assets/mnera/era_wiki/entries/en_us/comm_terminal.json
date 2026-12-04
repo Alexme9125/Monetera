@@ -1,0 +1,86 @@
+{
+  "id": "comm_terminal",
+  "category": "devices",
+  "order": 10,
+  "title": "Commerce Comm Terminal",
+  "summary": "20,000 EU rechargeable handheld terminal that binds up to 16 partnered villages for remote trading, CPI tracking, upgrades, and aid across unloaded chunks.",
+  "icon": "mnera:comm_terminal",
+  "tags": [
+    "mnera",
+    "comm_terminal",
+    "terminal",
+    "remote",
+    "village"
+  ],
+  "item_bindings": [
+    "mnera:comm_terminal"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Specifications and crafting",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "The §<item;mnera:comm_terminal> is a Vanilla-craftable rechargeable handheld device with a 20,000 EU (80,000 FE) internal battery that binds up to 16 §<link;mnera:cooperation_hub#overview;Village Cooperation Hubs>. Because village orders and warehouse stocks reside in server SavedData, bound villages remain accessible for remote trading and municipal upgrades even when their chunks are unloaded."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Parameter",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Internal charge capacity",
+              "20,000 EU / 80,000 FE (switches to an empty-screen item sprite at 0 EU)"
+            ],
+            [
+              "Maximum charge rate",
+              "128 EU/t / 512 FE/t"
+            ],
+            [
+              "Compatible chargers",
+              "Industrial ATM slot 2, Industrial Minting Machine slot 4, Machinera EU chargers, and FE chargers"
+            ],
+            [
+              "Maximum bound villages",
+              "16 partnered villages per terminal (sneak-right-click a Cooperation Hub to bind)"
+            ],
+            [
+              "Open remote UI cost",
+              "20 EU / 80 FE"
+            ],
+            [
+              "Remote buy / sell trade cost",
+              "50 EU / 200 FE per transaction (free in Creative mode)"
+            ],
+            [
+              "Remote upgrade / expansion / aid cost",
+              "100 EU / 400 FE per action"
+            ]
+          ]
+        },
+        {
+          "type": "recipe",
+          "item": "mnera:comm_terminal",
+          "title": "Commerce Comm Terminal recipe"
+        }
+      ]
+    },
+    {
+      "id": "usage",
+      "title": "Binding and unloaded-chunk remote settlement",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Sneak-right-click a deployed Village Cooperation Hub to bind it, then right-click anywhere while holding the terminal to open its four-tab remote interface (Orders, Stock, CPI, and Growth).",
+            "Remote buy-order fulfillment consumes matching items from the Hub's 500 Inbound slots and credits your active Personal or Company bank account; remote sell-order purchases debit your bank account and deposit purchased goods into the Hub's 500 Outbound slots for automated extraction.",
+            "From the CPI and Growth tabs, you can inspect the 48-point CPI chart, toggle Auto-Fulfill, promote village levels, deliver Inbound expansion materials, start or cancel workplace aid projects, and view nearby Transitera station coordinates."
+          ]
+        }
+      ]
+    }
+  ]
+}
