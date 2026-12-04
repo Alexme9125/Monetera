@@ -39,14 +39,14 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Fetch compileOnly Machinera v2.2.1 reference JARs
+      - name: Fetch compileOnly Machinera v2.2.2 reference JARs
         run: |
           mkdir -p .mhera-deps
-          BASE="https://github.com/spectrum527/Machinera/releases/download/v2.2.1"
-          curl -fsSL -o .mhera-deps/mhera-forge-1.19.2-2.2.1.jar    "$BASE/mhera-forge-1.19.2-2.2.1.jar"
-          curl -fsSL -o .mhera-deps/mhera-neoforge-1.21.1-2.2.1.jar "$BASE/mhera-neoforge-1.21.1-2.2.1.jar"
-          curl -fsSL -o .mhera-deps/mhera-neoforge-26.1.2-2.2.1.jar "$BASE/mhera-neoforge-26.1.2-2.2.1.jar"
-          curl -fsSL -o .mhera-deps/mhera-neoforge-26.2-2.2.1.jar   "$BASE/mhera-neoforge-26.2-2.2.1.jar"
+          BASE="https://github.com/spectrum527/Machinera/releases/download/v2.2.2"
+          curl -fsSL -o .mhera-deps/mhera-forge-1.19.2-2.2.2.jar    "$BASE/mhera-forge-1.19.2-2.2.2.jar"
+          curl -fsSL -o .mhera-deps/mhera-neoforge-1.21.1-2.2.2.jar "$BASE/mhera-neoforge-1.21.1-2.2.2.jar"
+          curl -fsSL -o .mhera-deps/mhera-neoforge-26.1.2-2.2.2.jar "$BASE/mhera-neoforge-26.1.2-2.2.2.jar"
+          curl -fsSL -o .mhera-deps/mhera-neoforge-26.2-2.2.2.jar   "$BASE/mhera-neoforge-26.2-2.2.2.jar"
 
       - name: Build Core, JUnit 5 Tests, and NeoForge 1.21.1 / 26.1.2 / 26.2
         run: |
