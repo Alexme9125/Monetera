@@ -2,68 +2,68 @@
   "id": "economy",
   "category": "villages",
   "order": 20,
-  "title": "Prices, Seasons & Expansion",
-  "summary": "Macro CPI inflation/deflation model, seasonal agriculture arbitrage, collision-safe village expansion, and workplace aid.",
+  "title": "Prices, seasons, and village expansion",
+  "summary": "Macro CPI pricing, seasonal crop arbitrage, collision-safe village building, and workplace aid.",
   "icon": "mnera:coin_1000",
   "tags": ["mnera", "cpi", "inflation", "season", "expansion", "aid", "economy"],
   "item_bindings": [],
   "sections": [
     {
       "id": "macro_cpi",
-      "title": "Macro CPI & Village Levels (Lv.1–10)",
+      "title": "Macro CPI and village levels (Lv. 1 to 10)",
       "blocks": [
         {
           "type": "paragraph",
-          "text": "World-wide trade prices move dynamically with the global Consumer Price Index (§eCPI§r), driven by active money supply §eM§r against rolling goods circulation §eQ§r, further adjusted by village treasury liquidity, per-item supply/demand, season, and biome specialty (clamped safely to §b0.25x – 4.00x§r)."
+          "text": "Trade prices track the world Consumer Price Index (§eCPI§r), calculated from active money supply §eM§r relative to recent goods volume §eQ§r, then modified by village treasury reserves, item supply and demand, season, and biome specialties within a §b0.25x to 4.00x§r band."
         },
         {
           "type": "bullets",
           "items": [
-            "§cInflation§r: Heavy coin minting without active trade (M >> Q) pushes CPI upward across all villages.",
-            "§aDeflation & Money Sinks§r: Steady trade raises Q, while village upgrades, expansion budgets, aid construction, and daily municipal upkeep burn excess currency to cool prices.",
-            "§eVillage Levels (1–10)§r: Meet population, cumulative trade volume, and village treasury targets to level up. Low-level villages (1–3) trade crops and raw ores; high-level villages (7–10) buy fine cuisine and sell high-tier enchanted books, alloys, and Lv.10 apex goods (Iridium Shards or Ancient Debris). Both the Hub and Terminal include a §b48-point CPI trend chart§r."
+            "§cInflation§r: minting large amounts of coin without matching trade (`M >> Q`) raises CPI across all villages.",
+            "§aDeflation and sinks§r: active trade raises `Q`, while village level-ups, expansion budgets, workplace aid, and daily upkeep remove currency from circulation.",
+            "§eVillage levels (1 to 10)§r: meet population, cumulative trade, and treasury goals to advance. Levels 1 to 3 trade crops and raw ores; Levels 7 to 10 buy cooked meals and sell high-level enchanted books, alloys, and Lv. 10 goods (Iridium Shards or Ancient Debris). Both the Hub and Terminal display a §b48-point CPI chart§r."
           ]
         }
       ]
     },
     {
       "id": "seasons_agri",
-      "title": "Seasonal Arbitrage & Farming Mods",
+      "title": "Seasonal trade and farming mods",
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Monetera auto-detects optional season and culinary mods at runtime with zero hard dependencies:"
+          "text": "Monetera detects optional season and cooking mods at runtime with no required dependencies."
         },
         {
           "type": "table",
-          "headers": ["Optional Mod", "Gameplay Integration"],
+          "headers": ["Optional mod", "Trade behavior"],
           "rows": [
-            ["Serene Seasons / Ecliptic Seasons", "In-season harvests sell at 0.75x price and 2x volume; off-season/winter villages stop selling them and post 1.45x–1.75x buy orders"],
-            ["Farmer's Delight / Kaleidoscope Cookery", "Crops join Lv.1–6 farm trade; hearty meals and gourmet dishes join Lv.7–10 high-value buy orders"],
-            ["Machinera (mhera)", "Sticky resin, hops, coffee beans, alloys, and Iridium Shards integrate seamlessly"]
+            ["Serene Seasons / Ecliptic Seasons", "In-season crops sell at 0.75x price and 2x stock; off-season and winter villages stop selling them and post 1.45x to 1.75x buy orders"],
+            ["Farmer's Delight / Kaleidoscope Cookery", "Crops enter Lv. 1 to 6 farm pools; cooked meals join Lv. 7 to 10 buy orders"],
+            ["Machinera (mhera)", "Sticky Resin, Hops, Coffee Beans, alloys, and Iridium Shards join matching village tiers"]
           ]
         }
       ]
     },
     {
       "id": "expansion_aid",
-      "title": "Automated Expansion & Workplace Aid",
+      "title": "Automated expansion and workplace aid",
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Partnered villages post expansion material orders. Once supplied, they build outward from the ground up at §e2 blocks per 3 ticks§r across §e7 biome palettes§r (Plains, Desert, Savanna, Taiga, Snowy, Jungle, Swamp), constructing roads, farms, ranches, cottages, multi-story townhouses, and open waterfront piers or helipad plazas sized for Transitera stations."
+          "text": "Partnered villages post material orders for expansion. Once supplied, they build from the ground up at §e2 blocks per 3 ticks§r in §e7 biome styles§r (Plains, Desert, Savanna, Taiga, Snowy, Jungle, Swamp), adding roads, farms, ranches, houses, townhouses, and waterfront piers or drone pads sized for Transitera stations."
         },
         {
           "type": "callout",
           "style": "info",
-          "title": "Anti-Grief Protection & Radius",
-          "text": "The expansion planner avoids all player-placed blocks, any BlockEntity (chests, machines, pipes, logistics stations), and existing village buildings. You can pause expansion or set the build radius between 10 and 72 blocks anytime in Hub Settings."
+          "title": "Block protection and build radius",
+          "text": "Expansion skips player-placed blocks, all block entities (chests, machines, pipes, logistics stations), and existing village structures. Pause building or adjust the radius between 10 and 72 blocks in Hub Settings."
         },
         {
           "type": "bullets",
           "items": [
-            "§eWorkplace Aid§r: Fund Small Workplaces (1 job, Lv.1+) or Large Workshops (3 jobs, Lv.3+) from §bGrowth → Aid§r or remotely via Comm Terminal across all 13 Vanilla professions plus auto-discovered modded professions.",
-            "§aLow-Unemployment Bonus (< 25%)§r: Keeping adult non-nitwit unemployment below 25% smoothly boosts order quantities by §e+25% to +50%§r (+10% to +20% for rare enchanted books and apex goods) while preserving the fixed 7-day restock cycle."
+            "Fund Small Workplaces (1 job, Lv. 1+) or Large Workshops (3 jobs, Lv. 3+) under §bGrowth > Aid§r or via the Comm Terminal for all 13 vanilla professions and detected modded professions.",
+            "Keeping adult non-nitwit unemployment below 25% raises order quantities by §e+25% to +50%§r (+10% to +20% on enchanted books and Lv. 10 goods) on the standard 7-day restock cycle."
           ]
         }
       ]

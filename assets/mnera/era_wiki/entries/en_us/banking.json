@@ -2,8 +2,8 @@
   "id": "banking",
   "category": "finance",
   "order": 20,
-  "title": "Banking, Companies & Terminal",
-  "summary": "Industrial ATM deposits and auto-change, shared Company accounts with invite codes, and Commerce Comm Terminal charging and binding.",
+  "title": "Banking, companies, and Comm Terminal",
+  "summary": "Industrial ATM deposits and change-making, shared Company accounts with invite codes, and Commerce Comm Terminal charging and remote village trade.",
   "icon": "mnera:atm_machine",
   "tags": ["mnera", "atm", "bank", "company", "guild", "terminal", "charging"],
   "item_bindings": [
@@ -13,52 +13,52 @@
   "sections": [
     {
       "id": "atm",
-      "title": "Industrial ATM & Auto-Change",
+      "title": "Industrial ATM and auto-change",
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Crafted from pure Vanilla materials, the §<item;mnera:atm_machine> manages bank balances, denomination exchanges, and terminal charging with §ezero fees§r."
+          "text": "Crafted from vanilla materials, the §<item;mnera:atm_machine> handles bank balances, coin exchange, and terminal charging with §ezero fees§r."
         },
         {
           "type": "bullets",
           "items": [
-            "§eInstant Deposits§r: Deposit individual stacks or click §bDeposit All§r to bank every Universal Currency coin (including mhera:coin) from your inventory.",
-            "§eOptimal Auto-Change§r: Withdraw specific denominations or enter any custom UC amount to dispense optimal high-to-low change automatically.",
-            "§e32-Entry Audit Log§r: Inspect the last 32 deposits, withdrawals, trades, and transfers right inside the ATM."
+            "Deposit individual stacks or click §bDeposit All§r to bank all Universal Currency coins (including `mhera:coin`) from your inventory.",
+            "Withdraw specific denominations or enter any UC amount to receive largest-first change automatically.",
+            "Review the last 32 deposits, withdrawals, trades, and transfers in the built-in log."
           ]
         },
         {
           "type": "recipe",
           "item": "mnera:atm_machine",
-          "title": "Industrial ATM Recipe"
+          "title": "Industrial ATM recipe"
         }
       ]
     },
     {
       "id": "company",
-      "title": "Company Accounts, Invite Codes & Transfers",
+      "title": "Company accounts, invite codes, and transfers",
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Every player automatically receives a §ePersonal Account§r. For cooperative multiplayer play, open the Company panel in an ATM to form a §bCompany Shared Account§r:"
+          "text": "Every player starts with a §ePersonal Account§r. Open the Company tab in an ATM to create a §bCompany Shared Account§r for multiplayer teams."
         },
         {
           "type": "bullets",
           "items": [
-            "§eInvite Codes§r: Creating a company generates an invite code so teammates can join and share pooled funds (up to 16 company memberships per player).",
-            "§eActive Settlement Toggle§r: Switch between Personal and Company settlement with one click in either the ATM or Comm Terminal.",
-            "§e1:1 Transfers§r: Send instant transfers to any player's personal account or any company account."
+            "Creating a company generates an invite code so teammates can join and share pooled funds (up to 16 companies per player).",
+            "Switch active settlement between Personal and Company in either the ATM or the Comm Terminal.",
+            "Send 1:1 transfers to any player's personal account or any company account."
           ]
         }
       ]
     },
     {
       "id": "terminal",
-      "title": "Comm Terminal Charging & Binding",
+      "title": "Comm Terminal charging and village binding",
       "blocks": [
         {
           "type": "item_showcase",
-          "title": "Banking & Remote Hardware",
+          "title": "Banking and remote trade items",
           "items": [
             { "item": "mnera:atm_machine", "label": "Industrial ATM" },
             { "item": "mnera:comm_terminal", "label": "Commerce Comm Terminal" }
@@ -67,15 +67,15 @@
         {
           "type": "bullets",
           "items": [
-            "§eFlexible Charging§r: The §<item;mnera:comm_terminal> holds §e20,000 EU (80,000 FE)§r. Charge it in the ATM's right-side slot (accepts EU, FE, or coal/redstone fallback for Vanilla worlds), Slot 4 of an Industrial Minting Machine, or Machinera BatBoxes/MFSUs/ChargePads.",
-            "§eBind Villages§r: §bSneak-right-click§r a §<link;mnera:cooperation#mayor;Village Cooperation Hub> to bind up to §e16 villages§r per terminal.",
-            "§eUnloaded-Chunk Remote Trade§r: Right-click anywhere to inspect warehouse counts, CPI charts, toggle Auto-Fulfill, and settle bank trades remotely (20 EU to open, 50 EU per trade, 100 EU for upgrades/expansion/aid)—works even when village chunks are unloaded."
+            "The §<item;mnera:comm_terminal> stores §e20,000 EU (80,000 FE)§r. Charge it in the ATM's right slot (accepts EU, FE, or coal and redstone in vanilla worlds), Slot 4 of an Industrial Minting Machine, or Machinera BatBoxes, MFSUs, and ChargePads.",
+            "§bSneak-right-click§r a §<link;mnera:cooperation#mayor;Village Cooperation Hub> to bind up to §e16 villages§r per terminal.",
+            "Right-click anywhere to check warehouse stock, view CPI charts, toggle Auto-Fulfill, and run bank trades remotely (20 EU to open, 50 EU per trade, 100 EU for upgrades, expansion, or aid), even while village chunks are unloaded."
           ]
         },
         {
           "type": "recipe",
           "item": "mnera:comm_terminal",
-          "title": "Commerce Comm Terminal Recipe"
+          "title": "Commerce Comm Terminal recipe"
         }
       ]
     }
