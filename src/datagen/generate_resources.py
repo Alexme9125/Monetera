@@ -428,6 +428,13 @@ GOODS_MHERA = {
         _good("mnera:mhera_energy_crystal", "mhera:energy_crystal", "INDUSTRIAL", 180, 7, 10, False, True, 1, 3, tier="TIER_3", required_mod="mhera"),
         _good("mnera:mhera_alloy", "mhera:alloy", "RARE_ALLOY", 120, 7, 10, True, False, 2, 6, tier="TIER_3", required_mod="mhera"),
         _good("mnera:mhera_carbon_plate", "mhera:carbon_plate", "RARE_ALLOY", 95, 7, 10, True, False, 2, 6, tier="TIER_3", required_mod="mhera"),
+        _good("mnera:mhera_scrap_box", "mhera:scrap_box", "INDUSTRIAL", 42, 5, 9, True, True, 4, 12, tier="TIER_2", required_mod="mhera"),
+        _good("mnera:mhera_coolant_cell", "mhera:coolant_cell", "INDUSTRIAL", 36, 5, 9, False, True, 4, 12, tier="TIER_2", required_mod="mhera"),
+        _good("mnera:mhera_reactor_coolant_cell", "mhera:reactor_coolant_cell", "INDUSTRIAL", 68, 6, 9, False, True, 2, 6, tier="TIER_3", required_mod="mhera"),
+        _good("mnera:mhera_uranium_fuel_rod", "mhera:uranium_fuel_rod", "RARE_ALLOY", 240, 7, 10, False, True, 1, 4, tier="TIER_3", required_mod="mhera"),
+        _good("mnera:mhera_mox_fuel_rod", "mhera:mox_fuel_rod", "RARE_ALLOY", 360, 8, 10, False, True, 1, 3, tier="TIER_4", required_mod="mhera"),
+        _good("mnera:mhera_lapotron_crystal", "mhera:lapotron_crystal", "RARE_ALLOY", 340, 8, 10, False, True, 1, 3, tier="TIER_4", required_mod="mhera"),
+        _good("mnera:mhera_uu_matter_cell", "mhera:uu_matter_cell", "ENDGAME", 620, 9, 10, True, True, 1, 3, tier="TIER_4", required_mod="mhera"),
         _good("mnera:mhera_iridium_shard", "mhera:iridium_shard", "ENDGAME", 900, 10, 10, True, False, 1, 3, tier="TIER_5", required_mod="mhera"),
     ],
 }
@@ -440,9 +447,31 @@ GOODS_ECERA = {
         _good("mnera:ecera_water_gas_cell", "ecera:water_gas_cell", "INDUSTRIAL", 24, 4, 8, False, True, 4, 14, tier="TIER_1", required_mod="ecera"),
         _good("mnera:ecera_methane_ice_cluster", "ecera:methane_ice_cluster", "MINING", 28, 4, 8, True, False, 4, 12, tier="TIER_1", biomes=["snowy"], required_mod="ecera"),
         _good("mnera:ecera_natural_gas_cell", "ecera:natural_gas_cell", "INDUSTRIAL", 64, 5, 9, False, True, 3, 10, tier="TIER_2", required_mod="ecera"),
+        _good("mnera:ecera_irradiant_glass_pane", "ecera:irradiant_glass_pane", "INDUSTRIAL", 140, 7, 10, False, True, 2, 6, tier="TIER_3", required_mod="ecera"),
+        _good("mnera:ecera_megastructure_component", "ecera:megastructure_component", "INDUSTRIAL", 220, 7, 10, False, True, 1, 4, tier="TIER_3", required_mod="ecera"),
         _good("mnera:ecera_sunnarium", "ecera:sunnarium", "RARE_ALLOY", 320, 8, 10, False, True, 1, 3, tier="TIER_3", required_mod="ecera"),
+        _good("mnera:ecera_enriched_sunnarium", "ecera:enriched_sunnarium", "RARE_ALLOY", 480, 8, 10, False, True, 1, 2, tier="TIER_4", required_mod="ecera"),
         _good("mnera:ecera_sunnarium_alloy", "ecera:sunnarium_alloy", "RARE_ALLOY", 560, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="ecera"),
+        _good("mnera:ecera_enriched_sunnarium_alloy", "ecera:enriched_sunnarium_alloy", "ENDGAME", 780, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="ecera"),
+        _good("mnera:ecera_mt_core", "ecera:mt_core", "ENDGAME", 860, 9, 10, True, True, 1, 2, tier="TIER_4", required_mod="ecera"),
         _good("mnera:ecera_iridium_ingot", "ecera:iridium_ingot", "ENDGAME", 1150, 10, 10, True, True, 1, 2, tier="TIER_5", optional_tag="#ingots/iridium", required_mod="ecera"),
+        _good("mnera:ecera_quantum_core", "ecera:quantum_core", "ENDGAME", 1450, 10, 10, True, True, 1, 1, tier="TIER_5", required_mod="ecera"),
+    ],
+}
+
+GOODS_AVERA = {
+    "_comment": "Built-in Advera (avera) mana fluid cells, divine crystal dust, tactical mana bombs & boss rematch seals — auto-filtered when avera (or target adventure mod) is absent.",
+    "replace": False,
+    "goods": [
+        _good("mnera:avera_inorganic_mana_cell", "avera:inorganic_mana_cell", "INDUSTRIAL", 48, 4, 8, False, True, 4, 12, tier="TIER_1", required_mod="avera"),
+        _good("mnera:avera_organic_mana_cell", "avera:organic_mana_cell", "INDUSTRIAL", 52, 4, 8, False, True, 4, 12, tier="TIER_1", required_mod="avera"),
+        _good("mnera:avera_healing_hot_spring_cell", "avera:healing_hot_spring_cell", "INDUSTRIAL", 75, 5, 9, True, True, 2, 8, tier="TIER_2", required_mod="avera"),
+        _good("mnera:avera_divine_crystal_dust", "avera:divine_crystal_dust", "RARE_ALLOY", 95, 6, 10, True, True, 2, 8, tier="TIER_2", required_mod="avera"),
+        _good("mnera:avera_unstable_mana_bomb", "avera:unstable_mana_bomb", "INDUSTRIAL", 110, 6, 10, False, True, 2, 8, tier="TIER_2", required_mod="avera"),
+        _good("mnera:avera_unstable_mana_cell", "avera:unstable_mana_cell", "RARE_ALLOY", 140, 6, 10, False, True, 2, 6, tier="TIER_2", required_mod="avera"),
+        _good("mnera:avera_tf_naga_seal", "avera:tf_naga_seal", "ENDGAME", 380, 8, 10, True, False, 1, 2, tier="TIER_3", required_mod="twilightforest"),
+        _good("mnera:avera_tf_hydra_seal", "avera:tf_hydra_seal", "ENDGAME", 620, 9, 10, True, False, 1, 2, tier="TIER_4", required_mod="twilightforest"),
+        _good("mnera:avera_aether_valkyrie_queen_seal", "avera:aether_valkyrie_queen_seal", "ENDGAME", 640, 9, 10, True, False, 1, 2, tier="TIER_4", required_mod="aether"),
     ],
 }
 
@@ -942,6 +971,24 @@ def generate(target: str, destination: Path) -> int:
             {"replace": False, "values": coin_tag_values},
         )
 
+        # Open Cooperation Hub chunk-loading upgrade tag (defaults to optional Transitera upgrade)
+        write_json(
+            f"data/{MOD_ID}/{item_tag_dir}hub_chunk_loader_upgrades.json",
+            {
+                "replace": False,
+                "values": [{"id": "trera:chunk_loading_upgrade", "required": False}],
+            },
+        )
+
+        # Zero-Mixin Machinera 3.0.0 cable connectivity tag (block/ on NF 1.21+, blocks/ on Forge 1.19.2)
+        write_json(
+            f"data/mhera/{block_tag_dir}cable_connectable.json",
+            {
+                "replace": False,
+                "values": [mod("mint_machine"), mod("atm_machine")],
+            },
+        )
+
         # Common cross-mod tags: forge:* on Forge 1.19.2, c:* on NeoForge 1.21.1 / 26.x
         common_ns = "forge" if forge else "c"
         write_json(
@@ -962,6 +1009,7 @@ def generate(target: str, destination: Path) -> int:
         data("goods/vanilla", GOODS_VANILLA)
         data("goods/mhera", GOODS_MHERA)
         data("goods/ecera", GOODS_ECERA)
+        data("goods/avera", GOODS_AVERA)
         data("goods/farmers_delight", GOODS_FARMERS_DELIGHT)
         data("goods/kaleidoscope_cookery", GOODS_KALEIDOSCOPE_COOKERY)
 

@@ -12,7 +12,7 @@ import net.neoforged.bus.api.IEventBus;
 
 /**
  * Reference-counted 3x3 chunk-loading ticket manager for NeoForge 1.21.1 Cooperation Hubs
- * with {@code lc2:chunk_loading_upgrade} installed.
+ * with a {@code #mnera:hub_chunk_loader_upgrades} item installed.
  */
 public final class MneraChunkTickets {
 
@@ -75,6 +75,15 @@ public final class MneraChunkTickets {
     public static synchronized boolean isChunkHeld(ServerLevel level, ChunkPos chunk) {
         Map<ChunkPos, Integer> leases = HOLDERS.get(level);
         return leases != null && leases.getOrDefault(chunk, 0) > 0;
+    }
+
+    /** Returns {@code true} if chunk {@code (cx, cz)} is force-loaded or held by a Hub ticket. */
+    public static boolean isChunkForceLoaded(ServerLevel level, int cx, int cz) {
+        if (level == null) {
+            return false;
+        }
+        return isChunkHeld(level, new ChunkPos(cx, cz))
+                || level.getForcedChunks().contains(ChunkPos.asLong(cx, cz));
     }
 
     /** Clears tracked leases when a ServerLevel unloads. */

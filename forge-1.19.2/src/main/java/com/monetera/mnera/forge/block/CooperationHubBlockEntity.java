@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.block;
 
+import com.monetera.mnera.api.commerce.HubUpgradeRegistry;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.compat.MheraBridge;
@@ -47,8 +48,8 @@ import net.minecraftforge.items.IItemHandler;
 /**
  * Village Cooperation Hub {@link BlockEntity} exposing a SavedData-backed 1,000-slot dual-zone
  * warehouse ({@code 0..499} Inbound INSERT-ONLY, {@code 500..999} Outbound EXTRACT-ONLY with
- * zero loop-back!), plus 2 Upgrade slots supporting {@code lc2:chunk_loading_upgrade} (3x3
- * {@code ForgeChunkManager.forceChunk}) and IC2 pulling/ejector upgrades.
+ * zero loop-back!), plus 2 Upgrade slots supporting {@code #mnera:hub_chunk_loader_upgrades} (3x3
+ * {@code ForgeChunkManager.forceChunk}) and Machinera pulling/ejector upgrades.
  */
 public class CooperationHubBlockEntity extends BlockEntity implements WorldlyContainer, MenuProvider {
 
@@ -125,7 +126,7 @@ public class CooperationHubBlockEntity extends BlockEntity implements WorldlyCon
 
         @Override
         public boolean canPlaceItem(int slot, ItemStack stack) {
-            return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack));
+            return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
         }
 
         @Override
@@ -243,10 +244,11 @@ public class CooperationHubBlockEntity extends BlockEntity implements WorldlyCon
         flushLiveSlotCache();
         resolveVillageId();
 
-        // 1. LC2 Chunk Loading Upgrade -> 3x3 forced chunks via ForgeChunkManager
+        // 1. Chunk Loading Upgrade (#mnera:hub_chunk_loader_upgrades / HubUpgradeRegistry) -> 3x3 forced chunks
         boolean hasChunkUpgrade = false;
         boolean hasEjector = false;
         boolean hasPulling = false;
+        HubUpgradeRegistry upgReg = HubUpgradeRegistry.global();
         for (int i = 0; i < UPGRADE_SLOTS; i++) {
             ItemStack st = upgrades.get(i);
             if (st.isEmpty()) {
@@ -256,9 +258,11 @@ public class CooperationHubBlockEntity extends BlockEntity implements WorldlyCon
                 hasChunkUpgrade = true;
             }
             String id = MneraIds.itemId(st);
-            if ("mhera:ejector_upgrade".equals(id) || "mhera:advanced_ejector_upgrade".equals(id)) {
+            if (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, HubUpgradeRegistry.UpgradeRole.EJECTOR, id, MneraIds.ITEM_TAG_MATCHER)
+                    || upgReg.hasRole(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, HubUpgradeRegistry.UpgradeRole.ADVANCED_EJECTOR, id, MneraIds.ITEM_TAG_MATCHER)) {
                 hasEjector = true;
-            } else if ("mhera:pulling_upgrade".equals(id) || "mhera:advanced_pulling_upgrade".equals(id)) {
+            } else if (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, HubUpgradeRegistry.UpgradeRole.PULLING, id, MneraIds.ITEM_TAG_MATCHER)
+                    || upgReg.hasRole(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, HubUpgradeRegistry.UpgradeRole.ADVANCED_PULLING, id, MneraIds.ITEM_TAG_MATCHER)) {
                 hasPulling = true;
             }
         }
@@ -271,8 +275,17 @@ public class CooperationHubBlockEntity extends BlockEntity implements WorldlyCon
         } else {
             releaseChunkTickets();
         }
+        if (villageId != null) {
+            MoneteraForgeSavedData data = MoneteraForgeSavedData.get(level);
+            data.getVillage(villageId).ifPresent(v -> {
+                if (v.isChunkLoaderInstalled() != chunkTicketsHeld) {
+                    v.setChunkLoaderInstalled(chunkTicketsHeld);
+                    data.setDirty();
+                }
+            });
+        }
 
-        // 2. IC2 Ejector (Outbound 500..999 ONLY) & Pulling (Inbound 0..499 ONLY) automation
+        // 2. Machinera Ejector (Outbound 500..999 ONLY) & Pulling (Inbound 0..499 ONLY) automation
         if (level.getGameTime() % 5L == 0L && (hasEjector || hasPulling)) {
             CooperationHubStorage storage = resolveStorage();
             if (storage == null) {
@@ -306,8 +319,7 @@ public class CooperationHubBlockEntity extends BlockEntity implements WorldlyCon
                 continue;
             }
             ItemStack sample = MneraIds.fromSlotStack(opt.get());
-            if (sample.isEmpty() || !MheraBridge.matchesUpgradeFilter(
-                    upgrades, "mhera:ejector_upgrade", "mhera:advanced_ejector_upgrade", sample)) {
+            if (sample.isEmpty() || !MheraBridge.matchesEjectorFilter(upgrades, sample)) {
                 continue;
             }
             int moveCount = Math.min(budget, sample.getCount());
@@ -339,9 +351,7 @@ public class CooperationHubBlockEntity extends BlockEntity implements WorldlyCon
                 pullFaces,
                 excluded,
                 32,
-                s -> MheraBridge.matchesUpgradeFilter(
-                        upgrades, "mhera:pulling_upgrade", "mhera:advanced_pulling_upgrade", s
-                ),
+                s -> MheraBridge.matchesPullingFilter(upgrades, s),
                 be -> be != this && !(be instanceof CooperationHubBlockEntity),
                 stack -> storage.maxInboundInsert(
                         MneraIds.itemId(stack), Math.min(32, stack.getCount()), MneraIds.nbtJson(stack), stack.getMaxStackSize()
@@ -363,12 +373,15 @@ public class CooperationHubBlockEntity extends BlockEntity implements WorldlyCon
 
     private List<Direction> collectUpgradeFaces(boolean ejector) {
         EnumSet<Direction> faces = EnumSet.noneOf(Direction.class);
+        HubUpgradeRegistry upgReg = HubUpgradeRegistry.global();
         for (int i = 0; i < UPGRADE_SLOTS; i++) {
             ItemStack st = upgrades.get(i);
             String id = MneraIds.itemId(st);
             boolean match = ejector
-                    ? ("mhera:ejector_upgrade".equals(id) || "mhera:advanced_ejector_upgrade".equals(id))
-                    : ("mhera:pulling_upgrade".equals(id) || "mhera:advanced_pulling_upgrade".equals(id));
+                    ? (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, HubUpgradeRegistry.UpgradeRole.EJECTOR, id, MneraIds.ITEM_TAG_MATCHER)
+                    || upgReg.hasRole(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, HubUpgradeRegistry.UpgradeRole.ADVANCED_EJECTOR, id, MneraIds.ITEM_TAG_MATCHER))
+                    : (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, HubUpgradeRegistry.UpgradeRole.PULLING, id, MneraIds.ITEM_TAG_MATCHER)
+                    || upgReg.hasRole(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, HubUpgradeRegistry.UpgradeRole.ADVANCED_PULLING, id, MneraIds.ITEM_TAG_MATCHER));
             if (match) {
                 faces.addAll(MheraBridge.resolveUpgradeFaces(st));
             }

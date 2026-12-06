@@ -1,9 +1,17 @@
 package com.monetera.mnera.core;
 
+import com.monetera.mnera.api.commerce.CategorySpec;
+import com.monetera.mnera.api.commerce.GoodsCategoryRegistry;
+import com.monetera.mnera.api.commerce.OrderExtensionRegistry;
+import com.monetera.mnera.api.commerce.OrderSource;
+import com.monetera.mnera.api.commerce.OrderWeightModifier;
+import com.monetera.mnera.api.market.MacroEventRegistry;
 import com.monetera.mnera.village.VillageEmploymentStats;
+import com.monetera.mnera.village.VillageLevelTable;
 import com.monetera.mnera.village.WorkplaceCatalog;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -18,43 +26,55 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Dynamic village trade order generator honoring Village Level progression (1–10),
- * player/company {@link IndustrialTier} gating, {@link MacroEconomyEngine} dynamic
- * pricing, biome specialties, runtime item-registry existence filtering, and
- * cross-season agricultural arbitrage.
+ * Dynamic village trade order generator dynamically consuming {@link VillageLevelTable},
+ * player/company {@link IndustrialTier} &amp; milestone gating, {@link MacroEconomyEngine}
+ * composable pricing, {@link MacroEventRegistry} market shocks, {@link GoodsCategoryRegistry}
+ * open categories, {@link OrderWeightModifier} &amp; {@link OrderSource} SPI extensions,
+ * biome specialties, runtime item-registry existence filtering, and cross-season agricultural arbitrage.
  */
 public final class DemandGenerator {
 
-    private static final int[] SELL_ORDER_COUNTS = {0, 3, 4, 4, 5, 6, 6, 7, 8, 9, 10};
-    private static final int[] BUY_ORDER_COUNTS = {0, 2, 3, 4, 4, 5, 6, 6, 7, 8, 9};
-    private static final double[] QTY_SCALES = {0.0, 1.0, 1.3, 1.6, 2.0, 2.5, 3.2, 4.0, 5.0, 6.5, 8.0};
     private static final double PROFESSION_WEIGHT_STEP = 0.12;
     private static final double MAX_PROFESSION_WEIGHT_MULT = 1.40;
     private static final WorkplaceCatalog DEFAULT_WORKPLACES = WorkplaceCatalog.createDefault();
 
     /**
-     * Side of a generated village trade order.
+     * Legacy side enum retained for source compatibility; prefer canonical
+     * {@link com.monetera.mnera.village.OrderSide}.
      */
+    @Deprecated(since = "3.0.0")
     public enum OrderSide {
-        /** Village sells goods to player (player pays IC, receives items in Outbound zone). */
+        /** Village sells goods to player (player pays UC, receives items in Outbound zone). */
         VILLAGE_SELLS,
-        /** Village buys goods from player (player delivers items to Inbound zone, receives IC). */
-        VILLAGE_BUYS
+        /** Village buys goods from player (player delivers items to Inbound zone, receives UC). */
+        VILLAGE_BUYS;
+
+        /** @return canonical {@link com.monetera.mnera.village.OrderSide} equivalent */
+        public com.monetera.mnera.village.OrderSide toVillageOrderSide() {
+            return this == VILLAGE_SELLS
+                    ? com.monetera.mnera.village.OrderSide.VILLAGE_SELLS
+                    : com.monetera.mnera.village.OrderSide.VILLAGE_BUYS;
+        }
+
+        /** Converts a canonical {@link com.monetera.mnera.village.OrderSide} into this legacy enum. */
+        public static OrderSide fromVillageOrderSide(com.monetera.mnera.village.OrderSide side) {
+            return side == com.monetera.mnera.village.OrderSide.VILLAGE_SELLS ? VILLAGE_SELLS : VILLAGE_BUYS;
+        }
     }
 
     /**
      * Immutable trade order produced by {@link DemandGenerator}.
      *
      * @param orderId unique order ID within the cycle
-     * @param side whether the village is selling or buying
+     * @param side whether the village is selling or buying (legacy enum; see {@link #canonicalSide()})
      * @param goodId catalog good ID
      * @param itemId Minecraft item registry ID
      * @param optionalTag optional item tag spec (may be {@code null})
      * @param optionalEnchantmentSpec optional enchantment spec for enchanted books (may be {@code null})
-     * @param category economic category
+     * @param category economic category (legacy enum fallback for custom categories)
      * @param quantity total order quantity (>= 1)
-     * @param unitPrice dynamic unit price in IC (>= 1)
-     * @param baseUnitPrice catalog base unit price in IC
+     * @param unitPrice dynamic unit price in UC (>= 1)
+     * @param baseUnitPrice catalog base unit price in UC
      * @param seasonalHighlight {@code true} if discounted in-season harvest or premium off-season buy order
      * @param biomeSpecialty {@code true} if matched village biome specialty
      */
@@ -72,9 +92,14 @@ public final class DemandGenerator {
             boolean seasonalHighlight,
             boolean biomeSpecialty
     ) {
-        /** @return total order IC value ({@code quantity * unitPrice}) */
+        /** @return total order UC value ({@code quantity * unitPrice}) */
         public long totalValue() {
             return Math.multiplyExact(unitPrice, quantity);
+        }
+
+        /** @return canonical {@link com.monetera.mnera.village.OrderSide} */
+        public com.monetera.mnera.village.OrderSide canonicalSide() {
+            return side.toVillageOrderSide();
         }
     }
 
@@ -99,68 +124,105 @@ public final class DemandGenerator {
 
     private final GoodsCatalog catalog;
     private final MneraConfig config;
+    private VillageLevelTable levelTable;
+    private OrderExtensionRegistry orderExtensionRegistry;
+    private GoodsCategoryRegistry categoryRegistry;
 
     /**
      * Creates a demand generator backed by the default {@link GoodsCatalog} and {@link MneraConfig}.
      */
     public DemandGenerator() {
-        this(GoodsCatalog.createDefault(), MneraConfig.defaults());
+        this(GoodsCatalog.createDefault(), MneraConfig.defaults(), null);
     }
 
     /**
-     * Creates a demand generator backed by a custom catalog and configuration.
+     * Creates a demand generator backed by a custom catalog and configuration, dynamically consuming
+     * {@link VillageLevelTable#active()}.
      *
      * @param catalog goods catalog
      * @param config active configuration
      */
     public DemandGenerator(GoodsCatalog catalog, MneraConfig config) {
-        this.catalog = Objects.requireNonNull(catalog, "catalog must not be null");
-        this.config = Objects.requireNonNull(config, "config must not be null");
+        this(catalog, config, null);
     }
 
     /**
-     * Returns the configured Sell Order count for a village level (1..10).
+     * Creates a demand generator explicitly bound to a {@link VillageLevelTable}
+     * (null dynamically delegates to {@link VillageLevelTable#active()}).
+     *
+     * @param catalog goods catalog
+     * @param config active configuration
+     * @param levelTable optional explicit level table
+     */
+    public DemandGenerator(GoodsCatalog catalog, MneraConfig config, VillageLevelTable levelTable) {
+        this.catalog = Objects.requireNonNull(catalog, "catalog must not be null");
+        this.config = Objects.requireNonNull(config, "config must not be null");
+        this.levelTable = levelTable;
+    }
+
+    /** Overrides the {@link VillageLevelTable} for this generator (null uses {@link VillageLevelTable#active()}). */
+    public DemandGenerator setLevelTable(VillageLevelTable levelTable) {
+        this.levelTable = levelTable;
+        return this;
+    }
+
+    /** Overrides the {@link OrderExtensionRegistry} for this generator (null uses global registry). */
+    public DemandGenerator setOrderExtensionRegistry(OrderExtensionRegistry registry) {
+        this.orderExtensionRegistry = registry;
+        return this;
+    }
+
+    /** Overrides the {@link GoodsCategoryRegistry} for this generator (null uses global registry). */
+    public DemandGenerator setCategoryRegistry(GoodsCategoryRegistry registry) {
+        this.categoryRegistry = registry;
+        return this;
+    }
+
+    private VillageLevelTable activeLevelTable() {
+        return levelTable != null ? levelTable : VillageLevelTable.active();
+    }
+
+    private OrderExtensionRegistry activeOrderExtensions() {
+        return orderExtensionRegistry != null ? orderExtensionRegistry : OrderExtensionRegistry.global();
+    }
+
+    private GoodsCategoryRegistry activeCategoryRegistry() {
+        return categoryRegistry != null ? categoryRegistry : GoodsCategoryRegistry.global();
+    }
+
+    /**
+     * Returns the configured Sell Order count for a village level from {@link VillageLevelTable#active()}.
      *
      * @param villageLevel village level
      * @return target sell order count
      */
     public static int sellOrderCountForLevel(int villageLevel) {
-        return SELL_ORDER_COUNTS[clampLevel(villageLevel)];
+        return VillageLevelTable.active().getSpecClamped(villageLevel).sellOrderCount();
     }
 
     /**
-     * Returns the configured Buy Order count for a village level (1..10).
+     * Returns the configured Buy Order count for a village level from {@link VillageLevelTable#active()}.
      *
      * @param villageLevel village level
      * @return target buy order count
      */
     public static int buyOrderCountForLevel(int villageLevel) {
-        return BUY_ORDER_COUNTS[clampLevel(villageLevel)];
+        return VillageLevelTable.active().getSpecClamped(villageLevel).buyOrderCount();
     }
 
     /**
-     * Returns the configured quantity scale multiplier for a village level (1..10).
+     * Returns the configured quantity scale multiplier for a village level from {@link VillageLevelTable#active()}.
      *
      * @param villageLevel village level
      * @return quantity scale factor
      */
     public static double quantityScaleForLevel(int villageLevel) {
-        return QTY_SCALES[clampLevel(villageLevel)];
+        return VillageLevelTable.active().getSpecClamped(villageLevel).qtyScale();
     }
 
     /**
      * Generates Sell Orders and Buy Orders for a partnered village using the full
      * progression, tier-gating, seasonal arbitrage, biome affinity, and macro-economy rules.
-     *
-     * @param villageLevel village level (1..10)
-     * @param biomeId village biome ID or style key (e.g. {@code "minecraft:plains"})
-     * @param villageBalance current village balance in IC
-     * @param playerIndustrialTier owner player or company highest industrial tier
-     * @param currentSeason current season (or {@link Season#NONE})
-     * @param economy live macro-economy engine
-     * @param itemExists runtime predicate verifying an item ID is registered in Minecraft
-     * @param random RNG source
-     * @return generated sell and buy orders
      */
     public GeneratedDemand generate(
             int villageLevel,
@@ -187,22 +249,8 @@ public final class DemandGenerator {
     }
 
     /**
-     * Generates Sell Orders and Buy Orders for a partnered village, additionally factoring in
-     * {@link VillageEmploymentStats} low-unemployment trade quantity bonuses ({@code 1.25x..1.50x},
-     * moderated {@code 1.10x..1.20x} on rare categories) and gentle active-profession category weighting
-     * ({@code <= 1.40x}) while strictly preserving all village level and {@link IndustrialTier} caps.
-     *
-     * @param villageLevel village level (1..10)
-     * @param biomeId village biome ID or style key (e.g. {@code "minecraft:plains"})
-     * @param villageBalance current village balance in IC
-     * @param playerIndustrialTier owner player or company highest industrial tier
-     * @param currentSeason current season (or {@link Season#NONE})
-     * @param economy live macro-economy engine
-     * @param itemExists runtime predicate verifying an item ID is registered in Minecraft
-     * @param employmentStats village employment snapshot (null treated as {@link VillageEmploymentStats#EMPTY})
-     * @param workplaceCatalog workplace catalog mapping professions to trade categories (null uses default)
-     * @param random RNG source
-     * @return generated sell and buy orders
+     * Generates Sell Orders and Buy Orders factoring in {@link VillageEmploymentStats} and
+     * {@link WorkplaceCatalog}.
      */
     public GeneratedDemand generate(
             int villageLevel,
@@ -233,23 +281,7 @@ public final class DemandGenerator {
     }
 
     /**
-     * Generates Sell Orders and Buy Orders for a partnered village with full tag-backed
-     * cross-mod good activation (activating goods with {@link TradeGood#optionalTag()} even when
-     * their primary provider mod is absent, as long as another mod populates the item tag).
-     *
-     * @param villageLevel village level (1..10)
-     * @param biomeId village biome ID or style key (e.g. {@code "minecraft:plains"})
-     * @param villageBalance current village balance in IC
-     * @param playerIndustrialTier owner player or company highest industrial tier
-     * @param currentSeason current season (or {@link Season#NONE})
-     * @param economy live macro-economy engine
-     * @param itemExists runtime predicate verifying an item ID is registered in Minecraft
-     * @param modLoaded optional predicate verifying whether a mod ID is loaded
-     * @param firstTagItemResolver optional resolver returning the first registered item in an item tag
-     * @param employmentStats village employment snapshot (null treated as {@link VillageEmploymentStats#EMPTY})
-     * @param workplaceCatalog workplace catalog mapping professions to trade categories (null uses default)
-     * @param random RNG source
-     * @return generated sell and buy orders
+     * Generates Sell Orders and Buy Orders with tag-backed cross-mod activation.
      */
     public GeneratedDemand generate(
             int villageLevel,
@@ -265,13 +297,57 @@ public final class DemandGenerator {
             WorkplaceCatalog workplaceCatalog,
             Random random
     ) {
+        return generate(
+                villageLevel,
+                biomeId,
+                villageBalance,
+                playerIndustrialTier,
+                currentSeason,
+                economy,
+                itemExists,
+                modLoaded,
+                firstTagItemResolver,
+                null,
+                employmentStats,
+                workplaceCatalog,
+                Collections.emptySet(),
+                -1L,
+                random
+        );
+    }
+
+    /**
+     * Full-featured order generation overload supporting tag-batch goods expansion, named
+     * progression milestones, active {@link MacroEventRegistry} tick filtering, and
+     * {@link OrderSource}/{@link OrderWeightModifier} SPI extensions.
+     */
+    public GeneratedDemand generate(
+            int villageLevel,
+            String biomeId,
+            long villageBalance,
+            IndustrialTier playerIndustrialTier,
+            Season currentSeason,
+            MacroEconomyEngine economy,
+            Predicate<String> itemExists,
+            Predicate<String> modLoaded,
+            Function<String, Optional<String>> firstTagItemResolver,
+            Function<String, Collection<String>> allTagMembersResolver,
+            VillageEmploymentStats employmentStats,
+            WorkplaceCatalog workplaceCatalog,
+            Set<String> unlockedMilestones,
+            long currentTick,
+            Random random
+    ) {
         Objects.requireNonNull(economy, "economy must not be null");
         Objects.requireNonNull(itemExists, "itemExists must not be null");
         Random rng = random == null ? new Random() : random;
         VillageEmploymentStats stats = employmentStats == null ? VillageEmploymentStats.EMPTY : employmentStats;
         WorkplaceCatalog workplaces = workplaceCatalog == null ? DEFAULT_WORKPLACES : workplaceCatalog;
+        VillageLevelTable table = activeLevelTable();
+        Set<String> milestones = unlockedMilestones == null ? Collections.emptySet() : unlockedMilestones;
 
-        int level = clampLevel(villageLevel);
+        int level = table.clampLevel(villageLevel);
+        VillageLevelTable.LevelSpec levelSpec = table.getSpecClamped(level);
         Season season = currentSeason == null ? Season.NONE : currentSeason;
         boolean seasonalActive = config.enableSeasonalArbitrage() && season.isActive();
         int maxUnlockedTier = IndustrialTier.effectiveUnlockedTier(
@@ -279,24 +355,51 @@ public final class DemandGenerator {
                 playerIndustrialTier == null ? IndustrialTier.TIER_0 : playerIndustrialTier,
                 config.enforceIndustrialTierCap()
         );
-        double qtyScale = quantityScaleForLevel(level);
+        double qtyScale = levelSpec.qtyScale();
         double empQtyMult = stats.tradeQuantityMultiplier(config);
         double empRareQtyMult = stats.rareTradeQuantityMultiplier(config);
         Map<GoodsCategory, Integer> profCountByCategory = countProfessionsByCategory(stats, workplaces);
-        List<TradeGood> liveGoods = catalog.getAvailableGoods(itemExists, modLoaded, firstTagItemResolver);
+        List<TradeGood> liveGoods = catalog.getAvailableGoods(
+                itemExists, modLoaded, firstTagItemResolver, allTagMembersResolver);
 
-        List<GeneratedOrder> sellOrders = generateSellOrders(
-                level, biomeId, villageBalance, maxUnlockedTier, season, seasonalActive,
-                qtyScale, empQtyMult, empRareQtyMult, profCountByCategory, economy, liveGoods, rng
-        );
+        List<GeneratedOrder> sellOrders = new ArrayList<>(generateSellOrders(
+                level, levelSpec.sellOrderCount(), biomeId, villageBalance, maxUnlockedTier, milestones,
+                season, seasonalActive, qtyScale, empQtyMult, empRareQtyMult, profCountByCategory,
+                economy, liveGoods, currentTick, rng
+        ));
         Set<String> soldItemIds = new HashSet<>(sellOrders.size());
         for (GeneratedOrder sell : sellOrders) {
             soldItemIds.add(sell.itemId());
         }
-        List<GeneratedOrder> buyOrders = generateBuyOrders(
-                level, biomeId, villageBalance, maxUnlockedTier, season, seasonalActive,
-                qtyScale, empQtyMult, empRareQtyMult, profCountByCategory, soldItemIds, economy, liveGoods, rng
-        );
+        List<GeneratedOrder> buyOrders = new ArrayList<>(generateBuyOrders(
+                level, levelSpec.buyOrderCount(), biomeId, villageBalance, maxUnlockedTier, milestones,
+                season, seasonalActive, qtyScale, empQtyMult, empRareQtyMult, profCountByCategory,
+                soldItemIds, economy, liveGoods, currentTick, rng
+        ));
+
+        // Append additional orders from registered OrderSource SPI extensions
+        List<OrderSource> sources = activeOrderExtensions().orderSources();
+        if (!sources.isEmpty()) {
+            OrderSource.OrderSourceContext sourceCtx = new OrderSource.OrderSourceContext(
+                    level, biomeId, villageBalance, maxUnlockedTier, season, economy,
+                    liveGoods, sellOrders, buyOrders, rng);
+            for (OrderSource source : sources) {
+                List<GeneratedOrder> extra = source.generateAdditionalOrders(sourceCtx);
+                if (extra == null || extra.isEmpty()) {
+                    continue;
+                }
+                for (GeneratedOrder ord : extra) {
+                    if (ord == null) {
+                        continue;
+                    }
+                    if (ord.canonicalSide() == com.monetera.mnera.village.OrderSide.VILLAGE_SELLS) {
+                        sellOrders.add(ord);
+                    } else {
+                        buyOrders.add(ord);
+                    }
+                }
+            }
+        }
 
         return new GeneratedDemand(
                 Collections.unmodifiableList(sellOrders),
@@ -306,9 +409,11 @@ public final class DemandGenerator {
 
     private List<GeneratedOrder> generateSellOrders(
             int level,
+            int targetCount,
             String biomeId,
             long villageBalance,
             int maxUnlockedTier,
+            Set<String> unlockedMilestones,
             Season season,
             boolean seasonalActive,
             double qtyScale,
@@ -317,9 +422,12 @@ public final class DemandGenerator {
             Map<GoodsCategory, Integer> profCountByCategory,
             MacroEconomyEngine economy,
             List<TradeGood> liveGoods,
+            long currentTick,
             Random rng
     ) {
-        int targetCount = sellOrderCountForLevel(level);
+        GoodsCategoryRegistry catReg = activeCategoryRegistry();
+        OrderExtensionRegistry extReg = activeOrderExtensions();
+        MacroEventRegistry events = economy.macroEventRegistry();
         List<WeightedCandidate> pool = new ArrayList<>();
 
         for (TradeGood good : liveGoods) {
@@ -332,11 +440,12 @@ public final class DemandGenerator {
             if (good.industrialTierRequired().level() > maxUnlockedTier) {
                 continue;
             }
-            // Geographical biome exclusivity: biome-exclusive supplies are ONLY sold in matching biomes
+            if (good.requiredMilestoneId() != null && !unlockedMilestones.contains(good.requiredMilestoneId())) {
+                continue;
+            }
             if (good.isBiomeExclusive() && !good.hasBiomeAffinity(biomeId)) {
                 continue;
             }
-            // Strict Seasonal Arbitrage Rule: agrarian villages NEVER sell off-season crops!
             if (seasonalActive && good.isSeasonalCrop() && good.isOffSeason(season)) {
                 continue;
             }
@@ -350,27 +459,33 @@ public final class DemandGenerator {
             if (biomeMatch) {
                 weight *= 2.2;
             }
-            if (level <= 3 && (good.category() == GoodsCategory.TEXTILE
-                    || good.category() == GoodsCategory.MONSTER_DROP
-                    || good.category() == GoodsCategory.AGRICULTURE
-                    || good.category() == GoodsCategory.FORESTRY)) {
-                weight *= 1.4;
+            CategorySpec catSpec = catReg.resolveOrCreateFallback(good.categoryId());
+            if (level <= 3) {
+                weight *= catSpec.earlyLevelSellWeight();
             } else if (level >= 7) {
                 if (good.category() == GoodsCategory.ENDGAME) {
-                    weight *= (level == 10 ? 3.2 : 2.2);
-                } else if (good.category() == GoodsCategory.ENCHANTED_BOOK
-                        || good.category() == GoodsCategory.RARE_ALLOY) {
-                    weight *= 2.2;
+                    weight *= (level >= 10 ? 3.2 : 2.2);
+                } else if (catSpec.highLevelWeight() > 1.0 && good.category() != GoodsCategory.FOOD_FINE) {
+                    weight *= catSpec.highLevelWeight();
                 }
             }
             weight *= professionCategoryWeight(good.category(), profCountByCategory);
+            weight *= events.effectiveDemandWeightMultiplier(good, biomeId, currentTick);
+
+            weight = extReg.applyWeightModifiers(
+                    new OrderWeightModifier.OrderWeightContext(
+                            good, com.monetera.mnera.village.OrderSide.VILLAGE_SELLS,
+                            level, biomeId, villageBalance, season, maxUnlockedTier),
+                    weight);
+            if (weight <= 0.0) {
+                continue;
+            }
             pool.add(new WeightedCandidate(good, weight, inSeasonCrop, biomeMatch, false, false));
         }
 
         List<WeightedCandidate> chosen = new ArrayList<>(targetCount);
         Set<String> usedGoods = new HashSet<>();
 
-        // Guarantee at least 1 local biome specialty sell order when matching sellables exist for this level
         if (targetCount > 0) {
             List<WeightedCandidate> biomePool = new ArrayList<>();
             for (WeightedCandidate wc : pool) {
@@ -404,7 +519,9 @@ public final class DemandGenerator {
             );
             double biomeQtyMult = wc.biomeMatch ? 1.25 : 1.0;
             double seasonalQtyMult = wc.seasonalHighlight ? 1.5 : 1.0;
-            int qty = rollQuantity(good, qtyScale, biomeQtyMult, seasonalQtyMult, empQtyMult, empRareQtyMult, rng);
+            double eventQtyMult = events.effectiveQuantityMultiplier(good, biomeId, currentTick);
+            int qty = rollQuantity(good, catReg, qtyScale, biomeQtyMult, seasonalQtyMult,
+                    empQtyMult, empRareQtyMult, eventQtyMult, rng);
             orders.add(new GeneratedOrder(
                     "sell_" + level + "_" + idx++,
                     OrderSide.VILLAGE_SELLS,
@@ -425,9 +542,11 @@ public final class DemandGenerator {
 
     private List<GeneratedOrder> generateBuyOrders(
             int level,
+            int targetCount,
             String biomeId,
             long villageBalance,
             int maxUnlockedTier,
+            Set<String> unlockedMilestones,
             Season season,
             boolean seasonalActive,
             double qtyScale,
@@ -437,14 +556,19 @@ public final class DemandGenerator {
             Set<String> soldItemIds,
             MacroEconomyEngine economy,
             List<TradeGood> liveGoods,
+            long currentTick,
             Random rng
     ) {
-        int targetCount = buyOrderCountForLevel(level);
+        GoodsCategoryRegistry catReg = activeCategoryRegistry();
+        OrderExtensionRegistry extReg = activeOrderExtensions();
+        MacroEventRegistry events = economy.macroEventRegistry();
 
-        // Deduplicate by itemId when both a rural crop entry and a metro buy entry share the same item
         Map<String, WeightedCandidate> byItem = new LinkedHashMap<>();
         for (TradeGood good : liveGoods) {
             if (good.industrialTierRequired().level() > maxUnlockedTier) {
+                continue;
+            }
+            if (good.requiredMilestoneId() != null && !unlockedMilestones.contains(good.requiredMilestoneId())) {
                 continue;
             }
             if (soldItemIds.contains(good.itemId())) {
@@ -456,8 +580,6 @@ public final class DemandGenerator {
                     && !good.hasDemandBiome(biomeId)) {
                 normalBuy = false;
             }
-            // Anti-hassle seasonal crop guardrail: off-season crop buy orders ONLY select crops
-            // that are universally accessible (!biomeExclusive) OR native to this village's biome.
             boolean biomeAccessibleCrop = !good.isBiomeExclusive() || good.hasBiomeAffinity(biomeId);
             boolean offSeasonArbitrage = seasonalActive
                     && good.isSeasonalCrop()
@@ -483,18 +605,29 @@ public final class DemandGenerator {
             if (demandBiomeMatch) {
                 weight *= 2.0;
             }
-            if (level <= 3 && (good.category() == GoodsCategory.MINING || good.category() == GoodsCategory.METAL)) {
-                weight *= 1.6;
+            CategorySpec catSpec = catReg.resolveOrCreateFallback(good.categoryId());
+            if (level <= 3) {
+                weight *= catSpec.earlyLevelBuyWeight();
             } else if (level >= 7 && good.category() == GoodsCategory.FOOD_FINE) {
-                weight *= 2.5;
+                weight *= catSpec.highLevelWeight();
             }
             weight *= professionCategoryWeight(good.category(), profCountByCategory);
+            weight *= events.effectiveDemandWeightMultiplier(good, biomeId, currentTick);
 
             MacroEconomyEngine.PriceQuote preview = economy.quotePrice(
                     good, level, villageBalance, biomeId, season, true
             );
             if (villageBalance > 0L && preview.finalUnitPrice() > villageBalance) {
                 weight *= 0.05;
+            }
+
+            weight = extReg.applyWeightModifiers(
+                    new OrderWeightModifier.OrderWeightContext(
+                            good, com.monetera.mnera.village.OrderSide.VILLAGE_BUYS,
+                            level, biomeId, villageBalance, season, maxUnlockedTier),
+                    weight);
+            if (weight <= 0.0) {
+                continue;
             }
 
             WeightedCandidate candidate = new WeightedCandidate(
@@ -512,11 +645,11 @@ public final class DemandGenerator {
         int maxOffSeasonCrops = (level <= 4) ? 1 : 2;
         int offSeasonCropCount = 0;
 
-        // 1. At Lv 1-6, guarantee at least 1 locally accessible staple buy order so players are never stuck
+        // 1. At Lv 1-6, guarantee at least 1 locally accessible staple buy order
         if (level <= 6 && targetCount > 0) {
             List<WeightedCandidate> staplePool = new ArrayList<>();
             for (WeightedCandidate wc : pool) {
-                if (!wc.offSeasonCrop && isAccessibleStapleCategory(wc.good.category())) {
+                if (!wc.offSeasonCrop && catReg.isAccessibleStaple(wc.good.categoryId())) {
                     staplePool.add(wc);
                 }
             }
@@ -543,7 +676,7 @@ public final class DemandGenerator {
             }
         }
 
-        // 3. At Lv 7-10, guarantee strong representation of Fine Cuisine / High-Quality Food
+        // 3. At Lv 7+, guarantee strong representation of Fine Cuisine / High-Quality Food
         if (level >= 7 && chosen.size() < targetCount) {
             List<WeightedCandidate> fineFoodPool = new ArrayList<>();
             for (WeightedCandidate wc : pool) {
@@ -559,7 +692,7 @@ public final class DemandGenerator {
             }
         }
 
-        // 4. Fill remaining slots while capping off-season crop buy orders to <= 1 (Lv 1-4) / <= 2 (Lv 5-10)
+        // 4. Fill remaining slots while capping off-season crop buy orders
         while (chosen.size() < targetCount) {
             List<WeightedCandidate> eligible = new ArrayList<>();
             List<WeightedCandidate> overflowOffSeason = new ArrayList<>();
@@ -594,8 +727,9 @@ public final class DemandGenerator {
             );
             double biomeQtyMult = wc.biomeMatch ? 1.20 : 1.0;
             double seasonalQtyMult = wc.demandSeasonMatch ? 1.20 : 1.0;
-            int qty = rollQuantity(good, qtyScale, biomeQtyMult, seasonalQtyMult, empQtyMult, empRareQtyMult, rng);
-            // Respect village liquidity: village cannot offer a Buy Order exceeding its balance when funded
+            double eventQtyMult = events.effectiveQuantityMultiplier(good, biomeId, currentTick);
+            int qty = rollQuantity(good, catReg, qtyScale, biomeQtyMult, seasonalQtyMult,
+                    empQtyMult, empRareQtyMult, eventQtyMult, rng);
             if (villageBalance > 0L) {
                 long maxAffordable = villageBalance / quote.finalUnitPrice();
                 if (maxAffordable >= 1L) {
@@ -620,13 +754,6 @@ public final class DemandGenerator {
             ));
         }
         return orders;
-    }
-
-    private static boolean isAccessibleStapleCategory(GoodsCategory category) {
-        return category == GoodsCategory.MINING
-                || category == GoodsCategory.METAL
-                || category == GoodsCategory.BUILDING
-                || category == GoodsCategory.FOOD_BASIC;
     }
 
     private static Map<GoodsCategory, Integer> countProfessionsByCategory(
@@ -659,18 +786,19 @@ public final class DemandGenerator {
 
     private int rollQuantity(
             TradeGood good,
+            GoodsCategoryRegistry catReg,
             double qtyScale,
             double biomeQtyMult,
             double seasonalQtyMult,
             double empQtyMult,
             double empRareQtyMult,
+            double eventQtyMult,
             Random rng) {
         int min = good.baseMinQty();
         int max = good.baseMaxQty();
         int baseRoll = min == max ? min : (min + rng.nextInt(max - min + 1));
-        boolean rare = good.category() == GoodsCategory.ENCHANTED_BOOK
-                || good.category() == GoodsCategory.ENDGAME;
-        // Rare single-unit items (Enchanted Books, Endgame relics) scale gently rather than x8 stacks
+        CategorySpec catSpec = catReg.resolveOrCreateFallback(good.categoryId());
+        boolean rare = catSpec.rare();
         double effectiveScale = rare
                 ? Math.min(2.0, 1.0 + (qtyScale - 1.0) * 0.15)
                 : qtyScale;
@@ -678,7 +806,8 @@ public final class DemandGenerator {
                 ? config.weeklyRareQuantityMultiplier()
                 : config.weeklyQuantityMultiplier();
         double empMult = rare ? empRareQtyMult : empQtyMult;
-        double scaled = baseRoll * effectiveScale * weeklyMult * biomeQtyMult * seasonalQtyMult * empMult;
+        double scaled = baseRoll * effectiveScale * weeklyMult * catSpec.defaultQuantityScale()
+                * biomeQtyMult * seasonalQtyMult * empMult * eventQtyMult;
         return Math.max(1, (int) Math.round(scaled));
     }
 
@@ -717,10 +846,6 @@ public final class DemandGenerator {
             }
         }
         return pool.get(pool.size() - 1);
-    }
-
-    private static int clampLevel(int villageLevel) {
-        return Math.max(1, Math.min(10, villageLevel));
     }
 
     private static final class WeightedCandidate {

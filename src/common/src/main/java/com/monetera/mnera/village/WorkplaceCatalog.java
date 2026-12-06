@@ -46,7 +46,9 @@ public final class WorkplaceCatalog {
     /** Hard per-village cap on aided workplaces per profession (prevents demolish-and-rebuild workstation printing). */
     public static final int MAX_AID_BUILDS_PER_PROFESSION = 2;
 
-    private final Map<String, WorkplaceSpec> configuredSpecs = new LinkedHashMap<>();
+    private final Map<String, WorkplaceSpec> builtInSpecs = new LinkedHashMap<>();
+    private final Map<String, WorkplaceSpec> datapackOverrides = new LinkedHashMap<>();
+    private final Map<String, WorkplaceSpec> configOverrides = new LinkedHashMap<>();
     private final Map<String, WorkplaceSpec> dynamicModdedSpecs = new LinkedHashMap<>();
 
     /**
@@ -70,32 +72,36 @@ public final class WorkplaceCatalog {
      * Registers all 13 built-in vanilla villager professions with canonical costs and trade categories.
      */
     public void registerBuiltInDefaults() {
-        register(vanilla("minecraft:farmer", "minecraft:composter", WorkplaceArchetype.FARMER,
+        registerBuiltIn(vanilla("minecraft:farmer", "minecraft:composter", WorkplaceArchetype.FARMER,
                 250L, List.of(GoodsCategory.AGRICULTURE, GoodsCategory.FOOD_BASIC)));
-        register(vanilla("minecraft:fisherman", "minecraft:barrel", WorkplaceArchetype.FISHERMAN,
+        registerBuiltIn(vanilla("minecraft:fisherman", "minecraft:barrel", WorkplaceArchetype.FISHERMAN,
                 260L, List.of(GoodsCategory.FOOD_BASIC, GoodsCategory.AGRICULTURE)));
-        register(vanilla("minecraft:shepherd", "minecraft:loom", WorkplaceArchetype.SHEPHERD,
+        registerBuiltIn(vanilla("minecraft:shepherd", "minecraft:loom", WorkplaceArchetype.SHEPHERD,
                 280L, List.of(GoodsCategory.TEXTILE)));
-        register(vanilla("minecraft:fletcher", "minecraft:fletching_table", WorkplaceArchetype.FLETCHER,
+        registerBuiltIn(vanilla("minecraft:fletcher", "minecraft:fletching_table", WorkplaceArchetype.FLETCHER,
                 280L, List.of(GoodsCategory.FORESTRY, GoodsCategory.MONSTER_DROP)));
-        register(vanilla("minecraft:butcher", "minecraft:smoker", WorkplaceArchetype.BUTCHER,
+        registerBuiltIn(vanilla("minecraft:butcher", "minecraft:smoker", WorkplaceArchetype.BUTCHER,
                 320L, List.of(GoodsCategory.FOOD_BASIC, GoodsCategory.FOOD_FINE)));
-        register(vanilla("minecraft:leatherworker", "minecraft:cauldron", WorkplaceArchetype.LEATHERWORKER,
+        registerBuiltIn(vanilla("minecraft:leatherworker", "minecraft:cauldron", WorkplaceArchetype.LEATHERWORKER,
                 320L, List.of(GoodsCategory.TEXTILE)));
-        register(vanilla("minecraft:mason", "minecraft:stonecutter", WorkplaceArchetype.MASON,
+        registerBuiltIn(vanilla("minecraft:mason", "minecraft:stonecutter", WorkplaceArchetype.MASON,
                 360L, List.of(GoodsCategory.BUILDING, GoodsCategory.MINING)));
-        register(vanilla("minecraft:cartographer", "minecraft:cartography_table", WorkplaceArchetype.CARTOGRAPHER,
+        registerBuiltIn(vanilla("minecraft:cartographer", "minecraft:cartography_table", WorkplaceArchetype.CARTOGRAPHER,
                 400L, List.of(GoodsCategory.BUILDING, GoodsCategory.FORESTRY)));
-        register(vanilla("minecraft:toolsmith", "minecraft:smithing_table", WorkplaceArchetype.TOOLSMITH,
+        registerBuiltIn(vanilla("minecraft:toolsmith", "minecraft:smithing_table", WorkplaceArchetype.TOOLSMITH,
                 450L, List.of(GoodsCategory.METAL, GoodsCategory.MINING, GoodsCategory.INDUSTRIAL)));
-        register(vanilla("minecraft:weaponsmith", "minecraft:grindstone", WorkplaceArchetype.WEAPONSMITH,
+        registerBuiltIn(vanilla("minecraft:weaponsmith", "minecraft:grindstone", WorkplaceArchetype.WEAPONSMITH,
                 480L, List.of(GoodsCategory.METAL, GoodsCategory.RARE_ALLOY, GoodsCategory.MONSTER_DROP)));
-        register(vanilla("minecraft:armorer", "minecraft:blast_furnace", WorkplaceArchetype.ARMORER,
+        registerBuiltIn(vanilla("minecraft:armorer", "minecraft:blast_furnace", WorkplaceArchetype.ARMORER,
                 520L, List.of(GoodsCategory.METAL, GoodsCategory.RARE_ALLOY, GoodsCategory.INDUSTRIAL)));
-        register(vanilla("minecraft:cleric", "minecraft:brewing_stand", WorkplaceArchetype.CLERIC,
+        registerBuiltIn(vanilla("minecraft:cleric", "minecraft:brewing_stand", WorkplaceArchetype.CLERIC,
                 550L, List.of(GoodsCategory.MONSTER_DROP, GoodsCategory.ENDGAME)));
-        register(vanilla("minecraft:librarian", "minecraft:lectern", WorkplaceArchetype.LIBRARIAN,
+        registerBuiltIn(vanilla("minecraft:librarian", "minecraft:lectern", WorkplaceArchetype.LIBRARIAN,
                 600L, List.of(GoodsCategory.ENCHANTED_BOOK)));
+    }
+
+    private void registerBuiltIn(WorkplaceSpec spec) {
+        builtInSpecs.put(spec.professionId(), spec);
     }
 
     private static WorkplaceSpec vanilla(
@@ -125,7 +131,17 @@ public final class WorkplaceCatalog {
      */
     public void register(WorkplaceSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        configuredSpecs.put(spec.professionId(), spec);
+        datapackOverrides.put(spec.professionId(), spec);
+    }
+
+    /**
+     * Registers or replaces a config-layer {@link WorkplaceSpec} (highest precedence).
+     *
+     * @param spec workplace spec to register
+     */
+    public void registerConfigOverride(WorkplaceSpec spec) {
+        Objects.requireNonNull(spec, "spec must not be null");
+        configOverrides.put(spec.professionId(), spec);
     }
 
     /**
@@ -139,8 +155,18 @@ public final class WorkplaceCatalog {
             return false;
         }
         String norm = professionId.trim().toLowerCase(Locale.ROOT);
-        boolean removed = configuredSpecs.remove(norm) != null;
+        boolean removed = builtInSpecs.remove(norm) != null;
+        removed = datapackOverrides.remove(norm) != null || removed;
+        removed = configOverrides.remove(norm) != null || removed;
         return dynamicModdedSpecs.remove(norm) != null || removed;
+    }
+
+    /**
+     * Clears reloadable datapack and config overrides while retaining built-in defaults and SPI/API entries.
+     */
+    public void clearReloadableLayers() {
+        datapackOverrides.clear();
+        configOverrides.clear();
     }
 
     /**
@@ -189,7 +215,9 @@ public final class WorkplaceCatalog {
         if (effectiveCfg.isModdedProfessionBlacklisted(normProf)) {
             return false;
         }
-        if (configuredSpecs.containsKey(normProf)) {
+        if (builtInSpecs.containsKey(normProf)
+                || datapackOverrides.containsKey(normProf)
+                || configOverrides.containsKey(normProf)) {
             return false;
         }
         for (WorkplaceSpec apiSpec : MneraRegistryApi.getRegisteredWorkplaces()) {
@@ -225,22 +253,40 @@ public final class WorkplaceCatalog {
      * @return number of entries processed
      */
     public int mergeFromJson(String json) {
+        return mergeFromJsonInternal(json, false);
+    }
+
+    /**
+     * Merges workplace specs from external admin config JSON (highest precedence layer).
+     *
+     * @param json JSON text
+     * @return number of entries processed
+     */
+    public int mergeConfigFromJson(String json) {
+        return mergeFromJsonInternal(json, true);
+    }
+
+    private int mergeFromJsonInternal(String json, boolean configLayer) {
         Object parsed = JsonLite.parse(json);
         if (parsed instanceof List<?>) {
-            return applyWorkplacesList(JsonLite.asArray(parsed));
+            return applyWorkplacesList(JsonLite.asArray(parsed), configLayer);
         }
         Map<String, Object> obj = JsonLite.asObject(parsed);
         if (obj == null) {
             throw new IllegalArgumentException("Workplaces JSON must be an object or array");
         }
         if (JsonLite.getBoolean(obj, "replace", false)) {
-            configuredSpecs.clear();
+            builtInSpecs.clear();
+            datapackOverrides.clear();
+            if (configLayer) {
+                configOverrides.clear();
+            }
         }
         if (obj.containsKey("workplaces")) {
             List<Object> list = JsonLite.asArray(obj.get("workplaces"));
-            return list == null ? 0 : applyWorkplacesList(list);
+            return list == null ? 0 : applyWorkplacesList(list, configLayer);
         }
-        return applySingleEntry(obj) ? 1 : 0;
+        return applySingleEntry(obj, configLayer) ? 1 : 0;
     }
 
     /**
@@ -262,7 +308,7 @@ public final class WorkplaceCatalog {
             }
             return 0;
         }
-        return mergeFromJson(Files.readString(path, StandardCharsets.UTF_8));
+        return mergeConfigFromJson(Files.readString(path, StandardCharsets.UTF_8));
     }
 
     /**
@@ -286,8 +332,9 @@ public final class WorkplaceCatalog {
      */
     public String toJson() {
         Map<String, Object> root = new LinkedHashMap<>();
-        List<Map<String, Object>> list = new ArrayList<>(configuredSpecs.size());
-        for (WorkplaceSpec spec : configuredSpecs.values()) {
+        Map<String, WorkplaceSpec> merged = mergedConfiguredMap(false);
+        List<Map<String, Object>> list = new ArrayList<>(merged.size());
+        for (WorkplaceSpec spec : merged.values()) {
             list.add(spec.toDataMap());
         }
         root.put("workplaces", list);
@@ -295,8 +342,8 @@ public final class WorkplaceCatalog {
     }
 
     /**
-     * Looks up a workplace spec by profession ID across configured entries, {@link MneraRegistryApi},
-     * and dynamically discovered modded professions.
+     * Looks up a workplace spec by profession ID following precedence
+     * {@code built-in < SPI/API < datapack < config}, falling back to dynamic modded professions.
      *
      * @param professionId namespaced profession ID
      * @return optional workplace spec
@@ -306,14 +353,22 @@ public final class WorkplaceCatalog {
             return Optional.empty();
         }
         String norm = professionId.trim().toLowerCase(Locale.ROOT);
+        WorkplaceSpec cfg = configOverrides.get(norm);
+        if (cfg != null) {
+            return Optional.of(cfg);
+        }
+        WorkplaceSpec dp = datapackOverrides.get(norm);
+        if (dp != null) {
+            return Optional.of(dp);
+        }
         for (WorkplaceSpec apiSpec : MneraRegistryApi.getRegisteredWorkplaces()) {
             if (apiSpec.professionId().equals(norm)) {
                 return Optional.of(apiSpec);
             }
         }
-        WorkplaceSpec configured = configuredSpecs.get(norm);
-        if (configured != null) {
-            return Optional.of(configured);
+        WorkplaceSpec builtIn = builtInSpecs.get(norm);
+        if (builtIn != null) {
+            return Optional.of(builtIn);
         }
         return Optional.ofNullable(dynamicModdedSpecs.get(norm));
     }
@@ -332,18 +387,14 @@ public final class WorkplaceCatalog {
 
     /**
      * Returns all enabled workplaces whose workstation block exists in the live game registry,
-     * merging built-in/datapack/config specs, {@link MneraRegistryApi#getRegisteredWorkplaces()},
-     * and dynamically discovered modded professions.
+     * merging {@code built-in < SPI/API < datapack < config} and dynamically discovered modded professions.
      *
      * @param blockExists predicate checking whether a workstation block ID exists in the block registry
      * @return unmodifiable ordered list of available workplaces
      */
     public List<WorkplaceSpec> getAvailableWorkplaces(Predicate<String> blockExists) {
         Objects.requireNonNull(blockExists, "blockExists predicate must not be null");
-        Map<String, WorkplaceSpec> merged = new LinkedHashMap<>(configuredSpecs);
-        for (WorkplaceSpec apiSpec : MneraRegistryApi.getRegisteredWorkplaces()) {
-            merged.put(apiSpec.professionId(), apiSpec);
-        }
+        Map<String, WorkplaceSpec> merged = mergedConfiguredMap(true);
         for (Map.Entry<String, WorkplaceSpec> dyn : dynamicModdedSpecs.entrySet()) {
             merged.putIfAbsent(dyn.getKey(), dyn.getValue());
         }
@@ -357,12 +408,24 @@ public final class WorkplaceCatalog {
     }
 
     /**
-     * Returns all explicitly configured specs (unfiltered).
+     * Returns all explicitly configured specs (unfiltered, including SPI/API and overrides).
      *
      * @return unmodifiable list of configured workplaces
      */
     public List<WorkplaceSpec> allConfiguredWorkplaces() {
-        return Collections.unmodifiableList(new ArrayList<>(configuredSpecs.values()));
+        return Collections.unmodifiableList(new ArrayList<>(mergedConfiguredMap(true).values()));
+    }
+
+    private Map<String, WorkplaceSpec> mergedConfiguredMap(boolean includeApi) {
+        Map<String, WorkplaceSpec> merged = new LinkedHashMap<>(builtInSpecs);
+        if (includeApi) {
+            for (WorkplaceSpec apiSpec : MneraRegistryApi.getRegisteredWorkplaces()) {
+                merged.put(apiSpec.professionId(), apiSpec);
+            }
+        }
+        merged.putAll(datapackOverrides);
+        merged.putAll(configOverrides);
+        return merged;
     }
 
     /**
@@ -456,18 +519,18 @@ public final class WorkplaceCatalog {
         return Collections.unmodifiableMap(mats);
     }
 
-    private int applyWorkplacesList(List<Object> list) {
+    private int applyWorkplacesList(List<Object> list, boolean configLayer) {
         int count = 0;
         for (Object item : list) {
             Map<String, Object> map = JsonLite.asObject(item);
-            if (map != null && applySingleEntry(map)) {
+            if (map != null && applySingleEntry(map, configLayer)) {
                 count++;
             }
         }
         return count;
     }
 
-    private boolean applySingleEntry(Map<String, Object> map) {
+    private boolean applySingleEntry(Map<String, Object> map, boolean configLayer) {
         if (JsonLite.getBoolean(map, "remove", false)) {
             String profId = JsonLite.getString(map, "professionId", null);
             return profId != null && unregister(profId);
@@ -476,14 +539,24 @@ public final class WorkplaceCatalog {
         if (map.containsKey("professionId") && !map.containsKey("workstationBlockId")
                 && map.containsKey("enabled")) {
             String profId = JsonLite.getString(map, "professionId", "").trim().toLowerCase(Locale.ROOT);
-            WorkplaceSpec existing = configuredSpecs.get(profId);
-            if (existing != null) {
-                register(existing.withEnabled(JsonLite.getBoolean(map, "enabled", true)));
+            Optional<WorkplaceSpec> existing = getByProfessionId(profId);
+            if (existing.isPresent()) {
+                WorkplaceSpec updated = existing.get().withEnabled(JsonLite.getBoolean(map, "enabled", true));
+                if (configLayer) {
+                    registerConfigOverride(updated);
+                } else {
+                    register(updated);
+                }
                 return true;
             }
             return false;
         }
-        register(WorkplaceSpec.fromDataMap(map));
+        WorkplaceSpec spec = WorkplaceSpec.fromDataMap(map);
+        if (configLayer) {
+            registerConfigOverride(spec);
+        } else {
+            register(spec);
+        }
         return true;
     }
 

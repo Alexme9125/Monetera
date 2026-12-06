@@ -1,10 +1,13 @@
 package com.monetera.mnera.forge.client;
 
 import com.monetera.mnera.forge.MneraForgeRegistries;
+import com.monetera.mnera.forge.data.MneraRuntimeData;
 import com.monetera.mnera.forge.item.CommTerminalItem;
 import com.monetera.mnera.forge.util.MneraIds;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
@@ -19,6 +22,11 @@ public final class MneraForgeClient {
 
     public static void install(IEventBus modBus) {
         modBus.addListener(MneraForgeClient::onClientSetup);
+        MinecraftForge.EVENT_BUS.addListener(MneraForgeClient::onClientLogout);
+    }
+
+    private static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        MneraRuntimeData.clearClientCatalogSync();
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {

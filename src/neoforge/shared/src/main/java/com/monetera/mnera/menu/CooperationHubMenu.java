@@ -2,10 +2,10 @@ package com.monetera.mnera.menu;
 
 import com.monetera.mnera.MneraRegistries;
 import com.monetera.mnera.blockentity.CooperationHubBlockEntity;
-import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.platform.MneraNative;
+import com.monetera.mnera.world.MneraDataLoader;
 import java.util.Collections;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -58,7 +58,7 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
         addSlot(new Slot(cashContainer, 0, 181, 144) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return CurrencyDenomination.isLegalTender(MneraNative.itemId(stack));
+                return MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack));
             }
         });
 
@@ -66,7 +66,7 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
         addSlot(new Slot(localContainer, CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_0, 203, 144) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack));
+                return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
             }
 
             @Override
@@ -77,7 +77,7 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
         addSlot(new Slot(localContainer, CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_1, 223, 144) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack));
+                return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
             }
 
             @Override
@@ -155,11 +155,11 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
             if (!moveItemStackTo(stack, localCount, slots.size(), true)) {
                 return ItemStack.EMPTY;
             }
-        } else if (CurrencyDenomination.isLegalTender(MneraNative.itemId(stack))) {
+        } else if (MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack))) {
             if (!moveItemStackTo(stack, 0, 1, false)) {
                 return ItemStack.EMPTY;
             }
-        } else if (TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack))) {
+        } else if (TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag)) {
             if (!moveItemStackTo(stack, 1, localCount, false)) {
                 return ItemStack.EMPTY;
             }

@@ -1,6 +1,6 @@
 package com.monetera.mnera.forge.gui;
 
-import com.monetera.mnera.core.CurrencyDenomination;
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.block.CooperationHubBlockEntity;
@@ -71,7 +71,7 @@ public class CooperationHubMenu extends AbstractContainerMenu {
         addSlot(new Slot(cashContainer, 0, 181, 144) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return CurrencyDenomination.isLegalTender(MneraIds.itemId(stack));
+                return LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
             }
         });
 
@@ -79,7 +79,7 @@ public class CooperationHubMenu extends AbstractContainerMenu {
         addSlot(new Slot(upgradeContainer, 0, 203, 144) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack));
+                return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
             }
 
             @Override
@@ -90,7 +90,7 @@ public class CooperationHubMenu extends AbstractContainerMenu {
         addSlot(new Slot(upgradeContainer, 1, 223, 144) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack));
+                return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
             }
 
             @Override
@@ -185,11 +185,11 @@ public class CooperationHubMenu extends AbstractContainerMenu {
                 return ItemStack.EMPTY;
             }
         } else {
-            if (CurrencyDenomination.isLegalTender(MneraIds.itemId(stack))) {
+            if (LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack))) {
                 if (!moveItemStackTo(stack, CASH_SLOT_INDEX, CASH_SLOT_INDEX + 1, false)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack))) {
+            } else if (TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER)) {
                 if (!moveItemStackTo(stack, UPGRADE_0_INDEX, UPGRADE_1_INDEX + 1, false)) {
                     return ItemStack.EMPTY;
                 }

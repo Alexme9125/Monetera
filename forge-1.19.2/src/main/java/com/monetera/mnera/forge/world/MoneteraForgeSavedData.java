@@ -1,10 +1,17 @@
 package com.monetera.mnera.forge.world;
 
+import com.monetera.mnera.api.ledger.LedgerService;
+import com.monetera.mnera.api.ledger.VillageAccountAdapter;
+import com.monetera.mnera.api.market.MacroEventRegistry;
+import com.monetera.mnera.api.peripheral.CommercialPeripheralApi;
+import com.monetera.mnera.api.peripheral.DefaultCommercialPeripheralApi;
 import com.monetera.mnera.core.BankAccountManager;
+import com.monetera.mnera.core.GoodsCatalog;
 import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.forge.data.MneraRuntimeData;
+import java.util.Set;
 import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
 import com.monetera.mnera.village.BiomeStyle;
@@ -66,6 +73,12 @@ public final class MoneteraForgeSavedData extends SavedData {
     private PlayerPlacedBlockTracker playerPlacedBlocks;
     private long lastUpkeepDay = -1L;
     private int nextVillageNumber = 1;
+    @Nullable
+    private transient LedgerService cachedLedgerService;
+    @Nullable
+    private transient CommercialPeripheralApi cachedPeripheralApi;
+    @Nullable
+    private transient GoodsCatalog cachedPeripheralCatalog;
 
     public MoneteraForgeSavedData() {
         this.bankAccounts = new BankAccountManager();
@@ -100,6 +113,35 @@ public final class MoneteraForgeSavedData extends SavedData {
 
     public IndustrialTier.Tracker tiers() {
         return tierTracker;
+    }
+
+    /** Returns the strong-conservation {@link LedgerService} bound to this world's live bank, economy, and villages. */
+    public LedgerService ledger() {
+        if (cachedLedgerService == null) {
+            cachedLedgerService = new LedgerService(
+                    bankAccounts, economy(), VillageAccountAdapter.fromMap(villages)
+            );
+        } else {
+            macroEconomy.setConfig(MneraRuntimeData.config());
+        }
+        return cachedLedgerService;
+    }
+
+    /** Returns the live {@link CommercialPeripheralApi} bound to this world and the active {@link GoodsCatalog}. */
+    public CommercialPeripheralApi peripheralApi() {
+        GoodsCatalog activeCatalog = MneraRuntimeData.goodsCatalog();
+        if (cachedPeripheralApi == null || cachedPeripheralCatalog != activeCatalog) {
+            cachedPeripheralCatalog = activeCatalog;
+            cachedPeripheralApi = new DefaultCommercialPeripheralApi(
+                    economy(),
+                    activeCatalog,
+                    bankAccounts,
+                    ledger(),
+                    this::villagesMap,
+                    null
+            );
+        }
+        return cachedPeripheralApi;
     }
 
     public PlayerPlacedBlockTracker placedBlocks() {
@@ -212,6 +254,17 @@ public final class MoneteraForgeSavedData extends SavedData {
         return tierTracker.getTier(village.getOwnerPlayerUuid());
     }
 
+    /** Returns the union of named progression milestones unlocked by the village's owner or company members. */
+    public Set<String> resolveVillageOwnerMilestones(VillageRecord village) {
+        if (village.getCompanyAccountId() != null) {
+            Optional<BankAccountManager.CompanyAccount> co = bankAccounts.getCompany(village.getCompanyAccountId());
+            if (co.isPresent()) {
+                return tierTracker.getCombinedMilestones(co.get().memberUuids());
+            }
+        }
+        return tierTracker.getUnlockedMilestones(village.getOwnerPlayerUuid());
+    }
+
     // --- NBT Serialization ---
 
     @Override
@@ -219,6 +272,7 @@ public final class MoneteraForgeSavedData extends SavedData {
         putLargeString(tag, "BankJson", bankAccounts.toJson());
         putLargeString(tag, "MacroJson", macroEconomy.toJson());
         putLargeString(tag, "TiersJson", JsonLite.toJson(tierTracker.toDataMap()));
+        putLargeString(tag, "ActiveEventsJson", JsonLite.toJson(MacroEventRegistry.global().toActiveEventsDataList()));
         tag.put("PlayerPlaced", playerPlacedBlocks.save());
         tag.putLong("LastUpkeepDay", lastUpkeepDay);
         tag.putInt("NextVillageNum", nextVillageNumber);
@@ -256,6 +310,17 @@ public final class MoneteraForgeSavedData extends SavedData {
             }
         } catch (Exception e) {
             LOGGER.warn("Failed to restore Mnera IndustrialTier.Tracker from SavedData: {}", e.getMessage());
+        }
+        try {
+            String activeEventsJson = getLargeString(tag, "ActiveEventsJson");
+            if (!activeEventsJson.isBlank()) {
+                Object parsed = JsonLite.parse(activeEventsJson);
+                MacroEventRegistry.global().loadActiveEventsFromDataList(JsonLite.asArray(parsed));
+            } else {
+                MacroEventRegistry.global().clearActiveEvents();
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Failed to restore Mnera active MacroMarketEvents from SavedData: {}", e.getMessage());
         }
         if (tag.contains("PlayerPlaced", Tag.TAG_COMPOUND)) {
             data.playerPlacedBlocks = PlayerPlacedBlockTracker.load(tag.getCompound("PlayerPlaced"));
@@ -396,7 +461,7 @@ public final class MoneteraForgeSavedData extends SavedData {
         }
         t.put("Zones", zonesList);
 
-        // Reserved LC2 pads
+        // Reserved Transitera logistics pads
         ListTag padsList = new ListTag();
         for (BlockPos3i p : v.getReservedTreraPads()) {
             CompoundTag pTag = new CompoundTag();
@@ -495,6 +560,10 @@ public final class MoneteraForgeSavedData extends SavedData {
         }
         esTag.put("Profs", profCounts);
         t.put("EmpStats", esTag);
+
+        if (!v.getExtensions().isEmpty()) {
+            putLargeString(t, "ExtJson", v.extensionsToJson());
+        }
         return t;
     }
 
@@ -807,6 +876,13 @@ public final class MoneteraForgeSavedData extends SavedData {
                 }
             }
             rec.setCompletedAidCounts(completedAid);
+        }
+        if (t.contains("ExtJson")) {
+            try {
+                rec.loadExtensionsFromJson(getLargeString(t, "ExtJson"));
+            } catch (Exception e) {
+                LOGGER.warn("Failed to restore Mnera village extensions for {}: {}", id, e.getMessage());
+            }
         }
         return rec;
     }

@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.fml.ModList;
 
 /**
- * Zero-hard-dependency facade isolating all Machinera ({@code ic2}) interactions.
+ * Zero-hard-dependency facade isolating all Machinera ({@code mhera}) interactions.
  *
  * <p>This class intentionally imports ZERO {@code com.machinera.*} classes; it only
  * loads {@link MheraLoadedBridge} when {@code ModList.get().isLoaded("mhera")} is {@code true}.
@@ -28,12 +28,41 @@ public final class MheraBridge {
     private MheraBridge() {
     }
 
-    /** Returns {@code true} if Machinera ({@code ic2}) is loaded at runtime. */
+    /** Returns {@code true} if Machinera ({@code mhera}) is loaded at runtime. */
     public static boolean isLoaded() {
         return ModList.get().isLoaded(MOD_ID);
     }
 
-    /** Instantiates the Minting Machine block (with IC2 {@code WrenchTarget} when IC2 is loaded). */
+    /**
+     * Registers Machinera 3.0.0 native integration hooks (Comm Terminal {@code EuItems} adapter and
+     * dynamic coin-cutting recipe filters) during {@code FMLCommonSetupEvent}. Zero Mixins.
+     */
+    public static void initCommonSetup() {
+        if (isLoaded()) {
+            MheraLoadedBridge.initCommonSetup();
+        }
+    }
+
+    /**
+     * Invalidates Machinera's cached workshop recipe tables after config/datapack reloads so
+     * dynamic filters (such as {@code disableMheraMetalFormerCoinRecipe}) take immediate effect.
+     */
+    public static void invalidateWorkshopRecipeCache() {
+        if (isLoaded()) {
+            MheraLoadedBridge.invalidateWorkshopRecipeCache();
+        }
+    }
+
+    /**
+     * Returns {@code true} if Machinera is loaded and {@code be} implements Machinera's
+     * {@code EuBuffer} (used by probe/HUD helpers to avoid duplicate EU lines alongside
+     * Machinera's built-in {@code MheraProbeData}).
+     */
+    public static boolean isEuBuffer(BlockEntity be) {
+        return isLoaded() && be != null && MheraLoadedBridge.isEuBuffer(be);
+    }
+
+    /** Instantiates the Minting Machine block (with Machinera {@code WrenchTarget} when loaded). */
     public static Block createMintBlock() {
         if (isLoaded()) {
             return MheraLoadedBridge.createMintBlock();
@@ -41,7 +70,7 @@ public final class MheraBridge {
         return new MintMachineBlock();
     }
 
-    /** Instantiates the Industrial ATM block (with IC2 {@code WrenchTarget} when IC2 is loaded). */
+    /** Instantiates the Industrial ATM block (with Machinera {@code WrenchTarget} when loaded). */
     public static Block createAtmBlock() {
         if (isLoaded()) {
             return MheraLoadedBridge.createAtmBlock();
@@ -49,7 +78,7 @@ public final class MheraBridge {
         return new AtmMachineBlock();
     }
 
-    /** Instantiates the Minting Machine BE (with IC2 {@code WorldPowerPort}/{@code EuBuffer} when loaded). */
+    /** Instantiates the Minting Machine BE (with Machinera {@code WorldPowerPort}/{@code EuBuffer} when loaded). */
     public static MintMachineBlockEntity createMintBlockEntity(BlockPos pos, BlockState state) {
         if (isLoaded()) {
             return MheraLoadedBridge.createMintBlockEntity(pos, state);
@@ -57,7 +86,7 @@ public final class MheraBridge {
         return new MintMachineBlockEntity(pos, state);
     }
 
-    /** Instantiates the ATM BE (with IC2 {@code WorldPowerPort}/{@code EuBuffer} when loaded). */
+    /** Instantiates the ATM BE (with Machinera {@code WorldPowerPort}/{@code EuBuffer} when loaded). */
     public static AtmMachineBlockEntity createAtmBlockEntity(BlockPos pos, BlockState state) {
         if (isLoaded()) {
             return MheraLoadedBridge.createAtmBlockEntity(pos, state);
@@ -65,21 +94,21 @@ public final class MheraBridge {
         return new AtmMachineBlockEntity(pos, state);
     }
 
-    /** Connects an IC2-capable BlockEntity to the IC2 EU energy grid when IC2 is loaded. */
+    /** Connects an EU-capable BlockEntity to the Machinera energy grid when loaded. */
     public static void connectPower(BlockEntity be) {
         if (isLoaded() && be != null) {
             MheraLoadedBridge.connectPower(be);
         }
     }
 
-    /** Disconnects an IC2-capable BlockEntity from the IC2 EU energy grid when IC2 is loaded. */
+    /** Disconnects an EU-capable BlockEntity from the Machinera energy grid when loaded. */
     public static void disconnectPower(BlockEntity be) {
         if (isLoaded() && be != null) {
             MheraLoadedBridge.disconnectPower(be);
         }
     }
 
-    /** Checks whether {@code stack} is an IC2 dischargeable battery at or below {@code tier}. */
+    /** Checks whether {@code stack} is a Machinera dischargeable battery at or below {@code tier}. */
     public static boolean canDischargeBattery(ItemStack stack, int tier) {
         if (!isLoaded() || stack.isEmpty()) {
             return false;
@@ -87,7 +116,7 @@ public final class MheraBridge {
         return MheraLoadedBridge.canDischargeBattery(stack, tier);
     }
 
-    /** Discharges up to {@code neededEu} from an IC2 battery stack, returning actual EU drawn. */
+    /** Discharges up to {@code neededEu} from a Machinera battery stack, returning actual EU drawn. */
     public static double dischargeBattery(ItemStack stack, double neededEu, int tier) {
         if (!isLoaded() || stack.isEmpty() || neededEu <= 0.0) {
             return 0.0;
@@ -96,9 +125,9 @@ public final class MheraBridge {
     }
 
     /**
-     * Discharges an IC2 battery stack given the machine's full remaining buffer space and
-     * capacity (required by IC2 disposable batteries like {@code ic2:single_use_battery} which
-     * only discharge when {@code freeSpaceEu >= 1200}; rechargeable batteries clamp to their own
+     * Discharges a Machinera battery stack given the machine's full remaining buffer space and
+     * capacity (required by disposable batteries like {@code mhera:single_use_battery} which only
+     * discharge when {@code freeSpaceEu >= 1200}; rechargeable batteries clamp to their own
      * transfer rate internally).
      */
     public static double dischargeBattery(ItemStack stack, double freeSpaceEu, double maxCapacityEu, int tier) {
@@ -108,7 +137,7 @@ public final class MheraBridge {
         return MheraLoadedBridge.dischargeBattery(stack, freeSpaceEu, maxCapacityEu, tier);
     }
 
-    /** Resolves configured faces on an IC2 ejector/pulling upgrade stack (or all faces if IC2 absent). */
+    /** Resolves configured faces on a Machinera ejector/pulling upgrade stack (or all faces if absent). */
     public static List<Direction> resolveUpgradeFaces(ItemStack stack) {
         if (isLoaded() && !stack.isEmpty()) {
             return MheraLoadedBridge.resolveUpgradeFaces(stack);
@@ -117,9 +146,8 @@ public final class MheraBridge {
     }
 
     /**
-     * Checks whether {@code candidate} passes installed IC2 basic/advanced ejector or pulling upgrade
-     * filters (returns {@code true} if any basic upgrade is installed, IC2 is absent, or any installed
-     * advanced upgrade filter matches).
+     * Checks whether {@code candidate} passes installed Machinera basic/advanced ejector or pulling
+     * upgrade item filters. When Machinera is absent, returns {@code true}.
      */
     public static boolean matchesUpgradeFilter(
             List<ItemStack> upgrades,
@@ -127,9 +155,25 @@ public final class MheraBridge {
             String advancedUpgradeId,
             ItemStack candidate
     ) {
-        if (!isLoaded() || candidate == null || candidate.isEmpty() || upgrades == null || upgrades.isEmpty()) {
+        if (!isLoaded() || upgrades == null || upgrades.isEmpty() || candidate == null || candidate.isEmpty()) {
             return true;
         }
         return MheraLoadedBridge.matchesUpgradeFilter(upgrades, basicUpgradeId, advancedUpgradeId, candidate);
+    }
+
+    /** Checks whether {@code candidate} passes installed Machinera ejector upgrades. */
+    public static boolean matchesEjectorFilter(List<ItemStack> upgrades, ItemStack candidate) {
+        if (!isLoaded() || upgrades == null || upgrades.isEmpty() || candidate == null || candidate.isEmpty()) {
+            return true;
+        }
+        return MheraLoadedBridge.matchesEjectorFilter(upgrades, candidate);
+    }
+
+    /** Checks whether {@code candidate} passes installed Machinera pulling upgrades. */
+    public static boolean matchesPullingFilter(List<ItemStack> upgrades, ItemStack candidate) {
+        if (!isLoaded() || upgrades == null || upgrades.isEmpty() || candidate == null || candidate.isEmpty()) {
+            return true;
+        }
+        return MheraLoadedBridge.matchesPullingFilter(upgrades, candidate);
     }
 }

@@ -77,6 +77,23 @@ public final class MneraForgeNetwork {
                 .decoder(S2CMayorSyncPacket::decode)
                 .consumerMainThread(S2CMayorSyncPacket::handle)
                 .add();
+
+        CHANNEL.messageBuilder(C2SServiceActionPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SServiceActionPacket::encode)
+                .decoder(C2SServiceActionPacket::decode)
+                .consumerMainThread(C2SServiceActionPacket::handle)
+                .add();
+        CHANNEL.messageBuilder(S2CServiceSyncPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CServiceSyncPacket::encode)
+                .decoder(S2CServiceSyncPacket::decode)
+                .consumerMainThread(S2CServiceSyncPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CCatalogSyncPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CCatalogSyncPacket::encode)
+                .decoder(S2CCatalogSyncPacket::decode)
+                .consumerMainThread(S2CCatalogSyncPacket::handle)
+                .add();
     }
 
     /** Sends a C2S packet from client to server. */
@@ -87,5 +104,10 @@ public final class MneraForgeNetwork {
     /** Sends an S2C packet to a specific player. */
     public static void sendToPlayer(ServerPlayer player, Object packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    /** Sends an S2C packet to all connected players. */
+    public static void sendToAll(Object packet) {
+        CHANNEL.send(PacketDistributor.ALL.noArg(), packet);
     }
 }

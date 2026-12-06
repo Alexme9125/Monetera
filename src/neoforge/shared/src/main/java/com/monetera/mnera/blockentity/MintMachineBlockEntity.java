@@ -1,6 +1,7 @@
 package com.monetera.mnera.blockentity;
 
 import com.monetera.mnera.MneraRegistries;
+import com.monetera.mnera.api.commerce.HubUpgradeRegistry;
 import com.monetera.mnera.block.MintMachineBlock;
 import com.monetera.mnera.compat.MheraSoftBridge;
 import com.monetera.mnera.core.MintRecipe;
@@ -313,8 +314,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
 
         MintRecipeRegistry.MatchResult match = matchOpt.get();
         MintRecipe recipe = match.recipe();
-        boolean mheraLoaded = MheraSoftBridge.isMheraLoaded();
-        String outputId = recipe.outputItemId(mheraLoaded);
+        String outputId = recipe.outputItemId(MneraNative::isModLoaded);
         ItemStack expectedOut = MneraNative.stack(outputId, recipe.outputCount());
         if (expectedOut.isEmpty() || !canAcceptOutput(expectedOut)) {
             return false;
@@ -359,8 +359,8 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
             } else {
                 existingOut.grow(expectedOut.getCount());
             }
-            // Inject newly minted currency face value into global MacroEconomyEngine!
-            MneraWorldManager.recordCoinsMinted(level, recipe.totalFaceValue());
+            // Inject newly minted currency face value into global MacroEconomyEngine (firing CurrencyMintEvent)!
+            MneraWorldManager.recordCoinsMinted(level, recipe, outputId, expectedOut.getCount(), false, null);
             setChanged();
         }
         return true;
@@ -508,22 +508,23 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
         return rem;
     }
 
-    /** Recomputes overclocker, transformer, and energy storage stats from slots 5..8. */
+    /** Recomputes overclocker, transformer, and energy storage stats from slots 5..8 via HubUpgradeRegistry. */
     public void refreshUpgrades() {
         int oc = 0;
         int tf = 0;
         int es = 0;
+        HubUpgradeRegistry reg = HubUpgradeRegistry.global();
         for (int i = 0; i < UPGRADE_COUNT; i++) {
             ItemStack stack = items.get(SLOT_UPGRADE_START + i);
             if (stack.isEmpty()) {
                 continue;
             }
             String id = MneraNative.itemId(stack);
-            if ("mhera:overclocker_upgrade".equals(id)) {
+            if (reg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.OVERCLOCKER, id, MneraNative::itemIdHasTag)) {
                 oc += stack.getCount();
-            } else if ("mhera:transformer_upgrade".equals(id)) {
+            } else if (reg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.TRANSFORMER, id, MneraNative::itemIdHasTag)) {
                 tf += stack.getCount();
-            } else if ("mhera:energy_storage_upgrade".equals(id)) {
+            } else if (reg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.ENERGY_STORAGE, id, MneraNative::itemIdHasTag)) {
                 es += stack.getCount();
             }
         }
@@ -731,7 +732,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
             return stack.getItem() instanceof CommTerminalItem;
         }
         if (slot >= SLOT_UPGRADE_START) {
-            return TriModePowerMath.isSupportedMintUpgrade(MneraNative.itemId(stack));
+            return TriModePowerMath.isSupportedMintUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
         }
         if (slot == SLOT_FUEL) {
             return isAcceptedBattery(stack);

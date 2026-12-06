@@ -530,7 +530,7 @@ class WeeklySupplyAndBiomeSeasonTest {
         try (Stream<Path> s = Files.list(goodsDir)) {
             jsonFiles = s.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
         }
-        assertEquals(5, jsonFiles.size(), "Expected 5 generated goods JSON files (vanilla, ic2, ecc2, fd, kc)");
+        assertEquals(6, jsonFiles.size(), "Expected 6 generated goods JSON files (vanilla, mhera, ecera, avera, fd, kc)");
 
         for (Path jsonFile : jsonFiles) {
             String text = Files.readString(jsonFile, StandardCharsets.UTF_8);
@@ -538,8 +538,9 @@ class WeeklySupplyAndBiomeSeasonTest {
             datapackOnly.mergeFromJson(text);
         }
 
-        // Exact 1:1 parity: every single TradeGood (including biomeExclusive, demandBiomes, demandSeasons,
-        // optionalTag, level ranges, prices, quantities) must match between GoodsCatalog.java and datagen JSON!
+        // Exact 1:1 parity for all GoodsCatalog.createDefault() entries (including biomeExclusive, demandBiomes,
+        // demandSeasons, optionalTag, level ranges, prices, quantities), plus strict mod-gating on optional
+        // ecosystem expansion goods shipped in built-in datapack JSON (avera, ecera endgame, mhera UU/nuclear).
         Map<String, TradeGood> expectedById = new LinkedHashMap<>();
         for (TradeGood g : defaults.allGoods()) {
             expectedById.put(g.id(), g);
@@ -548,8 +549,23 @@ class WeeklySupplyAndBiomeSeasonTest {
         for (TradeGood g : datapackOnly.allGoods()) {
             datapackById.put(g.id(), g);
         }
-        assertEquals(expectedById.keySet(), datapackById.keySet(),
-                "Generated data/mnera/goods/*.json IDs must match GoodsCatalog.createDefault() 1:1");
+        assertTrue(datapackById.keySet().containsAll(expectedById.keySet()),
+                "Generated data/mnera/goods/*.json must contain every GoodsCatalog.createDefault() entry");
+        Set<String> allowedOptionalEcosystemMods = Set.of("avera", "ecera", "mhera", "twilightforest", "aether");
+        for (Map.Entry<String, TradeGood> extra : datapackById.entrySet()) {
+            if (!expectedById.containsKey(extra.getKey())) {
+                String reqMod = extra.getValue().requiredModId();
+                assertNotNull(reqMod, "Extra datapack good must declare requiredModId: " + extra.getKey());
+                assertTrue(allowedOptionalEcosystemMods.contains(reqMod),
+                        "Unexpected optional mod gate on extra datapack good " + extra.getKey() + ": " + reqMod);
+            }
+        }
+        // Optional ecosystem expansion goods must be silently filtered when those optional mods are absent
+        List<TradeGood> vanillaOnlyAvailable = datapackOnly.getAvailableGoods(
+                id -> id.startsWith("minecraft:"), mod -> false);
+        assertTrue(vanillaOnlyAvailable.stream().noneMatch(g ->
+                g.itemId().startsWith("avera:") || g.itemId().startsWith("ecera:") || g.itemId().startsWith("mhera:")),
+                "Optional ecosystem goods must stay silent when their required mods are absent");
         for (Map.Entry<String, TradeGood> e : expectedById.entrySet()) {
             assertEquals(e.getValue(), datapackById.get(e.getKey()),
                     "Datapack TradeGood drifted from GoodsCatalog.java for " + e.getKey());

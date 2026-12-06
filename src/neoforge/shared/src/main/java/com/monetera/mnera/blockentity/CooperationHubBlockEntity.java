@@ -1,9 +1,8 @@
 package com.monetera.mnera.blockentity;
 
-import com.monetera.mnera.MneraConstants;
 import com.monetera.mnera.MneraRegistries;
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.compat.MheraSoftBridge;
-import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.menu.CooperationHubMenu;
 import com.monetera.mnera.platform.MneraBlockEntityBase;
@@ -46,11 +45,11 @@ import net.minecraft.world.level.block.state.BlockState;
  * <p>Its {@link WorldlyContainer} exposes the 1,000-slot dual-zone {@link CooperationHubStorage}
  * stored inside {@code MoneteraSavedData} for this Hub's bound village:
  * <ul>
- *   <li>Slots {@code 0..499} (Inbound): external INSERT ONLY (hoppers, pipes, LC2 Smart Port / Cargo Station, IC2 puller)</li>
+ *   <li>Slots {@code 0..499} (Inbound): external INSERT ONLY (hoppers, pipes, Transitera Smart Port / Cargo Station, Machinera puller)</li>
  *   <li>Slots {@code 500..999} (Outbound): external EXTRACT ONLY (zero loop-back!)</li>
  * </ul>
  * Local non-piped slots (3): {@code 0} physical cash slot, {@code 1..2} upgrade slots
- * ({@code lc2:chunk_loading_upgrade} for 3x3 forced chunk loading + IC2 pulling/ejector upgrades).
+ * ({@code #mnera:hub_chunk_loader_upgrades} for 3x3 forced chunk loading + Machinera pulling/ejector upgrades).
  */
 public final class CooperationHubBlockEntity extends MneraBlockEntityBase
         implements WorldlyContainer, MenuProvider {
@@ -143,9 +142,9 @@ public final class CooperationHubBlockEntity extends MneraBlockEntityBase
         @Override
         public boolean canPlaceItem(int slot, ItemStack stack) {
             if (slot == LOCAL_SLOT_CASH) {
-                return CurrencyDenomination.isLegalTender(MneraNative.itemId(stack));
+                return LegalTenderRegistry.global().isLegalTender(MneraNative.itemId(stack));
             }
-            return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack));
+            return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
         }
     };
 
@@ -254,11 +253,11 @@ public final class CooperationHubBlockEntity extends MneraBlockEntityBase
         }
     }
 
-    /** Server-side tick: maintains 3x3 chunk tickets and optional IC2 ejector/pulling automation. */
+    /** Server-side tick: maintains 3x3 chunk tickets and optional Machinera ejector/pulling automation. */
     public void serverTick(ServerLevel level) {
         flushLiveSlotCache();
 
-        // 1. LC2 Chunk Loading Upgrade -> 3x3 forced chunk loading (persisted on VillageRecord across restarts)
+        // 1. Chunk Loading Upgrade (#mnera:hub_chunk_loader_upgrades / SPI) -> 3x3 forced chunk loading
         boolean hasChunkUpgrade = hasChunkLoadingUpgrade();
         VillageRecord village = resolveVillage(level);
         if (village != null && village.isChunkLoaderInstalled() != hasChunkUpgrade) {
@@ -285,7 +284,8 @@ public final class CooperationHubBlockEntity extends MneraBlockEntityBase
     public boolean hasChunkLoadingUpgrade() {
         for (int i = LOCAL_SLOT_UPGRADE_0; i <= LOCAL_SLOT_UPGRADE_1; i++) {
             ItemStack s = localItems.get(i);
-            if (!s.isEmpty() && MneraConstants.ITEM_TRERA_CHUNK_LOADER.equals(MneraNative.itemId(s))) {
+            if (!s.isEmpty() && TriModePowerMath.isHubChunkLoaderUpgrade(
+                    MneraNative.itemId(s), MneraNative::itemIdHasTag)) {
                 return true;
             }
         }

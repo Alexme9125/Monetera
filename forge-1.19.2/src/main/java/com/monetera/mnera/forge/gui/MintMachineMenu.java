@@ -86,12 +86,12 @@ public class MintMachineMenu extends AbstractContainerMenu {
             }
         });
 
-        // 4 IC2 Upgrade slots (152, 18 / 36 / 54 / 72)
+        // 4 Upgrade slots (152, 18 / 36 / 54 / 72)
         for (int i = 0; i < MintMachineBlockEntity.UPGRADE_COUNT; i++) {
             addSlot(new Slot(container, MintMachineBlockEntity.SLOT_UPGRADE_START + i, 152, 18 + i * 18) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
-                    return TriModePowerMath.isSupportedMintUpgrade(MneraIds.itemId(stack));
+                    return TriModePowerMath.isSupportedMintUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
                 }
             });
         }
@@ -173,7 +173,7 @@ public class MintMachineMenu extends AbstractContainerMenu {
                 if (!moveItemStackTo(stack, MintMachineBlockEntity.SLOT_TERMINAL, MintMachineBlockEntity.SLOT_TERMINAL + 1, false)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (TriModePowerMath.isSupportedMintUpgrade(MneraIds.itemId(stack))) {
+            } else if (TriModePowerMath.isSupportedMintUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER)) {
                 if (!moveItemStackTo(stack, MintMachineBlockEntity.SLOT_UPGRADE_START, machineSlots, false)) {
                     return ItemStack.EMPTY;
                 }

@@ -1,10 +1,11 @@
 package com.monetera.mnera;
 
+import com.monetera.mnera.api.MoneteraApi;
 import com.monetera.mnera.client.MneraClientSetup;
 import com.monetera.mnera.command.MneraCommands;
 import com.monetera.mnera.compat.MheraSoftBridge;
-import com.monetera.mnera.compat.TreraSoftBridge;
 import com.monetera.mnera.compat.TopSoftBridge;
+import com.monetera.mnera.compat.TreraSoftBridge;
 import com.monetera.mnera.network.MneraNetwork;
 import com.monetera.mnera.platform.MneraChunkTickets;
 import com.monetera.mnera.platform.MneraNative;
@@ -28,10 +29,16 @@ public final class MoneteraMod {
     private static final Logger LOGGER = LoggerFactory.getLogger(MoneteraMod.class);
 
     public MoneteraMod(IEventBus modBus, Dist side) {
+        int discoveredExtensions = MoneteraApi.discoverExtensions((extId, err) ->
+                LOGGER.warn("Monetera SPI extension '{}' failed during registration: {}", extId, err.getMessage(), err)
+        );
+
         MneraRegistries.install(modBus);
         MneraChunkTickets.install(modBus);
         MneraNative.registerCapabilities(modBus);
         MneraNetwork.install(modBus, side);
+        MheraSoftBridge.install(modBus);
+        TreraSoftBridge.install();
         TopSoftBridge.install(modBus);
 
         IEventBus gameBus = NeoForge.EVENT_BUS;
@@ -44,10 +51,13 @@ public final class MoneteraMod {
         }
 
         LOGGER.info(
-                "Monetera initialized (optional compat: mhera={}, ecera={}, trera={})",
+                "Monetera {} initialized (SPI extensions={}, optional compat: mhera={}, ecera={}, trera={}, avera={})",
+                MoneteraApi.API_VERSION,
+                discoveredExtensions,
                 MheraSoftBridge.isMheraLoaded(),
                 ModList.get() != null && ModList.get().isLoaded(MneraConstants.MOD_ECERA),
-                TreraSoftBridge.isTreraLoaded()
+                TreraSoftBridge.isTreraLoaded(),
+                ModList.get() != null && ModList.get().isLoaded("avera")
         );
     }
 }

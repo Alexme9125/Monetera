@@ -1,16 +1,22 @@
 package com.monetera.mnera.forge.util;
 
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
+import com.monetera.mnera.api.currency.LegalTenderSpec;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.MintIngredient;
 import com.monetera.mnera.village.BlockPos3i;
 import com.monetera.mnera.village.SlotStack;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -296,6 +302,43 @@ public final class MneraIds {
         return Optional.empty();
     }
 
+    /**
+     * Resolves ALL registered non-air item IDs belonging to {@code tagSpec} (expanding
+     * {@code forge:}/{@code c:} namespaces and cross-version aliases) for Pass-3
+     * {@link com.monetera.mnera.api.commerce.TagGoodsRegistry} batch expansion.
+     */
+    public static Collection<String> findAllItemIdsForTag(@Nullable String tagSpec) {
+        if (tagSpec == null || tagSpec.isBlank()) {
+            return List.of();
+        }
+        ITagManager<Item> tagManager = ForgeRegistries.ITEMS.tags();
+        if (tagManager == null) {
+            return List.of();
+        }
+        Set<String> found = new LinkedHashSet<>();
+        for (String candidate : CommonTagAliases.expandTagCandidates(tagSpec)) {
+            TagKey<Item> key = ITEM_TAG_KEY_CACHE.computeIfAbsent(candidate, raw -> {
+                ResourceLocation rl = parse(raw);
+                return rl == null ? null : tagManager.createTagKey(rl);
+            });
+            if (key == null) {
+                continue;
+            }
+            ITag<Item> tag = tagManager.getTag(key);
+            if (!tag.isEmpty()) {
+                for (Item item : tag) {
+                    if (item != null && item != Items.AIR) {
+                        String id = itemId(item);
+                        if (!id.isEmpty()) {
+                            found.add(id);
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
     /** Checks whether {@code stack} matches either an exact item ID or a {@code #tag} (supporting {@code forge:} & {@code c:}). */
     public static boolean matchesItemOrTag(ItemStack stack, String spec) {
         if (stack == null || stack.isEmpty() || spec == null || spec.isBlank()) {
@@ -321,8 +364,8 @@ public final class MneraIds {
      * Handles standard common-tagged wrench ({@code #forge:tools/wrench}, {@code #forge:wrenches})
      * right-click rotation and shift-right-click dismantling on Mnera machines.
      *
-     * @param excludeMheraWrench when {@code true}, skips {@code ic2:wrench}/{@code ic2:electric_wrench}
-     *                         so IC2's native {@code WrenchTarget} hook handles them without double-firing
+     * @param excludeMheraWrench when {@code true}, skips {@code mhera:wrench}/{@code mhera:electric_wrench}
+     *                           so Machinera's native {@code WrenchTarget} hook handles them without double-firing
      * @return {@code true} if the wrench interaction was handled
      */
     public static boolean handleGenericWrenchInteraction(
@@ -394,16 +437,21 @@ public final class MneraIds {
         return new BlockPos(pos.x(), pos.y(), pos.z());
     }
 
-    /** Returns the face value in IC of all legal-tender coins in {@code stack}, or {@code 0} if not a coin. */
+    /** Returns {@code true} if {@code stack} is recognized as legal tender in {@link LegalTenderRegistry}. */
+    public static boolean isLegalTender(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && LegalTenderRegistry.global().isLegalTender(itemId(stack));
+    }
+
+    /** Returns the face value in UC of all legal-tender coins/notes in {@code stack}, or {@code 0} if not tender. */
     public static long coinStackValue(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return 0L;
         }
-        Optional<CurrencyDenomination> denom = CurrencyDenomination.valueOfItemId(itemId(stack));
-        return denom.map(d -> d.value() * stack.getCount()).orElse(0L);
+        long unit = LegalTenderRegistry.global().valueOf(itemId(stack));
+        return unit <= 0L ? 0L : Math.multiplyExact(unit, stack.getCount());
     }
 
-    /** Counts total physical IC value in a player's inventory. */
+    /** Counts total physical UC value in a player's inventory. */
     public static long countPlayerCash(Player player) {
         long total = 0L;
         Inventory inv = player.getInventory();
@@ -414,19 +462,19 @@ public final class MneraIds {
     }
 
     /**
-     * Attempts to collect at least {@code requiredIc} from {@code cashContainer} (if provided) and
-     * {@code player}'s inventory, automatically returning exact change if a higher denomination coin
-     * had to be broken.
+     * Attempts to collect at least {@code requiredUc} from {@code cashContainer} (if provided) and
+     * {@code player}'s inventory, automatically returning exact change if a higher denomination
+     * legal-tender instrument had to be broken.
      *
      * @return {@code true} if payment succeeded
      */
     public static boolean consumePhysicalCash(
             Player player,
             @Nullable Container cashContainer,
-            long requiredIc,
+            long requiredUc,
             boolean mheraLoaded
     ) {
-        if (requiredIc <= 0L) {
+        if (requiredUc <= 0L) {
             return true;
         }
         long available = 0L;
@@ -436,21 +484,21 @@ public final class MneraIds {
             }
         }
         available += countPlayerCash(player);
-        if (available < requiredIc) {
+        if (available < requiredUc) {
             return false;
         }
 
+        LegalTenderRegistry tenderRegistry = LegalTenderRegistry.global();
         long collected = 0L;
         // Take from dedicated cash slot first
         if (cashContainer != null) {
-            for (int i = 0; i < cashContainer.getContainerSize() && collected < requiredIc; i++) {
+            for (int i = 0; i < cashContainer.getContainerSize() && collected < requiredUc; i++) {
                 ItemStack stack = cashContainer.getItem(i);
-                Optional<CurrencyDenomination> denomOpt = CurrencyDenomination.valueOfItemId(itemId(stack));
-                if (denomOpt.isEmpty()) {
+                long unit = tenderRegistry.valueOf(itemId(stack));
+                if (unit <= 0L) {
                     continue;
                 }
-                long unit = denomOpt.get().value();
-                long need = requiredIc - collected;
+                long need = requiredUc - collected;
                 int take = (int) Math.min(stack.getCount(), (need + unit - 1L) / unit);
                 if (take > 0) {
                     stack.shrink(take);
@@ -465,15 +513,14 @@ public final class MneraIds {
 
         // Take remaining from player inventory (lowest-to-highest pass, then break larger if needed)
         Inventory inv = player.getInventory();
-        for (int pass = 0; pass < 2 && collected < requiredIc; pass++) {
-            for (int i = 0; i < inv.getContainerSize() && collected < requiredIc; i++) {
+        for (int pass = 0; pass < 2 && collected < requiredUc; pass++) {
+            for (int i = 0; i < inv.getContainerSize() && collected < requiredUc; i++) {
                 ItemStack stack = inv.getItem(i);
-                Optional<CurrencyDenomination> denomOpt = CurrencyDenomination.valueOfItemId(itemId(stack));
-                if (denomOpt.isEmpty()) {
+                long unit = tenderRegistry.valueOf(itemId(stack));
+                if (unit <= 0L) {
                     continue;
                 }
-                long unit = denomOpt.get().value();
-                long need = requiredIc - collected;
+                long need = requiredUc - collected;
                 if (pass == 0 && unit > need) {
                     continue;
                 }
@@ -488,38 +535,60 @@ public final class MneraIds {
             }
         }
 
-        long change = collected - requiredIc;
+        long change = collected - requiredUc;
         if (change > 0L) {
             giveCoinsToPlayer(player, change, mheraLoaded);
         }
         return true;
     }
 
-    /** Creates canonical coin {@link ItemStack}s representing {@code amountIc} using optimal greedy decomposition. */
-    public static List<ItemStack> createCoinStacks(long amountIc, boolean mheraLoaded) {
+    /** Creates canonical legal-tender {@link ItemStack}s representing {@code amountUc} via {@link LegalTenderRegistry}. */
+    public static List<ItemStack> createCoinStacks(long amountUc, boolean mheraLoaded) {
         List<ItemStack> result = new ArrayList<>();
-        if (amountIc <= 0L) {
+        if (amountUc <= 0L) {
             return result;
         }
-        Map<CurrencyDenomination, Integer> decomposed = CurrencyDenomination.decompose(amountIc);
-        for (Map.Entry<CurrencyDenomination, Integer> entry : decomposed.entrySet()) {
-            String cid = entry.getKey().canonicalItemId(mheraLoaded);
-            Item item = getItem(cid);
+        Predicate<String> modLoaded = mod -> mheraLoaded && "mhera".equals(mod);
+        Map<LegalTenderSpec, Integer> decomposed = LegalTenderRegistry.global().decompose(
+                amountUc,
+                spec -> spec.dispensable()
+                        && (getItem(spec.canonicalItemId(modLoaded)) != null || getItem(spec.primaryItemId()) != null)
+        );
+        if (decomposed.isEmpty()) {
+            // Safety fallback to built-in CurrencyDenomination decomposition
+            Map<CurrencyDenomination, Integer> fallback = CurrencyDenomination.decompose(amountUc);
+            for (Map.Entry<CurrencyDenomination, Integer> entry : fallback.entrySet()) {
+                String cid = entry.getKey().canonicalItemId(mheraLoaded);
+                Item item = getItem(cid);
+                if (item == null) {
+                    item = getItem(entry.getKey().mneraItemId());
+                }
+                appendSplitStacks(result, item, entry.getValue());
+            }
+            return result;
+        }
+        for (Map.Entry<LegalTenderSpec, Integer> entry : decomposed.entrySet()) {
+            LegalTenderSpec spec = entry.getKey();
+            Item item = getItem(spec.canonicalItemId(modLoaded));
             if (item == null) {
-                item = getItem(entry.getKey().mneraItemId());
+                item = getItem(spec.primaryItemId());
             }
-            if (item == null) {
-                continue;
-            }
-            int remaining = entry.getValue();
-            int maxStack = item.getMaxStackSize();
-            while (remaining > 0) {
-                int split = Math.min(remaining, maxStack);
-                result.add(new ItemStack(item, split));
-                remaining -= split;
-            }
+            appendSplitStacks(result, item, entry.getValue());
         }
         return result;
+    }
+
+    private static void appendSplitStacks(List<ItemStack> out, @Nullable Item item, int count) {
+        if (item == null || count <= 0) {
+            return;
+        }
+        int remaining = count;
+        int maxStack = Math.max(1, item.getMaxStackSize());
+        while (remaining > 0) {
+            int split = Math.min(remaining, maxStack);
+            out.add(new ItemStack(item, split));
+            remaining -= split;
+        }
     }
 
     /** Gives optimal-denomination coin stacks to {@code player}, dropping excess at feet. */

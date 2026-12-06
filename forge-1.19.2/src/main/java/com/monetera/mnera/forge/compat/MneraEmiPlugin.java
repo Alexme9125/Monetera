@@ -1,7 +1,8 @@
 package com.monetera.mnera.forge.compat;
 
+import com.monetera.mnera.api.commerce.CategorySpec;
+import com.monetera.mnera.api.currency.LegalTenderSpec;
 import com.monetera.mnera.core.CommonTagAliases;
-import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.MintIngredient;
 import com.monetera.mnera.core.MintRecipe;
 import com.monetera.mnera.core.TradeGood;
@@ -20,8 +21,10 @@ import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.widget.WidgetHolder;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
@@ -31,9 +34,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fml.ModList;
 
 /**
- * Optional soft integration with EMI ({@code emi}) on Forge 1.19.2 exposing Mnera's
- * Primitive Minting, Industrial Minting, Village Trade Market catalog (including optional
- * IC2/EcC2/cooking-mod goods), and machine/terminal/currency {@link EmiInfoRecipe} pages.
+ * Optional soft integration with EMI ({@code emi}) on Forge 1.19.2 exposing Monetera's dynamic
+ * client-synchronized Primitive Minting, Industrial Minting ({@code 1..N} ingredients, open
+ * {@link LegalTenderSpec} outputs), Village Trade Market catalog (Pass-3 tag-expanded goods &amp;
+ * open {@link CategorySpec} categories), and machine/terminal/currency {@link EmiInfoRecipe} pages.
  * Loaded exclusively by EMI's {@link EmiEntrypoint} scanner when EMI is installed.
  */
 @EmiEntrypoint
@@ -43,8 +47,6 @@ public final class MneraEmiPlugin implements EmiPlugin {
 
     @Override
     public void register(EmiRegistry registry) {
-        Predicate<String> modLoaded = modId -> ModList.get() != null && ModList.get().isLoaded(modId);
-
         EmiRecipeCategory primitiveCategory = new EmiRecipeCategory(
                 MneraIds.id("primitive_minting"),
                 EmiStack.of(MneraForgeRegistries.PRIMITIVE_MINT_MACHINE_ITEM.get())
@@ -75,9 +77,8 @@ public final class MneraEmiPlugin implements EmiPlugin {
             addMintRecipe(registry, industrialCategory, recipe, false);
         }
 
-        List<TradeGood> liveGoods = MneraRuntimeData.goodsCatalog().getAvailableGoods(
-                MneraIds::itemExists, modLoaded, MneraIds::findFirstItemIdForTag);
-        List<EmiIngredient> ecc2Stacks = new ArrayList<>();
+        List<TradeGood> liveGoods = JeiSoftBridge.getActiveTradeGoods();
+        List<EmiIngredient> eceraStacks = new ArrayList<>();
         for (TradeGood good : liveGoods) {
             ItemStack itemStack = MneraIds.createStack(good.itemId(), 1, "", good.optionalEnchantmentSpec());
             if (itemStack.isEmpty()) {
@@ -85,7 +86,7 @@ public final class MneraEmiPlugin implements EmiPlugin {
             }
             EmiStack goodEmi = EmiStack.of(itemStack);
             if ("ecera".equals(good.requiredModId())) {
-                ecc2Stacks.add(goodEmi);
+                eceraStacks.add(goodEmi);
             }
             EmiStack coinEmi = representativeCoinStack(good.basePrice());
             if (coinEmi.isEmpty()) {
@@ -114,7 +115,7 @@ public final class MneraEmiPlugin implements EmiPlugin {
             }
         }
 
-        registerInfoPages(registry, ecc2Stacks);
+        registerInfoPages(registry, eceraStacks);
     }
 
     private static void addMintRecipe(
@@ -146,7 +147,7 @@ public final class MneraEmiPlugin implements EmiPlugin {
         ));
     }
 
-    private static void registerInfoPages(EmiRegistry registry, List<EmiIngredient> ecc2Stacks) {
+    private static void registerInfoPages(EmiRegistry registry, List<EmiIngredient> eceraStacks) {
         registry.addRecipe(new EmiInfoRecipe(
                 List.of(EmiStack.of(MneraForgeRegistries.PRIMITIVE_MINT_MACHINE_ITEM.get())),
                 List.of(Component.translatable("emi.info.mnera.primitive_mint_machine")),
@@ -177,24 +178,37 @@ public final class MneraEmiPlugin implements EmiPlugin {
                 List.of(Component.translatable("emi.info.mnera.comm_terminal")),
                 MneraIds.id("/info/comm_terminal")
         ));
-        registry.addRecipe(new EmiInfoRecipe(
-                List.of(
-                        EmiStack.of(MneraForgeRegistries.COIN_1.get()),
-                        EmiStack.of(MneraForgeRegistries.COIN_5.get()),
-                        EmiStack.of(MneraForgeRegistries.COIN_10.get()),
-                        EmiStack.of(MneraForgeRegistries.COIN_20.get()),
-                        EmiStack.of(MneraForgeRegistries.COIN_50.get()),
-                        EmiStack.of(MneraForgeRegistries.COIN_100.get()),
-                        EmiStack.of(MneraForgeRegistries.COIN_200.get()),
-                        EmiStack.of(MneraForgeRegistries.COIN_500.get()),
-                        EmiStack.of(MneraForgeRegistries.COIN_1000.get())
-                ),
-                List.of(Component.translatable("emi.info.mnera.coins")),
-                MneraIds.id("/info/coins")
-        ));
-        if (!ecc2Stacks.isEmpty()) {
+
+        // Dynamically list all registered legal tender instruments
+        Predicate<String> modLoaded = mod -> ModList.get() != null && ModList.get().isLoaded(mod);
+        Set<String> seenTenderItems = new LinkedHashSet<>();
+        List<EmiIngredient> tenderStacks = new ArrayList<>();
+        for (LegalTenderSpec spec : MneraRuntimeData.clientLegalTenders().allTenders()) {
+            String canonical = spec.canonicalItemId(modLoaded);
+            if (seenTenderItems.add(canonical)) {
+                ItemStack st = MneraIds.createStack(canonical, 1, "", null);
+                if (!st.isEmpty()) {
+                    tenderStacks.add(EmiStack.of(st));
+                }
+            }
+            if (seenTenderItems.add(spec.primaryItemId())) {
+                ItemStack st = MneraIds.createStack(spec.primaryItemId(), 1, "", null);
+                if (!st.isEmpty()) {
+                    tenderStacks.add(EmiStack.of(st));
+                }
+            }
+        }
+        if (!tenderStacks.isEmpty()) {
             registry.addRecipe(new EmiInfoRecipe(
-                    ecc2Stacks,
+                    tenderStacks,
+                    List.of(Component.translatable("emi.info.mnera.coins")),
+                    MneraIds.id("/info/coins")
+            ));
+        }
+
+        if (!eceraStacks.isEmpty()) {
+            registry.addRecipe(new EmiInfoRecipe(
+                    eceraStacks,
                     List.of(Component.translatable("emi.info.mnera.ecera_trade")),
                     MneraIds.id("/info/ecera_trade")
             ));
@@ -251,23 +265,39 @@ public final class MneraEmiPlugin implements EmiPlugin {
     }
 
     private static EmiStack resolveMintOutput(MintRecipe recipe) {
-        boolean mheraLoaded = MheraBridge.isLoaded();
-        ItemStack out = MneraIds.createStack(recipe.outputItemId(mheraLoaded), recipe.outputCount(), "", null);
+        Predicate<String> modLoaded = mod -> ModList.get() != null && ModList.get().isLoaded(mod);
+        LegalTenderSpec tender = MneraRuntimeData.clientLegalTenders()
+                .getById(recipe.outputTender().tenderId())
+                .orElse(recipe.outputTender());
+        ItemStack out = MneraIds.createStack(tender.canonicalItemId(modLoaded), recipe.outputCount(), "", null);
         if (out.isEmpty()) {
-            out = MneraIds.createStack(recipe.outputDenomination().mneraItemId(), recipe.outputCount(), "", null);
+            out = MneraIds.createStack(tender.primaryItemId(), recipe.outputCount(), "", null);
+        }
+        if (out.isEmpty()) {
+            out = MneraIds.createStack(recipe.outputItemId(MheraBridge.isLoaded()), recipe.outputCount(), "", null);
         }
         return out.isEmpty() ? EmiStack.EMPTY : EmiStack.of(out);
     }
 
     private static EmiStack representativeCoinStack(long basePrice) {
-        CurrencyDenomination best = CurrencyDenomination.X1;
-        for (CurrencyDenomination denom : CurrencyDenomination.values()) {
-            if (denom.value() <= basePrice && denom.value() >= best.value()) {
-                best = denom;
+        Predicate<String> modLoaded = mod -> ModList.get() != null && ModList.get().isLoaded(mod);
+        LegalTenderSpec best = null;
+        for (LegalTenderSpec spec : MneraRuntimeData.clientLegalTenders().allTenders()) {
+            if (!spec.dispensable()) {
+                continue;
+            }
+            if (spec.faceValueUc() <= basePrice && (best == null || spec.faceValueUc() > best.faceValueUc())) {
+                best = spec;
             }
         }
-        ItemStack stack = MneraIds.createStack(best.mneraItemId(), 1, "", null);
-        return stack.isEmpty() ? EmiStack.EMPTY : EmiStack.of(stack);
+        if (best != null) {
+            ItemStack st = MneraIds.createStack(best.canonicalItemId(modLoaded), 1, "", null);
+            if (!st.isEmpty()) {
+                return EmiStack.of(st);
+            }
+        }
+        ItemStack fallback = new ItemStack(MneraForgeRegistries.COIN_1.get());
+        return fallback.isEmpty() ? EmiStack.EMPTY : EmiStack.of(fallback);
     }
 
     private static String sanitize(String raw) {
@@ -291,7 +321,7 @@ public final class MneraEmiPlugin implements EmiPlugin {
                 EmiStack output,
                 boolean primitive
         ) {
-            super(category, id, 154, 44);
+            super(category, id, Math.max(154, 62 + resolvedInputs.size() * 20), 44);
             this.recipe = recipe;
             this.primitive = primitive;
             this.inputs.addAll(resolvedInputs);
@@ -308,8 +338,9 @@ public final class MneraEmiPlugin implements EmiPlugin {
             int effectiveTicks = primitive
                     ? TriModePowerMath.primitiveMintDurationTicks(recipe.durationTicks())
                     : recipe.durationTicks();
-            widgets.addFillingArrow(48, 5, Math.max(1000, effectiveTicks * 50));
-            widgets.addSlot(outputs.get(0), 78, 4).recipeContext(this);
+            int arrowX = Math.max(48, x + 4);
+            widgets.addFillingArrow(arrowX, 5, Math.max(1000, effectiveTicks * 50));
+            widgets.addSlot(outputs.get(0), arrowX + 30, 4).recipeContext(this);
 
             Component powerLine = primitive
                     ? Component.translatable("jei.mnera.primitive_minting.fuel_only")
@@ -364,7 +395,8 @@ public final class MneraEmiPlugin implements EmiPlugin {
                     TEXT_COLOR,
                     false
             );
-            Component catName = Component.translatable("category.mnera." + good.category().name().toLowerCase(Locale.ROOT));
+            CategorySpec cat = MneraRuntimeData.clientCategories().resolveOrCreateFallback(good.categoryId());
+            Component catName = Component.translatable(cat.displayNameKey());
             widgets.addText(
                     Component.translatable("emi.mnera.trade.tier_category", catName, good.industrialTierRequired().level()),
                     4,

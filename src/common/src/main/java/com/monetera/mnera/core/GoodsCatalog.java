@@ -1,14 +1,18 @@
 package com.monetera.mnera.core;
 
+import com.monetera.mnera.api.commerce.TagGoodsRegistry;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,6 +33,23 @@ import java.util.function.Predicate;
 public final class GoodsCatalog {
 
     private final Map<String, TradeGood> goods = new LinkedHashMap<>();
+    private final Map<String, TradeGood> dataOverrides = new LinkedHashMap<>();
+    private final Set<String> disabledIds = new LinkedHashSet<>();
+    private final Map<String, Set<Season>> seasonOverlayByKey = new LinkedHashMap<>();
+    private TagGoodsRegistry instanceTagGoodsRegistry;
+
+    /**
+     * Overrides the {@link TagGoodsRegistry} used for tag-batch expansion
+     * (null delegates to {@link TagGoodsRegistry#global()}).
+     */
+    public GoodsCatalog setTagGoodsRegistry(TagGoodsRegistry registry) {
+        this.instanceTagGoodsRegistry = registry;
+        return this;
+    }
+
+    private TagGoodsRegistry effectiveTagGoodsRegistry() {
+        return instanceTagGoodsRegistry != null ? instanceTagGoodsRegistry : TagGoodsRegistry.global();
+    }
 
     /**
      * Creates an empty catalog. Use {@link #createDefault()} for the complete built-in catalog.
@@ -632,12 +653,15 @@ public final class GoodsCatalog {
     }
 
     /**
-     * Registers or replaces a {@link TradeGood} by its unique {@link TradeGood#id()}.
+     * Registers or replaces a {@link TradeGood} in this catalog's datapack/config override layer
+     * (higher precedence than built-in and SPI/API defaults).
      *
      * @param good trade good to register
      */
     public void register(TradeGood good) {
-        add(good);
+        Objects.requireNonNull(good, "good must not be null");
+        disabledIds.remove(good.id());
+        dataOverrides.put(good.id(), good);
     }
 
     private void add(TradeGood good) {
@@ -646,27 +670,64 @@ public final class GoodsCatalog {
     }
 
     /**
-     * Removes a good by ID if present.
+     * Removes or suppresses a good by ID across built-in, SPI/API, and datapack/config layers.
      *
      * @param goodId catalog ID
      * @return {@code true} if removed
      */
     public boolean unregister(String goodId) {
-        return goodId != null && goods.remove(goodId) != null;
+        if (goodId == null) {
+            return false;
+        }
+        boolean existed = goods.remove(goodId) != null
+                || dataOverrides.remove(goodId) != null
+                || com.monetera.mnera.api.MneraRegistryApi.getRegisteredTradeGoods()
+                        .stream().anyMatch(g -> g.id().equals(goodId));
+        disabledIds.add(goodId);
+        return existed;
+    }
+
+    private Map<String, TradeGood> effectiveGoodsMap() {
+        Map<String, TradeGood> merged = new LinkedHashMap<>(goods);
+        for (TradeGood apiGood : com.monetera.mnera.api.MneraRegistryApi.getRegisteredTradeGoods()) {
+            merged.put(apiGood.id(), apiGood);
+        }
+        merged.putAll(dataOverrides);
+        for (String disabled : disabledIds) {
+            merged.remove(disabled);
+        }
+        if (!seasonOverlayByKey.isEmpty()) {
+            for (Map.Entry<String, TradeGood> entry : new ArrayList<>(merged.entrySet())) {
+                TradeGood g = entry.getValue();
+                Set<Season> overlay = seasonOverlayByKey.get(g.id());
+                if (overlay == null) {
+                    overlay = seasonOverlayByKey.get(g.itemId());
+                }
+                if (overlay != null) {
+                    merged.put(entry.getKey(), g.withHarvestSeasons(overlay));
+                }
+            }
+        }
+        return merged;
     }
 
     /**
-     * Looks up a good by its catalog ID.
+     * Looks up a good by its catalog ID across built-in, SPI/API, datapack, and config layers
+     * ({@code built-in < SPI/API < datapack < config}).
      *
      * @param goodId catalog ID
      * @return optional trade good
      */
     public Optional<TradeGood> getById(String goodId) {
-        return Optional.ofNullable(goods.get(goodId));
+        if (goodId == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(effectiveGoodsMap().get(goodId));
     }
 
     /**
-     * Finds the first good matching the given item registry ID.
+     * Finds the first good matching the given item registry ID across built-in, SPI/API,
+     * datapack, and config layers.
      *
      * @param itemId item registry ID
      * @return optional trade good
@@ -676,7 +737,7 @@ public final class GoodsCatalog {
             return Optional.empty();
         }
         String norm = itemId.trim().toLowerCase(Locale.ROOT);
-        for (TradeGood good : goods.values()) {
+        for (TradeGood good : effectiveGoodsMap().values()) {
             if (good.itemId().equals(norm)) {
                 return Optional.of(good);
             }
@@ -686,8 +747,7 @@ public final class GoodsCatalog {
 
     /**
      * Resolves the best matching {@link TradeGood} for an active order, checking catalog ID
-     * ({@code goodId}, e.g. {@code VillageTradeOrder#displayHint()}) first before falling back
-     * to {@code itemId} (preferring entries whose buy/sell capability matches {@code preferBuyable}).
+     * ({@code goodId}) first before falling back to {@code itemId}.
      *
      * @param goodId optional catalog ID
      * @param itemId item registry ID
@@ -695,15 +755,11 @@ public final class GoodsCatalog {
      * @return optional matching trade good
      */
     public Optional<TradeGood> findOrderGood(String goodId, String itemId, boolean preferBuyable) {
+        Map<String, TradeGood> effective = effectiveGoodsMap();
         if (goodId != null && !goodId.isBlank()) {
-            TradeGood direct = goods.get(goodId.trim());
+            TradeGood direct = effective.get(goodId.trim());
             if (direct != null) {
                 return Optional.of(direct);
-            }
-            for (TradeGood apiGood : com.monetera.mnera.api.MneraRegistryApi.getRegisteredTradeGoods()) {
-                if (apiGood.id().equals(goodId.trim())) {
-                    return Optional.of(apiGood);
-                }
             }
         }
         if (itemId == null || itemId.isBlank()) {
@@ -711,7 +767,7 @@ public final class GoodsCatalog {
         }
         String norm = itemId.trim().toLowerCase(Locale.ROOT);
         TradeGood fallback = null;
-        for (TradeGood good : goods.values()) {
+        for (TradeGood good : effective.values()) {
             if (!good.itemId().equals(norm)) {
                 continue;
             }
@@ -722,27 +778,16 @@ public final class GoodsCatalog {
                 fallback = good;
             }
         }
-        for (TradeGood apiGood : com.monetera.mnera.api.MneraRegistryApi.getRegisteredTradeGoods()) {
-            if (!apiGood.itemId().equals(norm)) {
-                continue;
-            }
-            if (preferBuyable ? apiGood.isBuyableByVillage() : apiGood.isSellableByVillage()) {
-                return Optional.of(apiGood);
-            }
-            if (fallback == null) {
-                fallback = apiGood;
-            }
-        }
         return Optional.ofNullable(fallback);
     }
 
     /**
-     * Returns all goods registered in this catalog (unfiltered).
+     * Returns all goods across built-in, SPI/API, datapack, and config layers (unfiltered).
      *
      * @return unmodifiable list of all goods
      */
     public List<TradeGood> allGoods() {
-        return Collections.unmodifiableList(new ArrayList<>(goods.values()));
+        return Collections.unmodifiableList(new ArrayList<>(effectiveGoodsMap().values()));
     }
 
     /**
@@ -787,15 +832,32 @@ public final class GoodsCatalog {
             Predicate<String> itemExists,
             Predicate<String> modLoaded,
             Function<String, Optional<String>> firstTagItemResolver) {
+        return getAvailableGoods(itemExists, modLoaded, firstTagItemResolver, null);
+    }
+
+    /**
+     * Returns all goods available in the live runtime registry, including Pass 1 exact items,
+     * Pass 2 optional-tag fallback activations, and Pass 3 {@link TagGoodsRegistry} batch rules
+     * when {@code allTagMembersResolver} is supplied.
+     *
+     * @param itemExists predicate returning {@code true} if an item ID exists in the registry
+     * @param modLoaded optional predicate returning {@code true} if a mod ID is loaded
+     * @param firstTagItemResolver optional resolver mapping a tag spec to its first registered item
+     * @param allTagMembersResolver optional resolver mapping a tag ID (without {@code '#'}) to all member item IDs
+     * @return unmodifiable list of active goods
+     */
+    public List<TradeGood> getAvailableGoods(
+            Predicate<String> itemExists,
+            Predicate<String> modLoaded,
+            Function<String, Optional<String>> firstTagItemResolver,
+            Function<String, Collection<String>> allTagMembersResolver) {
         Objects.requireNonNull(itemExists, "itemExists predicate must not be null");
-        Map<String, TradeGood> merged = new LinkedHashMap<>(goods);
-        for (TradeGood apiGood : com.monetera.mnera.api.MneraRegistryApi.getRegisteredTradeGoods()) {
-            merged.put(apiGood.id(), apiGood);
-        }
+        Map<String, TradeGood> merged = effectiveGoodsMap();
 
         List<TradeGood> available = new ArrayList<>();
         Set<String> coveredGoodIds = new HashSet<>();
         Set<String> coveredTagRoles = new HashSet<>();
+        Set<String> coveredItemIds = new HashSet<>();
 
         // Pass 1: exact item exists and requiredModId (if any) is loaded
         for (TradeGood good : merged.values()) {
@@ -805,6 +867,7 @@ public final class GoodsCatalog {
             if (itemExists.test(good.itemId())) {
                 available.add(good);
                 coveredGoodIds.add(good.id());
+                coveredItemIds.add(good.itemId());
                 recordTagRoles(coveredTagRoles, good);
             }
         }
@@ -836,7 +899,17 @@ public final class GoodsCatalog {
                 TradeGood adapted = resolvedId.equals(good.itemId()) ? good : good.withItemId(resolvedId);
                 available.add(adapted);
                 coveredGoodIds.add(good.id());
+                coveredItemIds.add(adapted.itemId());
                 recordTagRoles(coveredTagRoles, adapted);
+            }
+        }
+
+        // Pass 3: tag-level batch goods rules (e.g. #c:foods/meal)
+        if (allTagMembersResolver != null) {
+            for (TradeGood expanded : effectiveTagGoodsRegistry().expand(allTagMembersResolver, coveredItemIds)) {
+                if (itemExists.test(expanded.itemId()) && coveredGoodIds.add(expanded.id())) {
+                    available.add(expanded);
+                }
             }
         }
         return Collections.unmodifiableList(available);
@@ -879,6 +952,8 @@ public final class GoodsCatalog {
         }
         if (JsonLite.getBoolean(obj, "replace", false)) {
             goods.clear();
+            dataOverrides.clear();
+            disabledIds.clear();
         }
         if (obj.containsKey("goods")) {
             List<Object> list = JsonLite.asArray(obj.get("goods"));
@@ -929,10 +1004,13 @@ public final class GoodsCatalog {
                 }
             }
             String normItem = key.trim().toLowerCase(Locale.ROOT);
-            for (Map.Entry<String, TradeGood> goodEntry : new ArrayList<>(goods.entrySet())) {
+            seasonOverlayByKey.put(normItem, EnumSet.copyOf(seasonSet.isEmpty() ? EnumSet.noneOf(Season.class) : seasonSet));
+            if (!key.equals(normItem)) {
+                seasonOverlayByKey.put(key, EnumSet.copyOf(seasonSet.isEmpty() ? EnumSet.noneOf(Season.class) : seasonSet));
+            }
+            for (Map.Entry<String, TradeGood> goodEntry : new ArrayList<>(effectiveGoodsMap().entrySet())) {
                 TradeGood existing = goodEntry.getValue();
                 if (existing.itemId().equals(normItem) || existing.id().equals(key)) {
-                    goods.put(goodEntry.getKey(), existing.withHarvestSeasons(seasonSet));
                     updated++;
                 }
             }
@@ -982,8 +1060,9 @@ public final class GoodsCatalog {
      */
     public String toJson() {
         Map<String, Object> root = new LinkedHashMap<>();
-        List<Map<String, Object>> list = new ArrayList<>(goods.size());
-        for (TradeGood good : goods.values()) {
+        Map<String, TradeGood> effective = effectiveGoodsMap();
+        List<Map<String, Object>> list = new ArrayList<>(effective.size());
+        for (TradeGood good : effective.values()) {
             list.add(good.toDataMap());
         }
         root.put("goods", list);

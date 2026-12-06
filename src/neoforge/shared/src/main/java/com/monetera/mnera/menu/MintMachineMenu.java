@@ -81,7 +81,7 @@ public final class MintMachineMenu extends AbstractContainerMenu {
             addSlot(new Slot(container, slotIdx, 152, upgradeYs[i]) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
-                    return TriModePowerMath.isSupportedMintUpgrade(MneraNative.itemId(stack));
+                    return TriModePowerMath.isSupportedMintUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
                 }
             });
         }
@@ -169,7 +169,7 @@ public final class MintMachineMenu extends AbstractContainerMenu {
                 if (!moveItemStackTo(stack, MintMachineBlockEntity.SLOT_TERMINAL, MintMachineBlockEntity.SLOT_TERMINAL + 1, false)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (TriModePowerMath.isSupportedMintUpgrade(MneraNative.itemId(stack))) {
+            } else if (TriModePowerMath.isSupportedMintUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag)) {
                 if (!moveItemStackTo(stack, MintMachineBlockEntity.SLOT_UPGRADE_START, machineSlots, false)) {
                     return ItemStack.EMPTY;
                 }

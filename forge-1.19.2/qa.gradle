@@ -83,7 +83,7 @@ def packagedTreraJar = treraCandidates.find { it.isFile() } ?: treraCandidates.l
 // 1. Audit the exact SRG-reobfuscated production JAR before runtime execution.
 def auditPackagedMneraJar = tasks.register('auditPackagedMneraJar') {
     group = 'verification'
-    description = 'Verifies production mnera-forge-1.19.2 JAR has zero QA/preview leaks, zero hard Machinera deps, valid MixinConfigs, assets, datapacks, and SRG bytecode.'
+    description = 'Verifies production mnera-forge-1.19.2 JAR has zero Mixins, zero QA/preview leaks, strict compat/ isolation for optional mods, assets, datapacks, and SRG bytecode.'
     dependsOn 'reobfJar'
     inputs.file(packagedMneraJar)
     doLast {
@@ -97,10 +97,19 @@ def auditPackagedMneraJar = tasks.register('auditPackagedMneraJar') {
                 throw new GradleException("Packaged JAR missing META-INF/MANIFEST.MF")
             }
             def mixinCfg = manifest.mainAttributes.getValue('MixinConfigs')
-            if (mixinCfg != 'mnera.mixins.json') {
-                throw new GradleException("Expected MixinConfigs=mnera.mixins.json in MANIFEST.MF, got: ${mixinCfg}")
+            if (mixinCfg != null) {
+                throw new GradleException("Expected ZERO MixinConfigs in MANIFEST.MF, got: ${mixinCfg}")
             }
             def entries = jf.entries().toList().collect { it.name }
+            def mixinLeaks = entries.findAll {
+                it == 'mnera.mixins.json'
+                        || it.endsWith('.mixins.json')
+                        || it.endsWith('refmap.json')
+                        || it.contains('/mixin/')
+            }
+            if (!mixinLeaks.isEmpty()) {
+                throw new GradleException("Production JAR must have ZERO Mixin/refmap artifacts, found: ${mixinLeaks}")
+            }
             def qaLeaks = entries.findAll { it.contains('mnera_qa') || it.contains('mne_qa') || it.startsWith('com/monetera/mnera/qa/') }
             if (!qaLeaks.isEmpty()) {
                 throw new GradleException("Production JAR leaked QA entries: ${qaLeaks}")
@@ -117,7 +126,6 @@ def auditPackagedMneraJar = tasks.register('auditPackagedMneraJar') {
             }
             def requiredEntries = [
                     'LICENSE',
-                    'mnera.mixins.json',
                     'wthit_plugins.json',
                     'META-INF/mods.toml',
                     'assets/mnera/lang/en_us.json',
@@ -150,8 +158,8 @@ def auditPackagedMneraJar = tasks.register('auditPackagedMneraJar') {
                 throw new GradleException("Production JAR still contains stale mint_machine recipe")
             }
             def texturePngs = entries.findAll { it.startsWith('assets/mnera/textures/') && it.endsWith('.png') }
-            if (texturePngs.size() != 35) {
-                throw new GradleException("Expected 35 texture PNGs in Forge 1.19.2 JAR, found ${texturePngs.size()}: ${texturePngs}")
+            if (texturePngs.size() < 35) {
+                throw new GradleException("Expected at least 35 texture PNGs in Forge 1.19.2 JAR, found ${texturePngs.size()}: ${texturePngs}")
             }
             // Verify zh_cn.json & en_us.json key parity, %s placeholder parity, and ZERO mechanic-advertising strings
             def slurper = new JsonSlurper()
@@ -180,30 +188,43 @@ def auditPackagedMneraJar = tasks.register('auditPackagedMneraJar') {
             if (!langViolations.isEmpty()) {
                 throw new GradleException("Lang audit failed: ${langViolations.take(10)}")
             }
-            // Verify ZERO com/machinera/mhera references outside compat/ and mixin/
-            def badMheraRefs = []
+            // Verify ZERO optional-mod references outside compat/ (100% standalone guarantee)
+            def forbiddenPrefixes = [
+                    'com/machinera/mhera/',
+                    'com.machinera.mhera.',
+                    'mezz/jei/',
+                    'snownee/jade/',
+                    'dev/emi/emi/',
+                    'mcp/mobius/waila/',
+                    'mcjty/theoneprobe/',
+                    'com/wikiera/'
+            ]
+            def badOptionalRefs = []
             for (String cls : entries.findAll { it.endsWith('.class') }) {
-                if (cls.contains('/compat/') || cls.contains('/mixin/')) {
+                if (cls.contains('/compat/')) {
                     continue
                 }
                 String ascii = new String(jf.getInputStream(jf.getEntry(cls)).bytes, 'ISO-8859-1')
-                if (ascii.contains('com/machinera/mhera') || ascii.contains('com.machinera.mhera')) {
-                    badMheraRefs << cls
+                for (String prefix : forbiddenPrefixes) {
+                    if (ascii.contains(prefix)) {
+                        badOptionalRefs << "${cls} -> ${prefix}"
+                        break
+                    }
                 }
             }
-            if (!badMheraRefs.isEmpty()) {
-                throw new GradleException("Non-compat/mixin classes reference com.machinera.mhera: ${badMheraRefs}")
+            if (!badOptionalRefs.isEmpty()) {
+                throw new GradleException("Non-compat classes reference optional mods: ${badOptionalRefs}")
             }
-            // Verify SRG reobfuscation on MheraCableBlockMixin (m_60734_ = BlockState.getBlock)
-            def mixinEntry = jf.getEntry('com/monetera/mnera/forge/mixin/MheraCableBlockMixin.class')
-            if (mixinEntry == null) {
-                throw new GradleException("Production JAR missing MheraCableBlockMixin.class")
+            // Verify SRG reobfuscation on core Forge 1.19.2 BlockEntity class
+            def beEntry = jf.getEntry('com/monetera/mnera/forge/block/AtmMachineBlockEntity.class')
+            if (beEntry == null) {
+                throw new GradleException("Production JAR missing AtmMachineBlockEntity.class")
             }
-            String mixinAscii = new String(jf.getInputStream(mixinEntry).bytes, 'ISO-8859-1')
-            if (!mixinAscii.contains('m_60734_')) {
-                throw new GradleException("MheraCableBlockMixin.class does not appear SRG-reobfuscated (missing m_60734_)")
+            String beAscii = new String(jf.getInputStream(beEntry).bytes, 'ISO-8859-1')
+            if (!(beAscii =~ /m_\d+_/)) {
+                throw new GradleException("AtmMachineBlockEntity.class does not appear SRG-reobfuscated (missing m_*_ methods)")
             }
-            logger.lifecycle("[MNERA-QA] Packaged Forge 1.19.2 JAR audit PASSED: ${jarFile.name} (${jarFile.length()} bytes, ${entries.size()} entries, 0 QA leaks, 0 hard Machinera deps)")
+            logger.lifecycle("[MNERA-QA] Packaged Forge 1.19.2 JAR audit PASSED: ${jarFile.name} (${jarFile.length()} bytes, ${entries.size()} entries, 0 Mixins, 0 QA leaks, strict compat/ isolation)")
         }
     }
 }

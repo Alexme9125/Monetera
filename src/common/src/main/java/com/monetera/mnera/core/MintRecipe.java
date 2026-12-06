@@ -1,21 +1,28 @@
 package com.monetera.mnera.core;
 
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
+import com.monetera.mnera.api.currency.LegalTenderSpec;
+import com.monetera.mnera.api.currency.PrimitiveMintPolicyRegistry;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Data-driven recipe for the Primitive Minting Machine ({@code mnera:primitive_mint_machine})
- * and the electric Industrial Minting Machine ({@code mnera:mint_machine}).
+ * and the electric Industrial Minting Machine ({@code mnera:mint_machine}), as well as custom
+ * multi-input minting extensions.
  *
- * <p>Supports 1 or 2 metal/alloy ingredients producing a specific
- * {@link CurrencyDenomination} and coin count, with EU energy cost, tick duration,
- * optional mod gate, and a {@code primitiveAllowed} flag controlling whether the
- * burnable-fuel Primitive Minting Machine may execute this recipe.
+ * <p>Supports {@code 1..N} metal/alloy ingredients producing either a standard
+ * {@link CurrencyDenomination} or a registered {@link LegalTenderSpec}, with EU energy cost,
+ * tick duration, optional mod gate, and a {@code primitiveAllowed} flag (backed by extensible
+ * {@link PrimitiveMintPolicyRegistry} admission policies).
  */
 public final class MintRecipe {
 
@@ -29,6 +36,7 @@ public final class MintRecipe {
     private final String id;
     private final List<MintIngredient> ingredients;
     private final CurrencyDenomination outputDenomination;
+    private final LegalTenderSpec outputTender;
     private final int outputCount;
     private final int energyEu;
     private final int durationTicks;
@@ -37,11 +45,10 @@ public final class MintRecipe {
 
     /**
      * Constructs an immutable minting recipe, inferring {@code primitiveAllowed}
-     * from the default rule (true only for pure-Vanilla {@code 1x..100x} recipes
-     * without mod gates or modded metal/alloy tags).
+     * from registered {@link PrimitiveMintPolicyRegistry} policies and the built-in default rule.
      *
      * @param id unique recipe ID (e.g. {@code "mnera:mint_iron_5"})
-     * @param ingredients 1 or 2 input ingredients
+     * @param ingredients {@code 1..N} input ingredients
      * @param outputDenomination minted coin denomination
      * @param outputCount minted coin quantity (>= 1)
      * @param energyEu base energy cost in EU (>= 1)
@@ -73,7 +80,7 @@ public final class MintRecipe {
      * Constructs an immutable minting recipe with an explicit {@code primitiveAllowed} flag.
      *
      * @param id unique recipe ID (e.g. {@code "mnera:mint_iron_5"})
-     * @param ingredients 1 or 2 input ingredients
+     * @param ingredients {@code 1..N} input ingredients
      * @param outputDenomination minted coin denomination
      * @param outputCount minted coin quantity (>= 1)
      * @param energyEu base energy cost in EU (>= 1)
@@ -91,11 +98,71 @@ public final class MintRecipe {
             String requiredModId,
             boolean primitiveAllowed
     ) {
+        this(
+                id,
+                ingredients,
+                Objects.requireNonNull(outputDenomination, "outputDenomination must not be null"),
+                LegalTenderSpec.fromDenomination(outputDenomination),
+                outputCount,
+                energyEu,
+                durationTicks,
+                requiredModId,
+                primitiveAllowed
+        );
+    }
+
+    /**
+     * Constructs an immutable minting recipe producing an open {@link LegalTenderSpec} (such as a
+     * custom commercial note or bond), supporting {@code 1..N} ingredients.
+     *
+     * @param id unique recipe ID
+     * @param ingredients {@code 1..N} input ingredients
+     * @param outputTender output legal tender specification
+     * @param outputCount minted unit quantity (>= 1)
+     * @param energyEu base energy cost in EU (>= 1)
+     * @param durationTicks base processing duration in ticks (>= 1)
+     * @param requiredModId optional required mod ID (nullable)
+     * @param primitiveAllowed whether the Primitive Minting Machine can execute this recipe
+     */
+    public MintRecipe(
+            String id,
+            List<MintIngredient> ingredients,
+            LegalTenderSpec outputTender,
+            int outputCount,
+            int energyEu,
+            int durationTicks,
+            String requiredModId,
+            boolean primitiveAllowed
+    ) {
+        this(
+                id,
+                ingredients,
+                Objects.requireNonNull(outputTender, "outputTender must not be null").legacyDenomination(),
+                outputTender,
+                outputCount,
+                energyEu,
+                durationTicks,
+                requiredModId,
+                primitiveAllowed
+        );
+    }
+
+    private MintRecipe(
+            String id,
+            List<MintIngredient> ingredients,
+            CurrencyDenomination outputDenomination,
+            LegalTenderSpec outputTender,
+            int outputCount,
+            int energyEu,
+            int durationTicks,
+            String requiredModId,
+            boolean primitiveAllowed
+    ) {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("MintRecipe id must not be blank");
         }
-        if (ingredients == null || ingredients.isEmpty() || ingredients.size() > 2) {
-            throw new IllegalArgumentException("MintRecipe must have 1 or 2 ingredients: " + id);
+        if (ingredients == null || ingredients.isEmpty()) {
+            throw new IllegalArgumentException("MintRecipe must have at least 1 ingredient: " + id);
         }
         for (MintIngredient ing : ingredients) {
             if (ing == null) {
@@ -104,7 +171,10 @@ public final class MintRecipe {
         }
         this.id = id.trim();
         this.ingredients = Collections.unmodifiableList(new ArrayList<>(ingredients));
-        this.outputDenomination = Objects.requireNonNull(outputDenomination, "outputDenomination must not be null");
+        this.outputTender = Objects.requireNonNull(outputTender, "outputTender must not be null");
+        this.outputDenomination = outputDenomination != null
+                ? outputDenomination
+                : CurrencyDenomination.fromValue(outputTender.faceValueUc()).orElse(null);
         if (outputCount <= 0) {
             throw new IllegalArgumentException("outputCount must be positive: " + outputCount);
         }
@@ -122,27 +192,54 @@ public final class MintRecipe {
     }
 
     /**
-     * Evaluates the default {@code primitiveAllowed} eligibility rule:
-     * {@code true} only for pure-Vanilla low-to-mid denominations ({@code 1x..100x})
-     * with no {@code requiredModId} and no modded-only metal/alloy tags or items.
+     * Evaluates primitive-mint admission by consulting {@link PrimitiveMintPolicyRegistry#global()}
+     * first, then falling back to the built-in default rule (pure-Vanilla {@code 1x..100x},
+     * 1 or 2 ingredients, no {@code requiredModId}).
      *
      * @param ingredients input ingredients
      * @param outputDenomination minted denomination
      * @param requiredModId optional mod ID
-     * @return {@code true} if allowed on {@code mnera:primitive_mint_machine} by default
+     * @return {@code true} if allowed on {@code mnera:primitive_mint_machine}
      */
     public static boolean inferDefaultPrimitiveAllowed(
             List<MintIngredient> ingredients,
             CurrencyDenomination outputDenomination,
             String requiredModId
     ) {
-        if (outputDenomination == null || ingredients == null || ingredients.isEmpty()) {
+        if (outputDenomination == null) {
+            return false;
+        }
+        return inferDefaultPrimitiveAllowed(ingredients, outputDenomination.value(), requiredModId);
+    }
+
+    /**
+     * Evaluates primitive-mint admission for an open face value in UC.
+     *
+     * @param ingredients input ingredients
+     * @param unitFaceValueUc output unit face value in UC
+     * @param requiredModId optional mod ID
+     * @return {@code true} if allowed on {@code mnera:primitive_mint_machine}
+     */
+    public static boolean inferDefaultPrimitiveAllowed(
+            List<MintIngredient> ingredients,
+            long unitFaceValueUc,
+            String requiredModId
+    ) {
+        if (unitFaceValueUc <= 0L || ingredients == null || ingredients.isEmpty()) {
+            return false;
+        }
+        Optional<Boolean> policyDecision = PrimitiveMintPolicyRegistry.global()
+                .evaluate(ingredients, unitFaceValueUc, requiredModId);
+        if (policyDecision.isPresent()) {
+            return policyDecision.get();
+        }
+        if (ingredients.size() > 2) {
             return false;
         }
         if (requiredModId != null && !requiredModId.isBlank()) {
             return false;
         }
-        if (outputDenomination.value() > CurrencyDenomination.X100.value()) {
+        if (unitFaceValueUc > CurrencyDenomination.X100.value()) {
             return false;
         }
         for (MintIngredient ing : ingredients) {
@@ -168,9 +265,14 @@ public final class MintRecipe {
         return id;
     }
 
-    /** @return 1 or 2 required ingredients */
+    /** @return {@code 1..N} required input ingredients */
     public List<MintIngredient> ingredients() {
         return ingredients;
+    }
+
+    /** @return number of input ingredient slots required ({@code >= 1}) */
+    public int ingredientCount() {
+        return ingredients.size();
     }
 
     /** @return {@code true} if this recipe uses two input ingredients */
@@ -178,19 +280,39 @@ public final class MintRecipe {
         return ingredients.size() == 2;
     }
 
-    /** @return minted currency denomination */
+    /** @return {@code true} if this recipe requires 2 or more input ingredients */
+    public boolean isMultiIngredient() {
+        return ingredients.size() > 1;
+    }
+
+    /**
+     * Returns the standard {@link CurrencyDenomination} if this recipe outputs a built-in coin
+     * denomination, or {@code null} for non-standard custom legal tender outputs.
+     *
+     * @return currency denomination, or {@code null} for custom tender face values
+     */
     public CurrencyDenomination outputDenomination() {
         return outputDenomination;
     }
 
-    /** @return minted coin stack count */
+    /** @return full {@link LegalTenderSpec} produced by this recipe */
+    public LegalTenderSpec outputTender() {
+        return outputTender;
+    }
+
+    /** @return face value of a single minted output item in UC */
+    public long unitFaceValueUc() {
+        return outputTender.faceValueUc();
+    }
+
+    /** @return minted output stack count */
     public int outputCount() {
         return outputCount;
     }
 
-    /** @return total face value injected into global money supply on completion */
+    /** @return total face value in UC injected into global money supply on completion */
     public long totalFaceValue() {
-        return Math.multiplyExact(outputDenomination.value(), outputCount);
+        return Math.multiplyExact(outputTender.faceValueUc(), outputCount);
     }
 
     /** @return base energy cost in EU */
@@ -214,13 +336,24 @@ public final class MintRecipe {
     }
 
     /**
-     * Resolves the canonical minted output item ID ({@code ic2:coin} for {@code X1} when IC2 is loaded).
+     * Resolves the canonical minted output item ID ({@code mhera:coin} for {@code X1} when
+     * Machinera is loaded).
      *
-     * @param mheraLoaded whether {@code ic2} is loaded
+     * @param mheraLoaded whether {@code mhera} is loaded
      * @return output item ID
      */
     public String outputItemId(boolean mheraLoaded) {
-        return outputDenomination.canonicalItemId(mheraLoaded);
+        return outputTender.canonicalItemId(mheraLoaded);
+    }
+
+    /**
+     * Resolves the canonical minted output item ID using a general mod-loaded predicate.
+     *
+     * @param modLoaded mod-loaded predicate (nullable)
+     * @return canonical output item ID
+     */
+    public String outputItemId(Predicate<String> modLoaded) {
+        return outputTender.canonicalItemId(modLoaded);
     }
 
     /**
@@ -236,7 +369,13 @@ public final class MintRecipe {
             ingList.add(ing.toDataMap());
         }
         map.put("ingredients", ingList);
-        map.put("outputDenomination", outputDenomination.name());
+        if (outputDenomination != null && outputTender.tenderId().equals(outputDenomination.mneraItemId())) {
+            map.put("outputDenomination", outputDenomination.name());
+        } else {
+            map.put("outputTenderId", outputTender.tenderId());
+            map.put("outputItemId", outputTender.primaryItemId());
+            map.put("outputFaceValueUc", outputTender.faceValueUc());
+        }
         map.put("outputCount", outputCount);
         map.put("energyEu", energyEu);
         map.put("durationTicks", durationTicks);
@@ -248,8 +387,8 @@ public final class MintRecipe {
     }
 
     /**
-     * Parses a {@link MintRecipe} from a JSON map. Supports standard and alias field names
-     * used across datapacks and external user config files.
+     * Parses a {@link MintRecipe} from a JSON map. Supports {@code 1..N} ingredients, built-in
+     * denominations, and registered {@link LegalTenderSpec} outputs.
      *
      * @param map source JSON map
      * @return parsed recipe
@@ -259,8 +398,8 @@ public final class MintRecipe {
         String id = JsonLite.requireString(map, "id");
 
         List<Object> rawIngs = JsonLite.asArray(map.get("ingredients"));
-        if (rawIngs == null || rawIngs.isEmpty() || rawIngs.size() > 2) {
-            throw new IllegalArgumentException("MintRecipe '" + id + "' must contain 1 or 2 ingredients");
+        if (rawIngs == null || rawIngs.isEmpty()) {
+            throw new IllegalArgumentException("MintRecipe '" + id + "' must contain at least 1 ingredient");
         }
         List<MintIngredient> ingredients = new ArrayList<>(rawIngs.size());
         for (Object item : rawIngs) {
@@ -275,19 +414,7 @@ public final class MintRecipe {
             }
         }
 
-        Object denomObj = map.containsKey("outputDenomination")
-                ? map.get("outputDenomination")
-                : (map.containsKey("denomination") ? map.get("denomination") : map.get("output"));
-        CurrencyDenomination denom;
-        if (denomObj instanceof Number) {
-            denom = CurrencyDenomination.fromValue(((Number) denomObj).longValue())
-                    .orElseThrow(() -> new IllegalArgumentException("Unknown denomination value: " + denomObj));
-        } else if (denomObj instanceof String) {
-            denom = CurrencyDenomination.parse((String) denomObj)
-                    .orElseThrow(() -> new IllegalArgumentException("Unknown denomination spec: " + denomObj));
-        } else {
-            throw new IllegalArgumentException("MintRecipe '" + id + "' missing valid outputDenomination");
-        }
+        LegalTenderSpec resolvedTender = resolveOutputTender(id, map);
 
         int count = map.containsKey("outputCount")
                 ? JsonLite.getInt(map, "outputCount", 1)
@@ -300,7 +427,7 @@ public final class MintRecipe {
                 : (map.containsKey("ticks") ? JsonLite.getInt(map, "ticks", 80) : JsonLite.getInt(map, "duration", 80));
         String modId = JsonLite.getString(map, "requiredModId", JsonLite.getString(map, "requiredMod", null));
 
-        boolean defaultPrimitive = inferDefaultPrimitiveAllowed(ingredients, denom, modId);
+        boolean defaultPrimitive = inferDefaultPrimitiveAllowed(ingredients, resolvedTender.faceValueUc(), modId);
         boolean primitiveAllowed;
         if (map.containsKey("primitive_allowed")) {
             primitiveAllowed = JsonLite.getBoolean(map, "primitive_allowed", defaultPrimitive);
@@ -310,7 +437,54 @@ public final class MintRecipe {
             primitiveAllowed = defaultPrimitive;
         }
 
-        return new MintRecipe(id, ingredients, denom, count, energy, ticks, modId, primitiveAllowed);
+        return new MintRecipe(id, ingredients, resolvedTender, count, energy, ticks, modId, primitiveAllowed);
+    }
+
+    private static LegalTenderSpec resolveOutputTender(String recipeId, Map<String, Object> map) {
+        String tenderId = JsonLite.getString(map, "outputTenderId", null);
+        if (tenderId != null && !tenderId.isBlank()) {
+            Optional<LegalTenderSpec> fromReg = LegalTenderRegistry.global().getById(tenderId)
+                    .or(() -> LegalTenderRegistry.global().findByItemId(tenderId));
+            if (fromReg.isPresent()) {
+                return fromReg.get();
+            }
+            String outItem = JsonLite.getString(map, "outputItemId", tenderId);
+            long outVal = JsonLite.getLong(map, "outputFaceValueUc", 0L);
+            if (outVal > 0L) {
+                return LegalTenderSpec.of(tenderId, outItem, outVal, true, true);
+            }
+            throw new IllegalArgumentException("Unknown outputTenderId '" + tenderId + "' in MintRecipe '" + recipeId + "'");
+        }
+
+        Object denomObj = map.containsKey("outputDenomination")
+                ? map.get("outputDenomination")
+                : (map.containsKey("denomination") ? map.get("denomination") : map.get("output"));
+        if (denomObj instanceof Number) {
+            long val = ((Number) denomObj).longValue();
+            Optional<CurrencyDenomination> denom = CurrencyDenomination.fromValue(val);
+            if (denom.isPresent()) {
+                return LegalTenderSpec.fromDenomination(denom.get());
+            }
+            for (LegalTenderSpec spec : LegalTenderRegistry.global().allTenders()) {
+                if (spec.faceValueUc() == val) {
+                    return spec;
+                }
+            }
+            throw new IllegalArgumentException("Unknown denomination value: " + denomObj);
+        } else if (denomObj instanceof String) {
+            String specStr = (String) denomObj;
+            Optional<CurrencyDenomination> denom = CurrencyDenomination.parse(specStr);
+            if (denom.isPresent()) {
+                return LegalTenderSpec.fromDenomination(denom.get());
+            }
+            Optional<LegalTenderSpec> tender = LegalTenderRegistry.global().getById(specStr)
+                    .or(() -> LegalTenderRegistry.global().findByItemId(specStr));
+            if (tender.isPresent()) {
+                return tender.get();
+            }
+            throw new IllegalArgumentException("Unknown denomination spec: " + denomObj);
+        }
+        throw new IllegalArgumentException("MintRecipe '" + recipeId + "' missing valid outputDenomination or outputTenderId");
     }
 
     @Override
@@ -328,18 +502,19 @@ public final class MintRecipe {
                 && primitiveAllowed == that.primitiveAllowed
                 && id.equals(that.id)
                 && ingredients.equals(that.ingredients)
-                && outputDenomination == that.outputDenomination
+                && outputTender.equals(that.outputTender)
                 && Objects.equals(requiredModId, that.requiredModId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, ingredients, outputDenomination, outputCount, energyEu, durationTicks, requiredModId, primitiveAllowed);
+        return Objects.hash(id, ingredients, outputTender, outputCount, energyEu, durationTicks, requiredModId, primitiveAllowed);
     }
 
     @Override
     public String toString() {
-        return "MintRecipe{" + id + ": " + ingredients + " -> " + outputCount + "x " + outputDenomination
+        String outLabel = outputDenomination != null ? outputDenomination.name() : outputTender.tenderId();
+        return "MintRecipe{" + id + ": " + ingredients + " -> " + outputCount + "x " + outLabel
                 + (primitiveAllowed ? " [primitive]" : " [industrial]") + "}";
     }
 }

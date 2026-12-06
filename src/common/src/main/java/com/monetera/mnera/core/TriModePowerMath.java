@@ -1,11 +1,11 @@
 package com.monetera.mnera.core;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
+import com.monetera.mnera.api.commerce.FuelRegistry;
+import com.monetera.mnera.api.commerce.HubUpgradeRegistry;
+
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Pure-Java energy and fuel math for the Primitive Minting Machine (burnable fuel only),
@@ -73,65 +73,6 @@ public final class TriModePowerMath {
 
     /** Energy cost to trigger a remote village upgrade or expansion. */
     public static final int TERMINAL_COST_UPGRADE_OR_EXPANSION_EU = 100;
-
-    private static final Map<String, Integer> VANILLA_FUEL_TABLE;
-    private static final Map<String, Integer> PRIMITIVE_BURN_TABLE;
-    private static final Set<String> MINT_UPGRADE_IDS = Set.of(
-            "mhera:overclocker_upgrade",
-            "mhera:transformer_upgrade",
-            "mhera:energy_storage_upgrade",
-            "mhera:ejector_upgrade",
-            "mhera:advanced_ejector_upgrade",
-            "mhera:pulling_upgrade",
-            "mhera:advanced_pulling_upgrade"
-    );
-    private static final Set<String> HUB_UPGRADE_IDS = Set.of(
-            "trera:chunk_loading_upgrade",
-            "mhera:ejector_upgrade",
-            "mhera:advanced_ejector_upgrade",
-            "mhera:pulling_upgrade",
-            "mhera:advanced_pulling_upgrade"
-    );
-
-    static {
-        // ATM standalone solid-fuel EU fallback table
-        Map<String, Integer> fuels = new LinkedHashMap<>();
-        fuels.put("minecraft:coal", 1_600);
-        fuels.put("minecraft:charcoal", 1_600);
-        fuels.put("minecraft:redstone", 800);
-        fuels.put("minecraft:coal_block", 14_400);
-        fuels.put("minecraft:blaze_rod", 2_400);
-        VANILLA_FUEL_TABLE = Collections.unmodifiableMap(fuels);
-
-        // Primitive Minting Machine standard furnace burn-time table (in ticks)
-        Map<String, Integer> burn = new LinkedHashMap<>();
-        burn.put("minecraft:coal", 1_600);
-        burn.put("minecraft:charcoal", 1_600);
-        burn.put("minecraft:coal_block", 16_000);
-        burn.put("minecraft:blaze_rod", 2_400);
-        burn.put("minecraft:dried_kelp_block", 4_000);
-        burn.put("minecraft:lava_bucket", 20_000);
-        burn.put("minecraft:stick", 100);
-        burn.put("minecraft:bamboo", 50);
-        burn.put("minecraft:oak_planks", 300);
-        burn.put("minecraft:spruce_planks", 300);
-        burn.put("minecraft:birch_planks", 300);
-        burn.put("minecraft:jungle_planks", 300);
-        burn.put("minecraft:acacia_planks", 300);
-        burn.put("minecraft:dark_oak_planks", 300);
-        burn.put("minecraft:mangrove_planks", 300);
-        burn.put("minecraft:cherry_planks", 300);
-        burn.put("minecraft:bamboo_planks", 300);
-        burn.put("minecraft:oak_log", 300);
-        burn.put("minecraft:spruce_log", 300);
-        burn.put("minecraft:birch_log", 300);
-        burn.put("minecraft:jungle_log", 300);
-        burn.put("minecraft:acacia_log", 300);
-        burn.put("minecraft:dark_oak_log", 300);
-        burn.put("minecraft:mangrove_log", 300);
-        burn.put("minecraft:cherry_log", 300);
-        PRIMITIVE_BURN_TABLE = Collections.unmodifiableMap(burn);
-    }
 
     private TriModePowerMath() {
     }
@@ -349,25 +290,19 @@ public final class TriModePowerMath {
      * @return burn time in ticks, or {@code 0}
      */
     public static int primitiveBurnTicks(String itemId) {
-        if (itemId == null || itemId.isBlank()) {
-            return 0;
-        }
-        String norm = itemId.trim().toLowerCase(Locale.ROOT);
-        Integer exact = PRIMITIVE_BURN_TABLE.get(norm);
-        if (exact != null) {
-            return exact;
-        }
-        // Generic overworld wooden planks/logs/wood/saplings support (including modded woods, excluding fireproof Nether woods)
-        if (norm.contains("crimson") || norm.contains("warped")) {
-            return 0;
-        }
-        if (norm.endsWith("_planks") || norm.endsWith("_log") || norm.endsWith("_wood")) {
-            return 300;
-        }
-        if (norm.endsWith("_sapling")) {
-            return 100;
-        }
-        return 0;
+        return primitiveBurnTicks(itemId, null);
+    }
+
+    /**
+     * Returns furnace burn duration in ticks for {@code mnera:primitive_mint_machine} backed by
+     * {@link FuelRegistry#global()}, supporting custom registered items and tags.
+     *
+     * @param itemId item identifier
+     * @param tagMatcher optional platform tag matcher (nullable)
+     * @return burn time in ticks, or {@code 0}
+     */
+    public static int primitiveBurnTicks(String itemId, MintIngredient.TagMatcher tagMatcher) {
+        return FuelRegistry.global().getPrimitiveBurnTicks(itemId, tagMatcher);
     }
 
     /**
@@ -377,16 +312,16 @@ public final class TriModePowerMath {
      * @return {@code true} if burnable in the Primitive Minting Machine
      */
     public static boolean isPrimitiveFuelItem(String itemId) {
-        return primitiveBurnTicks(itemId) > 0;
+        return primitiveBurnTicks(itemId, null) > 0;
     }
 
     /**
-     * Returns the core Primitive Minting Machine fuel burn-tick lookup table.
+     * Returns the Primitive Minting Machine exact-item fuel burn-tick lookup table from {@link FuelRegistry}.
      *
      * @return read-only fuel burn-tick map
      */
     public static Map<String, Integer> primitiveFuelTable() {
-        return PRIMITIVE_BURN_TABLE;
+        return FuelRegistry.global().exactFuelTable(FuelRegistry.FuelTarget.PRIMITIVE_MINT_TICKS);
     }
 
     /**
@@ -425,7 +360,7 @@ public final class TriModePowerMath {
      * @return fuel yield table in EU
      */
     public static Map<String, Integer> vanillaFuelTable() {
-        return VANILLA_FUEL_TABLE;
+        return FuelRegistry.global().exactFuelTable(FuelRegistry.FuelTarget.ATM_AUXILIARY_EU);
     }
 
     /**
@@ -439,39 +374,15 @@ public final class TriModePowerMath {
     }
 
     /**
-     * Returns the EU yield of a standalone ATM fuel item, checking exact vanilla IDs first and
-     * falling back to standard common fuel tags ({@code #minecraft:coals}, {@code #dusts/redstone},
-     * {@code #storage_blocks/coal}, {@code #rods/blaze}) when {@code tagMatcher} is provided.
+     * Returns the EU yield of a standalone ATM fuel item from {@link FuelRegistry#global()},
+     * checking exact item IDs first and falling back to registered fuel tags.
      *
      * @param itemId item identifier
      * @param tagMatcher optional platform tag matcher (may be {@code null})
      * @return EU yield, or {@code 0}
      */
     public static int getFuelEnergyEu(String itemId, MintIngredient.TagMatcher tagMatcher) {
-        if (itemId == null || itemId.isBlank()) {
-            return 0;
-        }
-        String norm = itemId.trim().toLowerCase(Locale.ROOT);
-        Integer exact = VANILLA_FUEL_TABLE.get(norm);
-        if (exact != null) {
-            return exact;
-        }
-        if (tagMatcher == null) {
-            return 0;
-        }
-        if (CommonTagAliases.matchesTagSpec(norm, "#storage_blocks/coal", tagMatcher)) {
-            return 14_400;
-        }
-        if (CommonTagAliases.matchesTagSpec(norm, "#rods/blaze", tagMatcher)) {
-            return 2_400;
-        }
-        if (CommonTagAliases.matchesTagSpec(norm, "#minecraft:coals", tagMatcher)) {
-            return 1_600;
-        }
-        if (CommonTagAliases.matchesTagSpec(norm, "#dusts/redstone", tagMatcher)) {
-            return 800;
-        }
-        return 0;
+        return FuelRegistry.global().getAtmFuelEnergyEu(itemId, tagMatcher);
     }
 
     /**
@@ -497,23 +408,74 @@ public final class TriModePowerMath {
     }
 
     /**
-     * Checks whether an item ID is an accepted upgrade for {@code mnera:mint_machine}.
+     * Checks whether an item ID is an accepted upgrade for {@code mnera:mint_machine}
+     * via {@link HubUpgradeRegistry#global()}.
      *
      * @param itemId item identifier
      * @return {@code true} if valid Minting Machine upgrade
      */
     public static boolean isSupportedMintUpgrade(String itemId) {
-        return itemId != null && MINT_UPGRADE_IDS.contains(itemId);
+        return isSupportedMintUpgrade(itemId, null);
     }
 
     /**
-     * Checks whether an item ID is an accepted upgrade for {@code mnera:cooperation_hub}.
+     * Tag-aware check for accepted {@code mnera:mint_machine} upgrades via {@link HubUpgradeRegistry#global()}.
+     *
+     * @param itemId item identifier
+     * @param tagMatcher optional platform tag matcher (nullable)
+     * @return {@code true} if valid Minting Machine upgrade
+     */
+    public static boolean isSupportedMintUpgrade(String itemId, MintIngredient.TagMatcher tagMatcher) {
+        return HubUpgradeRegistry.global().isSupported(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, itemId, tagMatcher);
+    }
+
+    /**
+     * Checks whether an item ID is an accepted upgrade for {@code mnera:cooperation_hub}
+     * via {@link HubUpgradeRegistry#global()}.
      *
      * @param itemId item identifier
      * @return {@code true} if valid Cooperation Hub upgrade
      */
     public static boolean isSupportedHubUpgrade(String itemId) {
-        return itemId != null && HUB_UPGRADE_IDS.contains(itemId);
+        return isSupportedHubUpgrade(itemId, null);
+    }
+
+    /**
+     * Tag-aware check for accepted {@code mnera:cooperation_hub} upgrades via {@link HubUpgradeRegistry#global()}.
+     *
+     * @param itemId item identifier
+     * @param tagMatcher optional platform tag matcher (nullable)
+     * @return {@code true} if valid Cooperation Hub upgrade
+     */
+    public static boolean isSupportedHubUpgrade(String itemId, MintIngredient.TagMatcher tagMatcher) {
+        return HubUpgradeRegistry.global().isSupported(HubUpgradeRegistry.MachineTarget.COOPERATION_HUB, itemId, tagMatcher);
+    }
+
+    /**
+     * Checks whether {@code itemId} provides the chunk-loading role for {@code mnera:cooperation_hub}.
+     *
+     * @param itemId item identifier
+     * @return {@code true} if chunk-loader upgrade
+     */
+    public static boolean isHubChunkLoaderUpgrade(String itemId) {
+        return isHubChunkLoaderUpgrade(itemId, null);
+    }
+
+    /**
+     * Checks whether {@code itemId} provides the chunk-loading role for {@code mnera:cooperation_hub}
+     * (covering {@code trera:chunk_loading_upgrade}, {@code #mnera:hub_chunk_loader_upgrades},
+     * and any SPI/datapack chunk-loader upgrade).
+     *
+     * @param itemId item identifier
+     * @param tagMatcher optional platform tag matcher (nullable)
+     * @return {@code true} if chunk-loader upgrade
+     */
+    public static boolean isHubChunkLoaderUpgrade(String itemId, MintIngredient.TagMatcher tagMatcher) {
+        return HubUpgradeRegistry.global().hasRole(
+                HubUpgradeRegistry.MachineTarget.COOPERATION_HUB,
+                HubUpgradeRegistry.UpgradeRole.CHUNK_LOADER,
+                itemId,
+                tagMatcher);
     }
 
     /**

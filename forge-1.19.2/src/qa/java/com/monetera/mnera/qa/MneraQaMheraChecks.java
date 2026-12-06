@@ -1,6 +1,10 @@
 package com.monetera.mnera.qa;
 
+import com.machinera.mhera.content.ProcessingMachine;
 import com.machinera.mhera.forge.equipment.ForgeGear;
+import com.machinera.mhera.industrial.WorkshopOutput;
+import com.machinera.mhera.industrial.WorkshopRecipe;
+import com.machinera.mhera.industrial.WorkshopRecipeRegistry;
 import com.machinera.mhera.power.EuBuffer;
 import com.machinera.mhera.power.WorldPowerPort;
 import com.monetera.mnera.core.CurrencyDenomination;
@@ -10,9 +14,6 @@ import com.monetera.mnera.forge.block.AtmMachineBlockEntity;
 import com.monetera.mnera.forge.block.MintMachineBlockEntity;
 import com.monetera.mnera.forge.block.PrimitiveMintMachineBlockEntity;
 import com.monetera.mnera.forge.item.CommTerminalItem;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -73,47 +74,36 @@ final class MneraQaMheraChecks {
                 "ForgeGear.stored=" + ForgeGear.stored(term));
     }
 
-    static void checkMetalFormerCoinRecipesDisabled(MneraQaAssert qa) throws Exception {
-        // 1. Verify MheraProcessingRecipesMixin filters out metal_former_cutting -> ic2:coin
-        Class<?> procClass = Class.forName("com.machinera.mhera.content.ProcessingRecipes");
-        Field builtinField = procClass.getDeclaredField("BUILTIN");
-        builtinField.setAccessible(true);
-        Object procInstance = builtinField.get(null);
-        qa.check("ic2.processing_recipes_builtin", procInstance != null,
-                "BUILTIN=" + (procInstance == null ? "null" : procInstance.getClass().getName()));
-
-        Method findMethod = procClass.getDeclaredMethod("find", String.class, String.class, Predicate.class);
-        findMethod.setAccessible(true);
+    static void checkMetalFormerCoinRecipesDisabled(MneraQaAssert qa) {
+        // 1. Verify native ProcessingMachine.registerRecipeFilter suppresses metal_former_cutting -> mhera:coin
         Predicate<String> noTag = s -> false;
-        Object coinRecipe = findMethod.invoke(procInstance, "metal_former_cutting", "mhera:iron_casing", noTag);
-        qa.check("ic2.mixin_processing_recipes.coin_cutting_disabled", coinRecipe == null,
-                "find(metal_former_cutting, mhera:iron_casing)=" + coinRecipe);
+        ProcessingMachine.Recipe coinRecipe = ProcessingMachine.recipe("metal_former_cutting", "mhera:iron_casing", noTag);
+        qa.check("mhera.processing_filter.coin_cutting_disabled", coinRecipe == null,
+                "recipe(metal_former_cutting, mhera:iron_casing)=" + coinRecipe);
 
-        // Ensure another builtin ProcessingRecipes entry still resolves cleanly (e.g., macerator on cobblestone/coal)
-        Object otherRecipe = findMethod.invoke(procInstance, "macerator", "minecraft:cobblestone", noTag);
+        // Ensure another built-in ProcessingMachine entry still resolves cleanly
+        ProcessingMachine.Recipe otherRecipe = ProcessingMachine.recipe("macerator", "minecraft:cobblestone", noTag);
         if (otherRecipe == null) {
-            otherRecipe = findMethod.invoke(procInstance, "macerator", "minecraft:coal", noTag);
+            otherRecipe = ProcessingMachine.recipe("macerator", "minecraft:coal", noTag);
         }
-        qa.check("ic2.mixin_processing_recipes.other_recipes_preserved", otherRecipe != null,
+        qa.check("mhera.processing_filter.other_recipes_preserved", otherRecipe != null,
                 "macerator sample=" + otherRecipe);
 
-        // 2. Verify MheraWorkshopRecipesMixin filters out all metal_former_cutting recipes outputting ic2:coin
-        Class<?> wsClass = Class.forName("com.machinera.mhera.industrial.WorkshopRecipes");
-        Method forType = wsClass.getDeclaredMethod("forType", String.class);
-        forType.setAccessible(true);
-        Object rawList = forType.invoke(null, "metal_former_cutting");
-        qa.check("ic2.workshop_recipes_list_present", rawList instanceof List<?> list && !list.isEmpty(),
-                "metal_former_cutting size=" + (rawList instanceof List<?> l ? l.size() : "null"));
+        // 2. Verify native WorkshopRecipeRegistry.registerFilter suppresses all metal_former_cutting coin outputs
+        List<WorkshopRecipe> recipes = WorkshopRecipeRegistry.recipesFor(WorkshopRecipeRegistry.METAL_FORMER_CUTTING);
+        qa.check("mhera.workshop_recipes_list_present", recipes != null && !recipes.isEmpty(),
+                "metal_former_cutting size=" + (recipes == null ? "null" : recipes.size()));
 
-        List<?> recipes = (List<?>) rawList;
         int coinOutputs = 0;
-        for (Object r : recipes) {
-            if (recipeOutputsCoin(r)) {
-                coinOutputs++;
+        if (recipes != null) {
+            for (WorkshopRecipe r : recipes) {
+                if (recipeOutputsCoin(r)) {
+                    coinOutputs++;
+                }
             }
         }
-        qa.checkEquals("ic2.mixin_workshop_recipes.zero_coin_outputs", 0, coinOutputs);
-        qa.metric("ic2.workshop_cutting_recipes_remaining", recipes.size());
+        qa.checkEquals("mhera.workshop_filter.zero_coin_outputs", 0, coinOutputs);
+        qa.metric("mhera.workshop_cutting_recipes_remaining", recipes == null ? 0 : recipes.size());
     }
 
     static void setupGeneratorCableAndMachines(
@@ -310,57 +300,14 @@ final class MneraQaMheraChecks {
         return -1;
     }
 
-    private static Object resolveProcessingRecipesInstance(Class<?> procClass) throws Exception {
-        for (Method m : procClass.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 0
-                    && procClass.isAssignableFrom(m.getReturnType())) {
-                m.setAccessible(true);
-                Object res = m.invoke(null);
-                if (res != null) {
-                    return res;
-                }
-            }
-        }
-        for (Field f : procClass.getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers()) && procClass.isAssignableFrom(f.getType())) {
-                f.setAccessible(true);
-                Object val = f.get(null);
-                if (val != null) {
-                    return val;
-                }
-            }
-        }
-        try {
-            var ctor = procClass.getDeclaredConstructor();
-            ctor.setAccessible(true);
-            return ctor.newInstance();
-        } catch (NoSuchMethodException ignored) {
-            return null;
-        }
-    }
-
-    private static boolean recipeOutputsCoin(Object recipe) {
-        if (recipe == null) {
+    private static boolean recipeOutputsCoin(WorkshopRecipe recipe) {
+        if (recipe == null || recipe.outputs() == null) {
             return false;
         }
-        try {
-            Method outputsM = recipe.getClass().getDeclaredMethod("outputs");
-            outputsM.setAccessible(true);
-            Object outputsObj = outputsM.invoke(recipe);
-            if (outputsObj instanceof List<?> outputs) {
-                for (Object st : outputs) {
-                    if (st == null) {
-                        continue;
-                    }
-                    Method idM = st.getClass().getDeclaredMethod("id");
-                    idM.setAccessible(true);
-                    if (CurrencyDenomination.MHERA_COIN_ID.equals(idM.invoke(st))) {
-                        return true;
-                    }
-                }
+        for (WorkshopOutput out : recipe.outputs()) {
+            if (out != null && CurrencyDenomination.MHERA_COIN_ID.equals(out.id())) {
+                return true;
             }
-        } catch (Throwable ignored) {
-            return recipe.toString().contains(CurrencyDenomination.MHERA_COIN_ID);
         }
         return false;
     }

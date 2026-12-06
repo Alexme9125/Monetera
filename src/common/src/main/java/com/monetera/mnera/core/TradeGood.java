@@ -1,5 +1,8 @@
 package com.monetera.mnera.core;
 
+import com.monetera.mnera.api.commerce.CategorySpec;
+import com.monetera.mnera.api.commerce.GoodsCategoryRegistry;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -26,10 +29,12 @@ public final class TradeGood {
     private final String optionalTag;
     private final String requiredModId;
     private final GoodsCategory category;
+    private final String categoryId;
     private final long basePrice;
     private final int minLevel;
     private final int maxLevel;
     private final IndustrialTier industrialTierRequired;
+    private final String requiredMilestoneId;
     private final Set<Season> harvestSeasons;
     private final Set<String> biomeAffinities;
     private final boolean biomeExclusive;
@@ -51,7 +56,7 @@ public final class TradeGood {
         if (b.basePrice <= 0L) {
             throw new IllegalArgumentException("TradeGood basePrice must be positive: " + b.id);
         }
-        if (b.minLevel < 1 || b.maxLevel > 10 || b.minLevel > b.maxLevel) {
+        if (b.minLevel < 1 || b.minLevel > b.maxLevel) {
             throw new IllegalArgumentException("TradeGood level bounds invalid for " + b.id + ": " + b.minLevel + ".." + b.maxLevel);
         }
         if (b.baseMinQty < 1 || b.baseMaxQty < b.baseMinQty) {
@@ -61,11 +66,20 @@ public final class TradeGood {
         this.itemId = b.itemId.trim().toLowerCase(Locale.ROOT);
         this.optionalTag = (b.optionalTag == null || b.optionalTag.isBlank()) ? null : b.optionalTag.trim().toLowerCase(Locale.ROOT);
         this.requiredModId = (b.requiredModId == null || b.requiredModId.isBlank()) ? null : b.requiredModId.trim().toLowerCase(Locale.ROOT);
-        this.category = Objects.requireNonNull(b.category, "category must not be null");
+        if (b.categoryId != null && !b.categoryId.isBlank()) {
+            CategorySpec resolved = GoodsCategoryRegistry.global().resolveOrCreateFallback(b.categoryId);
+            this.categoryId = resolved.id();
+            this.category = b.category != null ? b.category : resolved.legacyCategory();
+        } else {
+            this.category = Objects.requireNonNull(b.category, "category must not be null");
+            this.categoryId = CategorySpec.idForLegacy(this.category);
+        }
         this.basePrice = b.basePrice;
         this.minLevel = b.minLevel;
         this.maxLevel = b.maxLevel;
         this.industrialTierRequired = b.industrialTierRequired == null ? IndustrialTier.TIER_0 : b.industrialTierRequired;
+        this.requiredMilestoneId = (b.requiredMilestoneId == null || b.requiredMilestoneId.isBlank())
+                ? null : b.requiredMilestoneId.trim().toLowerCase(Locale.ROOT);
 
         EnumSet<Season> cleanedSeasons = EnumSet.noneOf(Season.class);
         if (b.harvestSeasons != null) {
@@ -130,6 +144,20 @@ public final class TradeGood {
         return new Builder(id, itemId, category, basePrice);
     }
 
+    /**
+     * Creates a new builder for a {@link TradeGood} using an open namespaced category ID
+     * (e.g. {@code "mnera:food_fine"} or {@code "magicmod:relics"}).
+     *
+     * @param id unique catalog entry ID
+     * @param itemId item registry ID
+     * @param categoryId open category ID (resolved via {@link GoodsCategoryRegistry})
+     * @param basePrice base unit price in UC
+     * @return builder instance
+     */
+    public static Builder builder(String id, String itemId, String categoryId, long basePrice) {
+        return new Builder(id, itemId, categoryId, basePrice);
+    }
+
     /** @return unique catalog ID */
     public String id() {
         return id;
@@ -150,9 +178,19 @@ public final class TradeGood {
         return requiredModId;
     }
 
-    /** @return goods category */
+    /** @return goods category (legacy built-in fallback for custom category IDs) */
     public GoodsCategory category() {
         return category;
+    }
+
+    /** @return normalized open namespaced category ID (e.g. {@code "mnera:agriculture"} or {@code "modx:relics"}) */
+    public String categoryId() {
+        return categoryId;
+    }
+
+    /** @return optional named progression milestone ID required to unlock this good, or {@code null} */
+    public String requiredMilestoneId() {
+        return requiredMilestoneId;
     }
 
     /** @return base reference unit price in IC */
@@ -360,11 +398,13 @@ public final class TradeGood {
      * @return updated {@link TradeGood}
      */
     public TradeGood withHarvestSeasons(Collection<Season> newSeasons) {
-        return new Builder(id, itemId, category, basePrice)
+        return new Builder(id, itemId, categoryId, basePrice)
+                .legacyCategory(category)
                 .optionalTag(optionalTag)
                 .requiredModId(requiredModId)
                 .levelRange(minLevel, maxLevel)
                 .industrialTier(industrialTierRequired)
+                .requiredMilestone(requiredMilestoneId)
                 .harvestSeasons(newSeasons)
                 .biomeAffinities(biomeAffinities)
                 .biomeExclusive(biomeExclusive)
@@ -385,11 +425,13 @@ public final class TradeGood {
      * @return updated {@link TradeGood}
      */
     public TradeGood withItemId(String resolvedItemId) {
-        return new Builder(id, resolvedItemId, category, basePrice)
+        return new Builder(id, resolvedItemId, categoryId, basePrice)
+                .legacyCategory(category)
                 .optionalTag(optionalTag)
                 .requiredModId(requiredModId)
                 .levelRange(minLevel, maxLevel)
                 .industrialTier(industrialTierRequired)
+                .requiredMilestone(requiredMilestoneId)
                 .harvestSeasons(harvestSeasons)
                 .biomeAffinities(biomeAffinities)
                 .biomeExclusive(biomeExclusive)
@@ -417,11 +459,18 @@ public final class TradeGood {
         if (requiredModId != null) {
             map.put("requiredModId", requiredModId);
         }
-        map.put("category", category.name());
+        if (categoryId.equals(CategorySpec.idForLegacy(category))) {
+            map.put("category", category.name());
+        } else {
+            map.put("category", categoryId);
+        }
         map.put("basePrice", basePrice);
         map.put("minLevel", minLevel);
         map.put("maxLevel", maxLevel);
         map.put("industrialTierRequired", industrialTierRequired.name());
+        if (requiredMilestoneId != null) {
+            map.put("requiredMilestoneId", requiredMilestoneId);
+        }
         if (!harvestSeasons.isEmpty()) {
             List<String> seasons = new ArrayList<>(harvestSeasons.size());
             for (Season s : harvestSeasons) {
@@ -471,10 +520,10 @@ public final class TradeGood {
         }
 
         String catStr = JsonLite.getString(map, "category", GoodsCategory.AGRICULTURE.name());
-        GoodsCategory category = GoodsCategory.valueOf(catStr.trim().toUpperCase(Locale.ROOT));
+        CategorySpec catSpec = GoodsCategoryRegistry.global().resolveOrCreateFallback(catStr);
         long basePrice = Math.max(1L, JsonLite.getLong(map, "basePrice", 10L));
-        int minLevel = Math.max(1, Math.min(10, JsonLite.getInt(map, "minLevel", 1)));
-        int maxLevel = Math.max(minLevel, Math.min(10, JsonLite.getInt(map, "maxLevel", 10)));
+        int minLevel = Math.max(1, JsonLite.getInt(map, "minLevel", 1));
+        int maxLevel = Math.max(minLevel, JsonLite.getInt(map, "maxLevel", Math.max(minLevel, 10)));
 
         Object tierObj = map.containsKey("industrialTierRequired")
                 ? map.get("industrialTierRequired")
@@ -524,12 +573,15 @@ public final class TradeGood {
         String tag = JsonLite.getString(map, "optionalTag", JsonLite.getString(map, "tag", null));
         String modId = JsonLite.getString(map, "requiredModId", JsonLite.getString(map, "requiredMod", null));
         String ench = JsonLite.getString(map, "optionalEnchantmentSpec", JsonLite.getString(map, "enchantment", null));
+        String milestone = JsonLite.getString(map, "requiredMilestoneId", JsonLite.getString(map, "requiredMilestone", null));
 
-        return builder(id, itemId, category, basePrice)
+        return builder(id, itemId, catSpec.id(), basePrice)
+                .legacyCategory(catSpec.legacyCategory())
                 .optionalTag(tag)
                 .requiredModId(modId)
                 .levelRange(minLevel, maxLevel)
                 .industrialTier(tier)
+                .requiredMilestone(milestone)
                 .harvestSeasons(seasons)
                 .biomeAffinities(biomes)
                 .biomeExclusive(biomeExclusive)
@@ -564,7 +616,9 @@ public final class TradeGood {
                 && Objects.equals(optionalTag, that.optionalTag)
                 && Objects.equals(requiredModId, that.requiredModId)
                 && category == that.category
+                && categoryId.equals(that.categoryId)
                 && industrialTierRequired == that.industrialTierRequired
+                && Objects.equals(requiredMilestoneId, that.requiredMilestoneId)
                 && harvestSeasons.equals(that.harvestSeasons)
                 && biomeAffinities.equals(that.biomeAffinities)
                 && demandBiomes.equals(that.demandBiomes)
@@ -574,8 +628,8 @@ public final class TradeGood {
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, itemId, optionalTag, requiredModId, category, basePrice,
-                minLevel, maxLevel, industrialTierRequired, harvestSeasons, biomeAffinities,
+        return Objects.hash(id, itemId, optionalTag, requiredModId, category, categoryId, basePrice,
+                minLevel, maxLevel, industrialTierRequired, requiredMilestoneId, harvestSeasons, biomeAffinities,
                 biomeExclusive, demandBiomes, demandSeasons,
                 sellableByVillage, buyableByVillage, baseMinQty, baseMaxQty, optionalEnchantmentSpec);
     }
@@ -591,13 +645,15 @@ public final class TradeGood {
     public static final class Builder {
         private final String id;
         private final String itemId;
-        private final GoodsCategory category;
+        private GoodsCategory category;
+        private String categoryId;
         private final long basePrice;
         private String optionalTag;
         private String requiredModId;
         private int minLevel = 1;
         private int maxLevel = 10;
         private IndustrialTier industrialTierRequired = IndustrialTier.TIER_0;
+        private String requiredMilestoneId;
         private Set<Season> harvestSeasons = EnumSet.noneOf(Season.class);
         private Set<String> biomeAffinities = new LinkedHashSet<>();
         private boolean biomeExclusive = false;
@@ -613,7 +669,28 @@ public final class TradeGood {
             this.id = id;
             this.itemId = itemId;
             this.category = category;
+            this.categoryId = category == null ? null : CategorySpec.idForLegacy(category);
             this.basePrice = basePrice;
+        }
+
+        Builder(String id, String itemId, String categoryId, long basePrice) {
+            this.id = id;
+            this.itemId = itemId;
+            this.categoryId = categoryId;
+            this.category = null;
+            this.basePrice = basePrice;
+        }
+
+        /** @param category explicit legacy fallback category */
+        public Builder legacyCategory(GoodsCategory category) {
+            this.category = category;
+            return this;
+        }
+
+        /** @param milestoneId optional required progression milestone ID */
+        public Builder requiredMilestone(String milestoneId) {
+            this.requiredMilestoneId = milestoneId;
+            return this;
         }
 
         /** @param tag optional tag spec */

@@ -28,7 +28,7 @@ side="BOTH"
 [[dependencies.mnera]]
 modId="mhera"
 mandatory=false
-versionRange="[2.0.1,)"
+versionRange="[3.0.0,)"
 ordering="AFTER"
 side="BOTH"
 

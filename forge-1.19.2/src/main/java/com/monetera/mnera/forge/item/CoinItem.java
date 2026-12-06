@@ -2,6 +2,8 @@ package com.monetera.mnera.forge.item;
 
 import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.forge.compat.MheraBridge;
+import com.monetera.mnera.forge.data.MneraRuntimeData;
+import com.monetera.mnera.forge.util.MneraIds;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
@@ -12,7 +14,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
 /**
- * Industrial Credit legal-tender coin item representing one of the 9 denominations
+ * Universal Currency legal-tender coin item representing one of the 9 denominations
  * ({@code 1x..1000x}).
  */
 public class CoinItem extends Item {
@@ -31,7 +33,9 @@ public class CoinItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("tooltip.mnera.coin.value", denomination.value())
+        long syncedVal = MneraRuntimeData.clientLegalTenders().valueOf(MneraIds.itemId(stack));
+        long faceVal = syncedVal > 0L ? syncedVal : denomination.value();
+        tooltip.add(Component.translatable("tooltip.mnera.coin.value", faceVal)
                 .withStyle(ChatFormatting.GOLD));
         if (denomination == CurrencyDenomination.X1 && MheraBridge.isLoaded()) {
             tooltip.add(Component.translatable("tooltip.mnera.coin.mhera_compat")

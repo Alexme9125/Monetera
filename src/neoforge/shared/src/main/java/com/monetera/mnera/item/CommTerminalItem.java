@@ -97,6 +97,19 @@ public final class CommTerminalItem extends CommTerminalItemBase {
         return true;
     }
 
+    /** Consumes an explicit EU cost (e.g. from a {@link com.monetera.mnera.api.service.CommercialServiceModule}). */
+    public static boolean consumeCustomEu(ItemStack stack, Player player, int costEu) {
+        if (costEu <= 0 || (player != null && player.isCreative())) {
+            return true;
+        }
+        int current = getEnergyEu(stack);
+        if (current < costEu) {
+            return false;
+        }
+        setEnergyEu(stack, current - costEu);
+        return true;
+    }
+
     /** Returns an ordered map of {@code villageId -> cachedVillageName} bound to this terminal. */
     public static Map<UUID, String> getBoundVillages(ItemStack stack) {
         Map<UUID, String> map = new LinkedHashMap<>();

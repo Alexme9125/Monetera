@@ -2,31 +2,45 @@ package com.monetera.mnera.forge.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.monetera.mnera.api.service.ServiceButton;
+import com.monetera.mnera.api.service.ServiceInput;
+import com.monetera.mnera.api.service.ServiceMetric;
+import com.monetera.mnera.api.service.ServicePanelView;
+import com.monetera.mnera.api.service.ServiceRow;
+import com.monetera.mnera.api.service.ServiceSection;
+import com.monetera.mnera.api.service.ServiceTarget;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.client.MneraUiWidgets.ButtonTheme;
 import com.monetera.mnera.forge.compat.TreraSoftBridge;
 import com.monetera.mnera.forge.gui.CommTerminalMenu;
+import com.monetera.mnera.forge.network.C2SServiceActionPacket;
 import com.monetera.mnera.forge.network.C2STerminalActionPacket;
-import com.monetera.mnera.forge.network.S2CHubSyncPacket;
-import com.monetera.mnera.forge.network.S2CTerminalSyncPacket;
 import com.monetera.mnera.forge.network.MneraForgeNetwork;
+import com.monetera.mnera.forge.network.S2CHubSyncPacket;
+import com.monetera.mnera.forge.network.S2CServiceSyncPacket;
+import com.monetera.mnera.forge.network.S2CTerminalSyncPacket;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.village.WorkplaceCatalog;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Forge 1.19.2 Deep-Space Cyan Tactical PDA screen for {@code mnera:comm_terminal} matching
@@ -40,11 +54,16 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
     private static final int RAIL_VISIBLE = 8;
     private static final int ORDERS_PER_PAGE = 5;
     private static final int MAX_AID_ROWS = 3;
+    private static final int SUBTAB_SERVICES = 4;
+    private static final int MAX_SVC_INPUTS = 2;
+    private static final int MAX_SVC_BUTTONS = 4;
 
     @Nullable
     private S2CTerminalSyncPacket sync;
+    @Nullable
+    private S2CServiceSyncPacket serviceSync;
 
-    private int subTab = 0; // 0=Orders, 1=Stock, 2=CPI, 3=Growth
+    private int subTab = 0; // 0=Orders, 1=Stock, 2=CPI, 3=Growth, 4=Services
     private boolean growthAidMode = false; // false=Expansion, true=Aid
     private int railOffset = 0;
     private boolean showBuyOrders = false;
@@ -80,6 +99,20 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
     private MneraUiWidgets.CompactButton aidSizeBtn;
     private MneraUiWidgets.CompactButton aidStartBtn;
     private final MneraUiWidgets.CompactButton[] aidCancelBtns = new MneraUiWidgets.CompactButton[MAX_AID_ROWS];
+
+    // Declarative Commercial Services tab widgets (appended after existing QA-indexed widgets)
+    private MneraUiWidgets.CompactButton servicesTabBtn;
+    private MneraUiWidgets.CompactButton svcPrevBtn;
+    private MneraUiWidgets.CompactButton svcNextBtn;
+    private final EditBox[] svcInputs = new EditBox[MAX_SVC_INPUTS];
+    private final MneraUiWidgets.CompactButton[] svcChoiceBtns = new MneraUiWidgets.CompactButton[MAX_SVC_INPUTS];
+    private final String[] svcInputIds = new String[MAX_SVC_INPUTS];
+    private final ServiceInput[] svcInputSpecs = new ServiceInput[MAX_SVC_INPUTS];
+    private final MneraUiWidgets.CompactButton[] svcActionBtns = new MneraUiWidgets.CompactButton[MAX_SVC_BUTTONS];
+    private final ServiceButton[] svcButtonSpecs = new ServiceButton[MAX_SVC_BUTTONS];
+    private final Map<String, String> svcFieldValues = new LinkedHashMap<>();
+    private String selectedServiceId = "";
+    private String lastAppliedServiceId = "";
 
     /** Bespoke PDA village rail card button with biome accent pip, status LED dot, fitted name, and golden LvX pill. */
     private static final class VillageRailButton extends MneraUiWidgets.CompactButton {
@@ -341,11 +374,66 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
             ));
         }
 
+        // Declarative Services tab button (top bar, left of battery gauge; zero overlap with title or QA buttons!)
+        servicesTabBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
+                leftPos + 136, topPos + 6, 40, 12,
+                MneraUiWidgets.translatableOrFallback("gui.mnera.services.tab", "Services"),
+                btn -> {
+                    subTab = (subTab == SUBTAB_SERVICES) ? 0 : SUBTAB_SERVICES;
+                    if (subTab == SUBTAB_SERVICES) {
+                        requestServiceSync();
+                    }
+                    refreshWidgets();
+                },
+                ButtonTheme.PDA_TAB
+        ));
+        svcPrevBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
+                leftPos + 79, topPos + 58, 13, 12, Component.translatable("gui.mnera.prev"),
+                btn -> stepService(-1),
+                ButtonTheme.PDA_ACTION
+        ));
+        svcNextBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
+                leftPos + 224, topPos + 58, 13, 12, Component.translatable("gui.mnera.next"),
+                btn -> stepService(1),
+                ButtonTheme.PDA_ACTION
+        ));
+        for (int i = 0; i < MAX_SVC_INPUTS; i++) {
+            final int slot = i;
+            EditBox box = new EditBox(font, leftPos + 82, topPos + 130, 152, 12, Component.empty());
+            box.setMaxLength(64);
+            box.setResponder(val -> {
+                if (svcInputIds[slot] != null && !svcInputIds[slot].isEmpty()) {
+                    svcFieldValues.put(svcInputIds[slot], val);
+                }
+            });
+            box.visible = false;
+            svcInputs[i] = addRenderableWidget(box);
+
+            MneraUiWidgets.CompactButton choice = new MneraUiWidgets.CompactButton(
+                    leftPos + 82, topPos + 130, 152, 12, Component.empty(),
+                    btn -> cycleServiceChoiceInput(slot),
+                    ButtonTheme.PDA_ACTION
+            );
+            choice.visible = false;
+            svcChoiceBtns[i] = addRenderableWidget(choice);
+        }
+        for (int i = 0; i < MAX_SVC_BUTTONS; i++) {
+            final int idx = i;
+            MneraUiWidgets.CompactButton actBtn = new MneraUiWidgets.CompactButton(
+                    leftPos + 80, topPos + 166, 76, 13, Component.empty(),
+                    btn -> invokeServiceButton(idx),
+                    ButtonTheme.PDA_PRIMARY
+            );
+            actBtn.visible = false;
+            svcActionBtns[i] = addRenderableWidget(actBtn);
+        }
+
         refreshWidgets();
         if (menu.getLatestSync() != null) {
             onSync(menu.getLatestSync());
         }
         MneraForgeNetwork.sendToServer(C2STerminalActionPacket.simple(C2STerminalActionPacket.Action.REQUEST_SYNC));
+        requestServiceSync();
     }
 
     private int ticksSinceSync = 0;
@@ -363,6 +451,225 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
         }
         this.menu.setLatestSync(pkt);
         refreshWidgets();
+    }
+
+    public void onServiceSync(S2CServiceSyncPacket pkt) {
+        if (pkt.target != ServiceTarget.COMM_TERMINAL) {
+            return;
+        }
+        this.serviceSync = pkt;
+        if (!pkt.selectedServiceId.isEmpty()) {
+            this.selectedServiceId = pkt.selectedServiceId;
+        }
+        if (pkt.feedbackComponent != null && !pkt.feedbackComponent.getString().isEmpty()) {
+            this.activeFeedbackComponent = pkt.feedbackComponent;
+            this.activeFeedback = pkt.feedbackComponent.getString();
+            this.feedbackTtlTicks = 100;
+        }
+        syncDeclarativeServiceWidgets();
+        refreshWidgets();
+    }
+
+    private void requestServiceSync() {
+        MneraForgeNetwork.sendToServer(
+                C2SServiceActionPacket.syncServices(ServiceTarget.COMM_TERMINAL, BlockPos.ZERO, selectedServiceId)
+        );
+    }
+
+    private void stepService(int delta) {
+        if (serviceSync == null || serviceSync.services.size() <= 1) {
+            return;
+        }
+        int n = serviceSync.services.size();
+        int cur = 0;
+        for (int i = 0; i < n; i++) {
+            if (serviceSync.services.get(i).serviceId().equals(selectedServiceId)) {
+                cur = i;
+                break;
+            }
+        }
+        int next = Math.floorMod(cur + delta, n);
+        selectedServiceId = serviceSync.services.get(next).serviceId();
+        requestServiceSync();
+    }
+
+    private void cycleServiceChoiceInput(int slot) {
+        ServiceInput spec = svcInputSpecs[slot];
+        if (spec == null) {
+            return;
+        }
+        String cur = svcFieldValues.getOrDefault(spec.fieldId(), spec.defaultValue());
+        String nextVal;
+        if (spec.inputType() == ServiceInput.InputType.TOGGLE) {
+            nextVal = "true".equalsIgnoreCase(cur) ? "false" : "true";
+        } else if (!spec.options().isEmpty()) {
+            int idx = spec.options().indexOf(cur);
+            nextVal = spec.options().get((idx + 1) % spec.options().size());
+        } else {
+            nextVal = cur;
+        }
+        svcFieldValues.put(spec.fieldId(), nextVal);
+        updateChoiceButtonMessage(slot, spec, nextVal);
+    }
+
+    private void updateChoiceButtonMessage(int slot, ServiceInput spec, String val) {
+        String lbl = MneraUiWidgets.resolveServiceText(spec.labelKey());
+        String disp = lbl.isEmpty() ? val : (lbl + ": " + val);
+        svcChoiceBtns[slot].setMessage(Component.literal(disp));
+        if (spec.inputType() == ServiceInput.InputType.TOGGLE) {
+            svcChoiceBtns[slot].setHighlighted("true".equalsIgnoreCase(val));
+        } else {
+            svcChoiceBtns[slot].setHighlighted(false);
+        }
+    }
+
+    private void syncDeclarativeServiceWidgets() {
+        ServicePanelView view = serviceSync == null ? null : serviceSync.panelView;
+        if (view != null && !view.serviceId().equals(lastAppliedServiceId)) {
+            svcFieldValues.clear();
+            lastAppliedServiceId = view.serviceId();
+        }
+        List<ServiceInput> inputs = collectServiceInputs(view);
+        List<ServiceButton> buttons = collectServiceButtons(view);
+
+        int btnCount = Math.min(MAX_SVC_BUTTONS, buttons.size());
+        int btnRows = btnCount == 0 ? 0 : (btnCount <= 2 ? 1 : 2);
+        int btnStartY = btnRows == 2 ? 152 : 166;
+
+        int inputCount = Math.min(MAX_SVC_INPUTS, inputs.size());
+        int inputBaseY = (btnRows == 0 ? 178 : (btnStartY - 3)) - inputCount * 14;
+
+        for (int i = 0; i < MAX_SVC_INPUTS; i++) {
+            if (i < inputCount) {
+                ServiceInput spec = inputs.get(i);
+                svcInputSpecs[i] = spec;
+                svcInputIds[i] = spec.fieldId();
+                String existing = svcFieldValues.get(spec.fieldId());
+                String initial = existing != null
+                        ? existing
+                        : (!spec.defaultValue().isEmpty()
+                        ? spec.defaultValue()
+                        : (!spec.options().isEmpty() ? spec.options().get(0) : ""));
+                svcFieldValues.putIfAbsent(spec.fieldId(), initial);
+
+                int iy = topPos + inputBaseY + i * 14;
+                if (spec.inputType() == ServiceInput.InputType.TOGGLE
+                        || spec.inputType() == ServiceInput.InputType.SELECT) {
+                    svcChoiceBtns[i].x = leftPos + 80;
+                    svcChoiceBtns[i].y = iy;
+                    svcChoiceBtns[i].setWidth(156);
+                    updateChoiceButtonMessage(i, spec, initial);
+                } else {
+                    if (!svcInputs[i].getValue().equals(initial)) {
+                        svcInputs[i].setValue(initial);
+                    }
+                    svcInputs[i].x = leftPos + 132;
+                    svcInputs[i].y = iy;
+                    svcInputs[i].setWidth(104);
+                }
+            } else {
+                svcInputSpecs[i] = null;
+                svcInputIds[i] = null;
+            }
+        }
+
+        for (int i = 0; i < MAX_SVC_BUTTONS; i++) {
+            if (i < btnCount) {
+                ServiceButton spec = buttons.get(i);
+                svcButtonSpecs[i] = spec;
+                int row = i / 2;
+                int col = i % 2;
+                int rowItems = (row == 0 && btnCount == 1) || (row == 1 && btnCount == 3) ? 1 : 2;
+                int bx = leftPos + 80 + (rowItems == 1 ? 0 : col * 79);
+                int bw = rowItems == 1 ? 156 : 77;
+                int by = topPos + btnStartY + row * 14;
+                svcActionBtns[i].x = bx;
+                svcActionBtns[i].y = by;
+                svcActionBtns[i].setWidth(bw);
+                svcActionBtns[i].setMessage(Component.literal(MneraUiWidgets.resolveServiceText(spec.labelKey())));
+                svcActionBtns[i].active = spec.enabled();
+                switch (spec.style()) {
+                    case PRIMARY -> {
+                        svcActionBtns[i].setTheme(ButtonTheme.PDA_PRIMARY);
+                        svcActionBtns[i].setAccentColor(0xFF125478);
+                    }
+                    case SUCCESS -> {
+                        svcActionBtns[i].setTheme(ButtonTheme.PDA_PRIMARY);
+                        svcActionBtns[i].setAccentColor(0xFF0F5C42);
+                    }
+                    case DANGER -> {
+                        svcActionBtns[i].setTheme(ButtonTheme.PDA_DANGER);
+                        svcActionBtns[i].clearAccentColor();
+                    }
+                    case SECONDARY -> {
+                        svcActionBtns[i].setTheme(ButtonTheme.PDA_ACTION);
+                        svcActionBtns[i].clearAccentColor();
+                    }
+                }
+            } else {
+                svcButtonSpecs[i] = null;
+            }
+        }
+    }
+
+    private void invokeServiceButton(int index) {
+        if (serviceSync == null || serviceSync.panelView == null || index < 0 || index >= MAX_SVC_BUTTONS) {
+            return;
+        }
+        ServiceButton spec = svcButtonSpecs[index];
+        if (spec == null || !spec.enabled()) {
+            return;
+        }
+        Map<String, String> payload = new LinkedHashMap<>(svcFieldValues);
+        for (int i = 0; i < MAX_SVC_INPUTS; i++) {
+            if (svcInputIds[i] != null && svcInputs[i].visible) {
+                payload.put(svcInputIds[i], svcInputs[i].getValue().trim());
+            }
+        }
+        payload.putAll(spec.parameters());
+        MneraForgeNetwork.sendToServer(C2SServiceActionPacket.invokeService(
+                ServiceTarget.COMM_TERMINAL, BlockPos.ZERO, serviceSync.panelView.serviceId(), spec.actionId(), payload
+        ));
+    }
+
+    private static List<ServiceMetric> collectServiceMetrics(@Nullable ServicePanelView view) {
+        List<ServiceMetric> out = new ArrayList<>();
+        if (view != null) {
+            for (ServiceSection s : view.sections()) {
+                out.addAll(s.metrics());
+            }
+        }
+        return out;
+    }
+
+    private static List<ServiceRow> collectServiceRows(@Nullable ServicePanelView view) {
+        List<ServiceRow> out = new ArrayList<>();
+        if (view != null) {
+            for (ServiceSection s : view.sections()) {
+                out.addAll(s.rows());
+            }
+        }
+        return out;
+    }
+
+    private static List<ServiceInput> collectServiceInputs(@Nullable ServicePanelView view) {
+        List<ServiceInput> out = new ArrayList<>();
+        if (view != null) {
+            for (ServiceSection s : view.sections()) {
+                out.addAll(s.inputs());
+            }
+        }
+        return out;
+    }
+
+    private static List<ServiceButton> collectServiceButtons(@Nullable ServicePanelView view) {
+        List<ServiceButton> out = new ArrayList<>();
+        if (view != null) {
+            for (ServiceSection s : view.sections()) {
+                out.addAll(s.buttons());
+            }
+        }
+        return out;
     }
 
     @Override
@@ -626,6 +933,37 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
             aidCancelBtns[i].visible = showCancel;
             aidCancelBtns[i].active = showCancel;
         }
+
+        // Declarative Services tab visibility (accessible even with 0 bound villages!)
+        boolean t4 = subTab == SUBTAB_SERVICES;
+        if (servicesTabBtn != null) {
+            servicesTabBtn.visible = true;
+            servicesTabBtn.setHighlighted(t4);
+        }
+        int svcCount = serviceSync == null ? 0 : serviceSync.services.size();
+        if (svcPrevBtn != null) {
+            svcPrevBtn.visible = t4 && svcCount > 1;
+            svcNextBtn.visible = t4 && svcCount > 1;
+        }
+        for (int i = 0; i < MAX_SVC_INPUTS; i++) {
+            ServiceInput spec = svcInputSpecs[i];
+            boolean isChoice = spec != null && (spec.inputType() == ServiceInput.InputType.TOGGLE
+                    || spec.inputType() == ServiceInput.InputType.SELECT);
+            if (svcInputs[i] != null) {
+                svcInputs[i].visible = t4 && spec != null && !isChoice;
+                if (!svcInputs[i].visible) {
+                    svcInputs[i].setFocus(false);
+                }
+            }
+            if (svcChoiceBtns[i] != null) {
+                svcChoiceBtns[i].visible = t4 && spec != null && isChoice;
+            }
+        }
+        for (int i = 0; i < MAX_SVC_BUTTONS; i++) {
+            if (svcActionBtns[i] != null) {
+                svcActionBtns[i].visible = t4 && svcButtonSpecs[i] != null;
+            }
+        }
     }
 
     private void bindTexture() {
@@ -649,6 +987,11 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
         }
 
         if (sync == null || sync.selectedVillage == null) {
+            if (subTab == SUBTAB_SERVICES) {
+                fill(poseStack, leftPos + 78, topPos + 183, leftPos + 238, topPos + 184, 0xFF1D435C);
+                fill(poseStack, leftPos + 78, topPos + 184, leftPos + 238, topPos + 197, 0xFF08121C);
+                renderServicesChrome(poseStack);
+            }
             return;
         }
         S2CHubSyncPacket v = sync.selectedVillage;
@@ -673,7 +1016,17 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
             case 1 -> renderRemoteStockChrome(poseStack);
             case 2 -> renderRemoteCpiChrome(poseStack);
             case 3 -> renderRemoteGrowthChrome(poseStack);
+            case SUBTAB_SERVICES -> renderServicesChrome(poseStack);
         }
+    }
+
+    private void renderServicesChrome(PoseStack poseStack) {
+        // Service selector header strip (78,58,160x12)
+        fill(poseStack, leftPos + 78, topPos + 58, leftPos + 238, topPos + 70, 0xFF1D445E);
+        fill(poseStack, leftPos + 79, topPos + 59, leftPos + 237, topPos + 69, 0xFF0D2030);
+        // Declarative service body panel (78,72,160x109)
+        fill(poseStack, leftPos + 78, topPos + 72, leftPos + 238, topPos + 181, 0xFF1B3C55);
+        fill(poseStack, leftPos + 79, topPos + 73, leftPos + 237, topPos + 180, 0xFF0A1622);
     }
 
     private void renderRemoteOrdersChrome(PoseStack poseStack) {
@@ -768,22 +1121,38 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
     @Override
     protected void renderLabels(PoseStack poseStack, int mouseX, int mouseY) {
         MneraUiWidgets.drawFittedStringScaled(
-                poseStack, font, title.getString(), titleLabelX, titleLabelY, 148, 0.90F, 0.62F, 0xD8F4FF, true
+                poseStack, font, title.getString(), titleLabelX, titleLabelY, 108, 0.90F, 0.58F, 0xD8F4FF, true
         );
-        if (sync == null) {
+        if (sync == null && subTab != SUBTAB_SERVICES) {
             return;
         }
 
         // Left rail clean header: "n/16" centered in y=24..32 (full label on hover!)
-        String countStr = sync.boundVillages.size() + "/16";
-        MneraUiWidgets.drawCenteredFittedString(poseStack, font, countStr, 10, 25, 60, 0.85F, 0.60F, 0x5CEEFF);
-        if (sync.boundVillages.size() > RAIL_VISIBLE) {
-            int curPg = (railOffset / RAIL_VISIBLE) + 1;
-            int totPg = (sync.boundVillages.size() + RAIL_VISIBLE - 1) / RAIL_VISIBLE;
-            MneraUiWidgets.drawCenteredFittedString(poseStack, font, curPg + "/" + totPg, 27, 173, 26, 0.78F, 0.55F, 0x9CD6EE);
+        if (sync != null) {
+            String countStr = sync.boundVillages.size() + "/16";
+            MneraUiWidgets.drawCenteredFittedString(poseStack, font, countStr, 10, 25, 60, 0.85F, 0.60F, 0x5CEEFF);
+            if (sync.boundVillages.size() > RAIL_VISIBLE) {
+                int curPg = (railOffset / RAIL_VISIBLE) + 1;
+                int totPg = (sync.boundVillages.size() + RAIL_VISIBLE - 1) / RAIL_VISIBLE;
+                MneraUiWidgets.drawCenteredFittedString(poseStack, font, curPg + "/" + totPg, 27, 173, 26, 0.78F, 0.55F, 0x9CD6EE);
+            }
         }
 
-        if (sync.selectedVillage == null) {
+        if (sync == null || sync.selectedVillage == null) {
+            if (subTab == SUBTAB_SERVICES) {
+                MneraUiWidgets.drawCenteredFittedString(
+                        poseStack, font,
+                        MneraUiWidgets.translatableOrFallback("gui.mnera.services.header", "Commercial Services").getString(),
+                        80, 28, 156, 0.85F, 0.55F, 0x5CEEFF
+                );
+                renderRemoteServices(poseStack);
+                if (!activeFeedback.isEmpty()) {
+                    MneraUiWidgets.drawFittedStringScaled(
+                            poseStack, font, activeFeedback, 81, 187, 154, 0.76F, 0.48F, 0xFFE27A, false
+                    );
+                }
+                return;
+            }
             List<FormattedCharSequence> emptyLines = font.split(Component.translatable("gui.mnera.terminal.no_villages"), 148);
             for (int i = 0; i < Math.min(3, emptyLines.size()); i++) {
                 font.draw(poseStack, emptyLines.get(i), 84, 72 + i * 11, 0xFFCC66);
@@ -817,6 +1186,7 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
             case 1 -> renderRemoteStock(poseStack, v);
             case 2 -> renderRemoteCpi(poseStack, v);
             case 3 -> renderRemoteGrowth(poseStack, v);
+            case SUBTAB_SERVICES -> renderRemoteServices(poseStack);
         }
 
         // Bottom tactical footer (inside y=184..197 strip)
@@ -1087,6 +1457,127 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
         }
     }
 
+    private void renderRemoteServices(PoseStack poseStack) {
+        if (serviceSync == null || serviceSync.services.isEmpty()) {
+            MneraUiWidgets.drawCenteredFittedString(
+                    poseStack, font,
+                    MneraUiWidgets.translatableOrFallback("gui.mnera.services.tab", "Services").getString(),
+                    82, 60, 152, 0.80F, 0.54F, 0x5CEEFF
+            );
+            MneraUiWidgets.drawCenteredFittedString(
+                    poseStack, font,
+                    MneraUiWidgets.translatableOrFallback(
+                            "gui.mnera.services.empty",
+                            "No commercial services installed"
+                    ).getString(),
+                    82, 114, 152, 0.78F, 0.50F, 0x8CA2B8
+            );
+            return;
+        }
+
+        ServicePanelView view = serviceSync.panelView;
+        String titleStr = view != null && !view.titleKey().isBlank()
+                ? MneraUiWidgets.resolveServiceText(view.titleKey())
+                : serviceSync.selectedServiceId;
+        int hdrX = serviceSync.services.size() > 1 ? 94 : 82;
+        int hdrW = serviceSync.services.size() > 1 ? 128 : 152;
+        MneraUiWidgets.drawCenteredFittedString(poseStack, font, titleStr, hdrX, 60, hdrW, 0.80F, 0.52F, 0x7CF4FF);
+
+        if (view == null) {
+            return;
+        }
+
+        List<ServiceInput> inputs = collectServiceInputs(view);
+        List<ServiceButton> buttons = collectServiceButtons(view);
+        int btnCount = Math.min(MAX_SVC_BUTTONS, buttons.size());
+        int btnRows = btnCount == 0 ? 0 : (btnCount <= 2 ? 1 : 2);
+        int btnStartY = btnRows == 2 ? 152 : 166;
+        int inputCount = Math.min(MAX_SVC_INPUTS, inputs.size());
+        int inputBaseY = (btnRows == 0 ? 178 : (btnStartY - 3)) - inputCount * 14;
+        int contentMaxY = inputBaseY - 2;
+
+        int y = 75;
+        if (!view.subtitleText().isBlank() && y + 8 <= contentMaxY) {
+            MneraUiWidgets.drawFittedStringScaled(poseStack, font, view.subtitleText(), 82, y, 152, 0.70F, 0.46F, 0x9AC4DC, false);
+            y += 9;
+        }
+        if (!view.bannerMessageKey().isBlank() && y + 10 <= contentMaxY) {
+            int bg = view.bannerIsError() ? 0xFF3A1418 : 0xFF103326;
+            int fg = view.bannerIsError() ? 0xFFFF8A80 : 0xFF72FFB4;
+            GuiComponent.fill(poseStack, 81, y, 235, y + 10, bg);
+            MneraUiWidgets.drawFittedStringScaled(
+                    poseStack, font, MneraUiWidgets.resolveServiceText(view.bannerMessageKey()),
+                    83, y + 2, 148, 0.70F, 0.46F, fg & 0xFFFFFF, false
+            );
+            y += 12;
+        }
+
+        // KPI metrics 2-up tiles
+        List<ServiceMetric> metrics = collectServiceMetrics(view);
+        if (!metrics.isEmpty() && y + 16 <= contentMaxY) {
+            int shown = Math.min(4, metrics.size());
+            for (int i = 0; i < shown; i++) {
+                int col = i % 2;
+                int row = i / 2;
+                int ty = y + row * 18;
+                if (ty + 16 > contentMaxY) {
+                    break;
+                }
+                int tx = 81 + col * 78;
+                ServiceMetric m = metrics.get(i);
+                GuiComponent.fill(poseStack, tx, ty, tx + 76, ty + 16, 0xFF0E2132);
+                MneraUiWidgets.drawFittedStringScaled(
+                        poseStack, font, MneraUiWidgets.resolveServiceText(m.labelKey()),
+                        tx + 3, ty + 2, 70, 0.64F, 0.44F, 0x8CB8D0, false
+                );
+                int valCol = MneraUiWidgets.parseRgbHex(m.accentColorHex(), 0xFFE27A);
+                MneraUiWidgets.drawFittedStringScaled(
+                        poseStack, font, m.valueText(),
+                        tx + 3, ty + 9, 70, 0.72F, 0.48F, valCol, false
+                );
+            }
+            y += ((shown + 1) / 2) * 18 + 2;
+        }
+
+        // Data rows
+        for (ServiceRow r : collectServiceRows(view)) {
+            int rowH = r.subtitleText().isBlank() ? 11 : 17;
+            if (y + rowH > contentMaxY) {
+                break;
+            }
+            int bg = r.highlight() ? 0xFF132D42 : 0xFF0D1B2A;
+            GuiComponent.fill(poseStack, 81, y, 235, y + rowH - 1, bg);
+            int badgeW = r.rightBadgeText().isBlank() ? 0 : 44;
+            MneraUiWidgets.drawFittedStringScaled(
+                    poseStack, font, MneraUiWidgets.resolveServiceText(r.titleKey()),
+                    83, y + 2, 148 - badgeW, 0.72F, 0.48F, r.highlight() ? 0xFFE888 : 0xDCEEFF, false
+            );
+            if (!r.rightBadgeText().isBlank()) {
+                MneraUiWidgets.drawRightFittedString(
+                        poseStack, font, r.rightBadgeText(), 233, y + 2, 42, 0.70F, 0.46F, 0x6EF29E
+                );
+            }
+            if (!r.subtitleText().isBlank()) {
+                MneraUiWidgets.drawFittedStringScaled(
+                        poseStack, font, r.subtitleText(), 83, y + 9, 148, 0.62F, 0.44F, 0x8CA8C0, false
+                );
+            }
+            y += rowH;
+        }
+
+        // Labels next to text EditBox inputs
+        for (int i = 0; i < inputCount; i++) {
+            ServiceInput spec = svcInputSpecs[i];
+            if (spec != null && svcInputs[i].visible) {
+                int iy = inputBaseY + i * 14;
+                MneraUiWidgets.drawFittedStringScaled(
+                        poseStack, font, MneraUiWidgets.resolveServiceText(spec.labelKey()),
+                        81, iy + 2, 49, 0.70F, 0.46F, 0x9CE0F8, false
+                );
+            }
+        }
+    }
+
     private static String shortItemName(String itemId) {
         return MneraIds.localizedItemName(itemId, null);
     }
@@ -1219,6 +1710,18 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
             }
         }
 
+        if (subTab == SUBTAB_SERVICES && hoveredTips == null) {
+            for (int i = 0; i < MAX_SVC_BUTTONS; i++) {
+                ServiceButton spec = svcButtonSpecs[i];
+                if (spec != null && svcActionBtns[i] != null && svcActionBtns[i].visible
+                        && svcActionBtns[i].isHoveredOrFocused() && !spec.tooltipKey().isBlank()) {
+                    hoveredTips = List.of(Component.literal(MneraUiWidgets.resolveServiceText(spec.tooltipKey()))
+                            .withStyle(ChatFormatting.AQUA));
+                    break;
+                }
+            }
+        }
+
         if (!hovered.isEmpty()) {
             renderTooltip(poseStack, hovered, mouseX, mouseY);
         } else if (hoveredTips != null && !hoveredTips.isEmpty()) {
@@ -1235,5 +1738,22 @@ public class CommTerminalScreen extends AbstractContainerScreen<CommTerminalMenu
         } else {
             renderTooltip(poseStack, mouseX, mouseY);
         }
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            onClose();
+            return true;
+        }
+        if (subTab == SUBTAB_SERVICES) {
+            for (EditBox box : svcInputs) {
+                if (box != null && box.visible && box.isFocused()) {
+                    box.keyPressed(keyCode, scanCode, modifiers);
+                    return true;
+                }
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 }

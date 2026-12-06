@@ -24,13 +24,14 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
     private static final String GUI_TEX = "atm_machine";
     private static final CurrencyDenomination[] DENOMS = CurrencyDenomination.values();
 
-    private int rightTab = 0; // 0=Log, 1=Company, 2=Transfer
+    private int rightTab = 0; // 0=Log, 1=Company, 2=Transfer, 3=Services
     private int selectedDenomIdx = 5; // default X100
     private int logScroll = 0;
 
     private EditBox amountInput;
     private EditBox secondaryInput; // company name / invite code / transfer recipient
     private Button denomWithdrawBtn;
+    private final ServicePanelRenderer servicePanel = new ServicePanelRenderer();
 
     public AtmMachineScreen(AtmMachineMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 220, 214);
@@ -47,9 +48,18 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
         sendAction("REQUEST_SYNC", Map.of());
     }
 
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (rightTab == 3 && servicePanel.needsWidgetRebuild(menu.snapshot())) {
+            rebuildControls();
+        }
+    }
+
     private void rebuildControls() {
         clearWidgets();
         clearEditBoxes();
+        servicePanel.clearWidgets();
 
         // Top LCD quick switch Personal/Company button (160, 21, 48x12)
         addRenderableWidget(Button.builder(
@@ -122,21 +132,28 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
                 }
         ).bounds(leftPos + 93, topPos + 100, 12, 12).build());
 
-        // Right LCD 3 tabs (111, 56, 75x68) -> (112..185)
+        // Right LCD tabs (111, 56, 75x68) -> Buttons 7..9 keep exact QA indices; Button 10 = Services
         addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.log"), b -> {
             rightTab = 0;
             rebuildControls();
-        }).bounds(leftPos + 112, topPos + 57, 23, 11).build());
+        }).bounds(leftPos + 112, topPos + 57, 18, 11).build());
 
         addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.company"), b -> {
             rightTab = 1;
             rebuildControls();
-        }).bounds(leftPos + 136, topPos + 57, 25, 11).build());
+        }).bounds(leftPos + 131, topPos + 57, 19, 11).build());
 
         addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.send"), b -> {
             rightTab = 2;
             rebuildControls();
-        }).bounds(leftPos + 162, topPos + 57, 24, 11).build());
+        }).bounds(leftPos + 151, topPos + 57, 17, 11).build());
+
+        // Button 10: Declarative Commercial Services ("Services" / "商业服务") tab
+        addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.services"), b -> {
+            rightTab = 3;
+            rebuildControls();
+            sendAction("REQUEST_SYNC", Map.of());
+        }).bounds(leftPos + 169, topPos + 57, 17, 11).build());
 
         if (rightTab == 0) {
             addRenderableWidget(Button.builder(
@@ -188,6 +205,14 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
                     sendAction("TRANSFER", Map.of("recipient", rec, "amount", amt));
                 }
             }).bounds(leftPos + 113, topPos + 88, 71, 14).build());
+        } else if (rightTab == 3) {
+            servicePanel.buildInputWidgets(
+                    menu.snapshot(), font, leftPos, topPos, 112, 69, 74, 54, true,
+                    box -> {
+                        addTrackedEditBox(box);
+                        addRenderableWidget(box);
+                    }
+            );
         }
     }
 
@@ -308,13 +333,29 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
         } else if (rightTab == 2) {
             String hint = Component.translatable("gui.mnera.atm.amount_placeholder").getString();
             drawFitString(canvas, hint, 114, 106, 70, 0xFF8AA4BF);
+        } else if (rightTab == 3) {
+            servicePanel.paint(
+                    canvas, snap, 112, 69, 74, 54,
+                    mouseX - leftPos, mouseY - topPos, true, this::sendAction
+            );
         }
+    }
+
+    @Override
+    protected boolean handlePanelClick(double pmx, double pmy, int button, boolean shift) {
+        if (button == 0 && rightTab == 3) {
+            return servicePanel.handleClick(pmx, pmy);
+        }
+        return false;
     }
 
     @Override
     protected void paintOverlayTooltips(ScreenCanvas canvas, int mouseX, int mouseY) {
         int px = mouseX - leftPos;
         int py = mouseY - topPos;
+        if (rightTab == 3 && servicePanel.paintTooltips(canvas, px, py, mouseX, mouseY)) {
+            return;
+        }
         if (px >= 196 && px < 210 && py >= 56 && py < 86) {
             int eu = menu.storedEu();
             int maxEu = menu.maxEu();

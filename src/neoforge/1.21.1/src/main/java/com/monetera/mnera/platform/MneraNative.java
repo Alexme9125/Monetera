@@ -10,12 +10,16 @@ import com.monetera.mnera.village.SlotStack;
 import java.io.BufferedReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -41,6 +45,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.Resource;
@@ -74,6 +79,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.energy.IEnergyStorage;
@@ -230,6 +236,45 @@ public final class MneraNative {
         return key != null && itemOpt.get().builtInRegistryHolder().is(key);
     }
 
+    /** Returns {@code true} if the specified mod ID is loaded at runtime. */
+    public static boolean isModLoaded(String modId) {
+        if (modId == null || modId.isBlank()) {
+            return false;
+        }
+        try {
+            return ModList.get() != null && ModList.get().isLoaded(modId.trim().toLowerCase(Locale.ROOT));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Resolves all registered non-air item IDs belonging to {@code tagSpec} (expanding
+     * {@code c:}/{@code forge:} namespaces and cross-version renames).
+     */
+    public static Collection<String> findAllItemIdsForTag(String tagSpec) {
+        if (tagSpec == null || tagSpec.isBlank()) {
+            return List.of();
+        }
+        Set<String> out = new LinkedHashSet<>();
+        for (String candidate : CommonTagAliases.expandTagCandidates(tagSpec)) {
+            TagKey<Item> key = itemTagKey(candidate);
+            if (key == null) {
+                continue;
+            }
+            for (Holder<Item> holder : BuiltInRegistries.ITEM.getTagOrEmpty(key)) {
+                Item item = holder.value();
+                if (item != null && item != Items.AIR) {
+                    ResourceLocation itemKey = BuiltInRegistries.ITEM.getKey(item);
+                    if (itemKey != null) {
+                        out.add(itemKey.toString());
+                    }
+                }
+            }
+        }
+        return out.isEmpty() ? List.of() : Collections.unmodifiableList(new ArrayList<>(out));
+    }
+
     /**
      * Resolves the first registered non-air item ID belonging to {@code tagSpec} (expanding
      * {@code c:}/{@code forge:} namespaces and Forge 1.19.2 &harr; NeoForge 1.21+ renames).
@@ -354,8 +399,8 @@ public final class MneraNative {
         );
     }
 
-    /** Registers one C2S and one S2C payload on NeoForge 1.21.1. */
-    public static <C extends CustomPacketPayload, S extends CustomPacketPayload> void registerPayloads(
+    /** Registers C2S action and S2C GUI/catalog sync payloads on NeoForge 1.21.1. */
+    public static <C extends CustomPacketPayload, S extends CustomPacketPayload, K extends CustomPacketPayload> void registerPayloads(
             IEventBus modBus,
             Dist side,
             String protocolVersion,
@@ -364,12 +409,16 @@ public final class MneraNative {
             IPayloadHandler<C> c2sHandler,
             CustomPacketPayload.Type<S> s2cType,
             StreamCodec<RegistryFriendlyByteBuf, S> s2cCodec,
-            IPayloadHandler<S> s2cHandler
+            IPayloadHandler<S> s2cHandler,
+            CustomPacketPayload.Type<K> s2cCatalogType,
+            StreamCodec<RegistryFriendlyByteBuf, K> s2cCatalogCodec,
+            IPayloadHandler<K> s2cCatalogHandler
     ) {
         modBus.addListener(RegisterPayloadHandlersEvent.class, event -> {
             var registrar = event.registrar(protocolVersion).executesOn(HandlerThread.MAIN);
             registrar.playToServer(c2sType, c2sCodec, c2sHandler);
             registrar.playToClient(s2cType, s2cCodec, s2cHandler);
+            registrar.playToClient(s2cCatalogType, s2cCatalogCodec, s2cCatalogHandler);
         });
     }
 
@@ -381,6 +430,16 @@ public final class MneraNative {
     /** Sends a payload from server to a single player. */
     public static void sendToPlayer(ServerPlayer player, CustomPacketPayload payload) {
         PacketDistributor.sendToPlayer(player, payload);
+    }
+
+    /** Broadcasts a payload from server to every connected player. */
+    public static void sendToAllPlayers(MinecraftServer server, CustomPacketPayload payload) {
+        if (server == null || payload == null) {
+            return;
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            sendToPlayer(player, payload);
+        }
     }
 
     /** Registers block Item/Energy capabilities and CommTerminal Item Energy capability on 1.21.1. */
@@ -613,31 +672,74 @@ public final class MneraNative {
 
     private static Map<String, String> scanDatapackJson(ResourceManager manager) {
         Map<String, String> result = new LinkedHashMap<>();
-        String[] roots = {
-                "mint_recipes", "goods", "seasons", "levels", "workplaces",
-                "mnera/mint_recipes", "mnera/goods", "mnera/seasons", "mnera/levels", "mnera/workplaces"
+        String[] categories = {
+                "legal_tenders",
+                "categories",
+                "precursors",
+                "milestones",
+                "market_events",
+                "negotiation",
+                "upgrades",
+                "fuels",
+                "tag_goods",
+                "mint_recipes",
+                "goods",
+                "seasons",
+                "levels",
+                "workplaces"
         };
-        for (String root : roots) {
-            boolean builtInNamespaceOnly = !root.startsWith("mnera/");
-            Map<ResourceLocation, Resource> found = manager.listResources(
-                    root, rl -> rl.getPath().endsWith(".json")
-            );
-            List<ResourceLocation> keys = new ArrayList<>(found.keySet());
-            keys.sort(ResourceLocation::compareTo);
-            for (ResourceLocation id : keys) {
-                if (builtInNamespaceOnly && !MneraConstants.MOD_ID.equals(id.getNamespace())) {
-                    continue;
-                }
-                try (BufferedReader reader = found.get(id).openAsReader()) {
-                    String content = reader.lines().collect(Collectors.joining("\n"));
-                    String category = root.startsWith("mnera/") ? root.substring("mnera/".length()) : root;
-                    result.put(category + "|" + id, content);
-                } catch (Exception ex) {
-                    LOGGER.warn("Failed to read Mnera datapack resource {}: {}", id, ex.getMessage());
+        for (String category : categories) {
+            scanCategoryRoot(manager, category, category, true, result);
+            scanCategoryRoot(manager, "mnera/" + category, category, false, result);
+            if ("levels".equals(category)) {
+                // Support single-file data/mnera/levels.json and data/<ns>/mnera/levels.json
+                ResourceLocation builtInLevels = ResourceLocation.fromNamespaceAndPath(MneraConstants.MOD_ID, "levels.json");
+                manager.getResource(builtInLevels).ifPresent(res -> readResourceInto(result, "levels", builtInLevels, res));
+                Map<ResourceLocation, Resource> singleFiles = manager.listResources(
+                        "mnera", rl -> "mnera/levels.json".equals(rl.getPath())
+                );
+                List<ResourceLocation> singleKeys = new ArrayList<>(singleFiles.keySet());
+                singleKeys.sort(ResourceLocation::compareTo);
+                for (ResourceLocation id : singleKeys) {
+                    readResourceInto(result, "levels", id, singleFiles.get(id));
                 }
             }
         }
         return result;
+    }
+
+    private static void scanCategoryRoot(
+            ResourceManager manager,
+            String root,
+            String category,
+            boolean builtInNamespaceOnly,
+            Map<String, String> result
+    ) {
+        Map<ResourceLocation, Resource> found = manager.listResources(
+                root, rl -> rl.getPath().endsWith(".json")
+        );
+        List<ResourceLocation> keys = new ArrayList<>(found.keySet());
+        keys.sort(ResourceLocation::compareTo);
+        for (ResourceLocation id : keys) {
+            if (builtInNamespaceOnly && !MneraConstants.MOD_ID.equals(id.getNamespace())) {
+                continue;
+            }
+            readResourceInto(result, category, id, found.get(id));
+        }
+    }
+
+    private static void readResourceInto(
+            Map<String, String> result,
+            String category,
+            ResourceLocation id,
+            Resource resource
+    ) {
+        try (BufferedReader reader = resource.openAsReader()) {
+            String content = reader.lines().collect(Collectors.joining("\n"));
+            result.put(category + "|" + id, content);
+        } catch (Exception ex) {
+            LOGGER.warn("Failed to read Mnera datapack resource {}: {}", id, ex.getMessage());
+        }
     }
 
     // --- Villager & Entity Shims (net.minecraft.world.entity.npc.Villager in 1.21.1) ---

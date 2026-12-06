@@ -41,7 +41,7 @@ import net.minecraftforge.network.NetworkHooks;
 /**
  * Rechargeable Commerce Communication Terminal ({@code mnera:comm_terminal}):
  * stores up to 20,000 EU (80,000 FE), binds up to 16 Cooperation Hub villages,
- * exposes {@link ForgeCapabilities#ENERGY} for FE chargers, charges in ATM/Mint/IC2 chargers,
+ * exposes {@link ForgeCapabilities#ENERGY} for FE chargers, charges in ATM/Mint/Machinera chargers,
  * and opens remote trade/banking/macro-economy management even across unloaded chunks.
  */
 public class CommTerminalItem extends Item {
@@ -50,26 +50,41 @@ public class CommTerminalItem extends Item {
     public static final String TAG_BOUND_VILLAGES = "mnera_bound_villages";
     public static final String TAG_ACTIVE_INDEX = "mnera_active_village_idx";
 
+    // Cross-loader / modern NBT aliases compatible with NeoForge CustomData keys
+    public static final String ALT_TAG_ENERGY_EU = "energy_eu";
+    public static final String ALT_TAG_BOUND_VILLAGES = "bound_villages";
+    public static final String ALT_TAG_SELECTED_VILLAGE = "selected_village";
+    private static final String ALT_ENTRY_ID = "id";
+    private static final String ALT_ENTRY_NAME = "name";
+
     public CommTerminalItem(Properties properties) {
         super(properties);
     }
 
-    /** Returns stored energy in EU ({@code 0..20000}). */
+    /** Returns stored energy in EU ({@code 0..20000}), reading both legacy and modern NBT keys. */
     public static int getStoredEu(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !stack.hasTag()) {
             return 0;
         }
         CompoundTag tag = stack.getTag();
-        return tag == null ? 0 : Mth.clamp(tag.getInt(TAG_ENERGY_EU), 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        if (tag == null) {
+            return 0;
+        }
+        int raw = tag.contains(TAG_ENERGY_EU)
+                ? tag.getInt(TAG_ENERGY_EU)
+                : tag.getInt(ALT_TAG_ENERGY_EU);
+        return Mth.clamp(raw, 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
     }
 
-    /** Sets stored energy in EU clamped to {@code [0, 20000]}. */
+    /** Sets stored energy in EU clamped to {@code [0, 20000]} and mirrors modern NBT alias. */
     public static void setStoredEu(ItemStack stack, int eu) {
         if (stack == null || stack.isEmpty()) {
             return;
         }
         int clamped = Mth.clamp(eu, 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
-        stack.getOrCreateTag().putInt(TAG_ENERGY_EU, clamped);
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putInt(TAG_ENERGY_EU, clamped);
+        tag.putInt(ALT_TAG_ENERGY_EU, clamped);
     }
 
     /**
@@ -99,6 +114,19 @@ public class CommTerminalItem extends Item {
 
     /** Attempts to deduct the EU cost of {@code action}, returning {@code true} on success. */
     public static boolean consumeAction(ItemStack stack, TriModePowerMath.TerminalAction action) {
+        return consumeAction(stack, null, action);
+    }
+
+    /**
+     * Attempts to deduct the EU cost of {@code action}, returning {@code true} on success
+     * (free in Creative mode).
+     */
+    public static boolean consumeAction(
+            ItemStack stack, @Nullable Player player, TriModePowerMath.TerminalAction action
+    ) {
+        if (player != null && player.isCreative()) {
+            return true;
+        }
         int stored = getStoredEu(stack);
         long next = TriModePowerMath.consumeTerminalAction(stored, action);
         if (next < 0L) {
@@ -108,39 +136,104 @@ public class CommTerminalItem extends Item {
         return true;
     }
 
-    /** Returns the ordered list of bound village UUIDs stored on {@code stack}. */
+    /**
+     * Attempts to deduct an arbitrary positive EU cost (e.g. for addon commercial services),
+     * free in Creative mode.
+     */
+    public static boolean consumeEnergy(ItemStack stack, @Nullable Player player, int euCost) {
+        if (euCost <= 0 || (player != null && player.isCreative())) {
+            return true;
+        }
+        int stored = getStoredEu(stack);
+        if (stored < euCost) {
+            return false;
+        }
+        setStoredEu(stack, stored - euCost);
+        return true;
+    }
+
+    /** Returns the ordered list of bound village UUIDs stored on {@code stack} (supports legacy & modern NBT). */
     public static List<UUID> getBoundVillages(ItemStack stack) {
         List<UUID> list = new ArrayList<>();
         if (stack == null || stack.isEmpty() || !stack.hasTag()) {
             return list;
         }
         CompoundTag tag = stack.getTag();
-        if (tag == null || !tag.contains(TAG_BOUND_VILLAGES, Tag.TAG_LIST)) {
+        if (tag == null) {
             return list;
         }
-        ListTag nbtList = tag.getList(TAG_BOUND_VILLAGES, Tag.TAG_STRING);
-        for (int i = 0; i < nbtList.size(); i++) {
-            try {
-                list.add(UUID.fromString(nbtList.getString(i)));
-            } catch (IllegalArgumentException ignored) {
-                // Skip malformed entry
+        if (tag.contains(TAG_BOUND_VILLAGES, Tag.TAG_LIST)) {
+            ListTag nbtList = tag.getList(TAG_BOUND_VILLAGES, Tag.TAG_STRING);
+            for (int i = 0; i < nbtList.size(); i++) {
+                try {
+                    UUID id = UUID.fromString(nbtList.getString(i));
+                    if (!list.contains(id)) {
+                        list.add(id);
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // Skip malformed entry
+                }
+            }
+            return list;
+        }
+        if (tag.contains(ALT_TAG_BOUND_VILLAGES, Tag.TAG_LIST)) {
+            ListTag compoundList = tag.getList(ALT_TAG_BOUND_VILLAGES, Tag.TAG_COMPOUND);
+            for (int i = 0; i < compoundList.size(); i++) {
+                CompoundTag entry = compoundList.getCompound(i);
+                String raw = entry.getString(ALT_ENTRY_ID);
+                if (!raw.isBlank()) {
+                    try {
+                        UUID id = UUID.fromString(raw);
+                        if (!list.contains(id)) {
+                            list.add(id);
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                        // Skip malformed entry
+                    }
+                }
+            }
+            if (list.isEmpty()) {
+                ListTag stringList = tag.getList(ALT_TAG_BOUND_VILLAGES, Tag.TAG_STRING);
+                for (int i = 0; i < stringList.size(); i++) {
+                    try {
+                        UUID id = UUID.fromString(stringList.getString(i));
+                        if (!list.contains(id)) {
+                            list.add(id);
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                        // Skip malformed entry
+                    }
+                }
             }
         }
         return list;
     }
 
-    /** Saves the bound village UUID list onto {@code stack}. */
+    /** Saves the bound village UUID list onto {@code stack} in both legacy and modern formats. */
     public static void setBoundVillages(ItemStack stack, List<UUID> villages) {
         ListTag nbtList = new ListTag();
+        ListTag altList = new ListTag();
         int max = MneraRuntimeData.config().terminalMaxBoundVillages();
         for (int i = 0; i < villages.size() && i < max; i++) {
-            nbtList.add(StringTag.valueOf(villages.get(i).toString()));
+            String uuidStr = villages.get(i).toString();
+            nbtList.add(StringTag.valueOf(uuidStr));
+            CompoundTag entry = new CompoundTag();
+            entry.putString(ALT_ENTRY_ID, uuidStr);
+            entry.putString(ALT_ENTRY_NAME, "");
+            altList.add(entry);
         }
         CompoundTag tag = stack.getOrCreateTag();
         tag.put(TAG_BOUND_VILLAGES, nbtList);
+        tag.put(ALT_TAG_BOUND_VILLAGES, altList);
         int active = tag.getInt(TAG_ACTIVE_INDEX);
         if (active >= nbtList.size()) {
-            tag.putInt(TAG_ACTIVE_INDEX, Math.max(0, nbtList.size() - 1));
+            active = Math.max(0, nbtList.size() - 1);
+            tag.putInt(TAG_ACTIVE_INDEX, active);
+        }
+        if (active >= 0 && active < nbtList.size()) {
+            tag.putString(ALT_TAG_SELECTED_VILLAGE, nbtList.getString(active));
+        } else {
+            tag.remove(ALT_TAG_SELECTED_VILLAGE);
         }
     }
 
@@ -181,14 +274,38 @@ public class CommTerminalItem extends Item {
             return 0;
         }
         CompoundTag tag = stack.getTag();
-        return tag == null ? 0 : Math.max(0, tag.getInt(TAG_ACTIVE_INDEX));
+        if (tag == null) {
+            return 0;
+        }
+        if (tag.contains(TAG_ACTIVE_INDEX)) {
+            return Math.max(0, tag.getInt(TAG_ACTIVE_INDEX));
+        }
+        String selected = tag.getString(ALT_TAG_SELECTED_VILLAGE);
+        if (!selected.isBlank()) {
+            try {
+                UUID target = UUID.fromString(selected);
+                int idx = getBoundVillages(stack).indexOf(target);
+                if (idx >= 0) {
+                    return idx;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Fall back to index 0
+            }
+        }
+        return 0;
     }
 
     public static void setActiveIndex(ItemStack stack, int idx) {
         if (stack == null || stack.isEmpty()) {
             return;
         }
-        stack.getOrCreateTag().putInt(TAG_ACTIVE_INDEX, Math.max(0, idx));
+        int safeIdx = Math.max(0, idx);
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putInt(TAG_ACTIVE_INDEX, safeIdx);
+        List<UUID> bound = getBoundVillages(stack);
+        if (safeIdx < bound.size()) {
+            tag.putString(ALT_TAG_SELECTED_VILLAGE, bound.get(safeIdx).toString());
+        }
     }
 
     /**
@@ -255,7 +372,7 @@ public class CommTerminalItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-            if (!consumeAction(stack, TriModePowerMath.TerminalAction.OPEN_REMOTE_UI)) {
+            if (!consumeAction(stack, player, TriModePowerMath.TerminalAction.OPEN_REMOTE_UI)) {
                 serverPlayer.displayClientMessage(
                         Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED),
                         true

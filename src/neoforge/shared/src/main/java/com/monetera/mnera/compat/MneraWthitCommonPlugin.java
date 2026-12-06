@@ -1,9 +1,5 @@
 package com.monetera.mnera.compat;
 
-import com.monetera.mnera.blockentity.AtmMachineBlockEntity;
-import com.monetera.mnera.blockentity.CooperationHubBlockEntity;
-import com.monetera.mnera.blockentity.MintMachineBlockEntity;
-import com.monetera.mnera.blockentity.PrimitiveMintMachineBlockEntity;
 import mcp.mobius.waila.api.ICommonRegistrar;
 import mcp.mobius.waila.api.IDataProvider;
 import mcp.mobius.waila.api.IDataWriter;
@@ -16,17 +12,15 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * Shared NeoForge WTHIT common plugin syncing Cooperation Hub, Primitive Minting Machine,
- * Industrial Minting Machine, Industrial ATM, and Village Mayor telemetry across 1.21.1,
- * 26.1.2, and 26.2. Loaded exclusively by WTHIT via {@code wthit_plugins.json}.
+ * Industrial Minting Machine, Industrial ATM, Village Mayor, and dynamic
+ * {@link MneraTelemetryProvider} telemetry across 1.21.1, 26.1.2, and 26.2.
+ * Loaded exclusively by WTHIT via {@code wthit_plugins.json}.
  */
 public final class MneraWthitCommonPlugin implements IWailaCommonPlugin {
 
     @Override
     public void register(ICommonRegistrar registrar) {
-        registrar.blockData(BlockDataProvider.INSTANCE, CooperationHubBlockEntity.class);
-        registrar.blockData(BlockDataProvider.INSTANCE, PrimitiveMintMachineBlockEntity.class);
-        registrar.blockData(BlockDataProvider.INSTANCE, MintMachineBlockEntity.class);
-        registrar.blockData(BlockDataProvider.INSTANCE, AtmMachineBlockEntity.class);
+        registrar.blockData(BlockDataProvider.INSTANCE, BlockEntity.class);
         registrar.entityData(EntityDataProvider.INSTANCE, Entity.class);
     }
 

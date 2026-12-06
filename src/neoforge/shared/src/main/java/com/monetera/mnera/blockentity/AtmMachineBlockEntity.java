@@ -1,8 +1,8 @@
 package com.monetera.mnera.blockentity;
 
 import com.monetera.mnera.MneraRegistries;
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.compat.MheraSoftBridge;
-import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.item.CommTerminalItem;
 import com.monetera.mnera.menu.AtmMachineMenu;
@@ -379,7 +379,7 @@ public final class AtmMachineBlockEntity extends MneraBlockEntityBase
             return false;
         }
         if (slot == SLOT_DEPOSIT) {
-            return CurrencyDenomination.isLegalTender(MneraNative.itemId(stack));
+            return LegalTenderRegistry.global().isLegalTender(MneraNative.itemId(stack));
         }
         if (slot == SLOT_TERMINAL) {
             return stack.getItem() instanceof CommTerminalItem;
