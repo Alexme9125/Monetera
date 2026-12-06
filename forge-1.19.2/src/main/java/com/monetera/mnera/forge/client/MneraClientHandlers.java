@@ -1,8 +1,11 @@
 package com.monetera.mnera.forge.client;
 
+import com.monetera.mnera.forge.data.MneraRuntimeData;
 import com.monetera.mnera.forge.network.S2CAtmSyncPacket;
+import com.monetera.mnera.forge.network.S2CCatalogSyncPacket;
 import com.monetera.mnera.forge.network.S2CHubSyncPacket;
 import com.monetera.mnera.forge.network.S2CMayorSyncPacket;
+import com.monetera.mnera.forge.network.S2CServiceSyncPacket;
 import com.monetera.mnera.forge.network.S2CTerminalSyncPacket;
 import net.minecraft.client.Minecraft;
 
@@ -40,5 +43,18 @@ public final class MneraClientHandlers {
         if (mc.screen instanceof MayorNegotiationScreen screen) {
             screen.onSync(pkt);
         }
+    }
+
+    public static void handleServiceSync(S2CServiceSyncPacket pkt) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof AtmMachineScreen screen) {
+            screen.onServiceSync(pkt);
+        } else if (mc.screen instanceof CommTerminalScreen screen) {
+            screen.onServiceSync(pkt);
+        }
+    }
+
+    public static void handleCatalogSync(S2CCatalogSyncPacket pkt) {
+        MneraRuntimeData.applyClientCatalogSync(pkt.catalogJson);
     }
 }

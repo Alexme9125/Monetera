@@ -8,11 +8,14 @@ import com.monetera.mnera.village.WorkplaceSpec;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Public stable Java extension API for Monetera ({@code mnera}).
@@ -21,11 +24,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *   <li>Custom {@link TradeGood} catalog entries (including modded crops and fine foods)</li>
  *   <li>Custom {@link MintRecipe} metal/alloy minting recipes</li>
- *   <li>Custom {@link SeasonProvider} callbacks (e.g. Serene Seasons, Ecliptic Seasons, or custom calendar mods)</li>
- *   <li>Custom {@link IndustrialTierProvider} callbacks for modded technology progression detection</li>
+ *   <li>Custom {@link WorkplaceSpec} aided villager workplaces</li>
+ *   <li>Priority-ordered {@link SeasonProvider} callbacks (e.g. Serene Seasons, Ecliptic Seasons, or custom calendars)</li>
+ *   <li>Priority-ordered {@link IndustrialTierProvider} callbacks for modded technology progression detection</li>
  * </ul>
  *
- * <p>All methods are thread-safe and depend solely on pure Java 17 types.
+ * <p>All methods are thread-safe and depend solely on pure Java 17 types. Registrations made here
+ * reside in the persistent SPI/API layer ({@code built-in < SPI/API < datapack < config}) so they
+ * survive datapack {@code /reload} cycles while remaining overridable by server administrators.
  */
 public final class MneraRegistryApi {
 
@@ -55,24 +61,40 @@ public final class MneraRegistryApi {
          * if this provider does not recognize the item as a progression milestone.
          *
          * @param itemId lowercase item or block registry ID
-         * @param mheraLoaded whether Machinera ({@code ic2}) is loaded
+         * @param mheraLoaded whether Machinera ({@code mhera}) is loaded
          * @return detected tier (never {@code null}; {@code null} is treated as {@link IndustrialTier#TIER_0})
          */
         IndustrialTier detectTier(String itemId, boolean mheraLoaded);
     }
 
+    private record OrderedProvider<T>(String id, int priority, long sequence, T provider) {
+    }
+
+    private static final Comparator<OrderedProvider<?>> ORDERED_COMPARATOR = Comparator
+            .<OrderedProvider<?>>comparingInt(OrderedProvider::priority)
+            .thenComparingLong(OrderedProvider::sequence)
+            .thenComparing(OrderedProvider::id);
+
+    private static final AtomicLong SEQUENCE = new AtomicLong(0L);
     private static final Map<String, TradeGood> CUSTOM_GOODS = new ConcurrentHashMap<>();
     private static final Map<String, MintRecipe> CUSTOM_MINT_RECIPES = new ConcurrentHashMap<>();
     private static final Map<String, WorkplaceSpec> CUSTOM_WORKPLACES = new ConcurrentHashMap<>();
-    private static final Map<String, SeasonProvider> SEASON_PROVIDERS = new ConcurrentHashMap<>();
-    private static final Map<String, IndustrialTierProvider> TIER_PROVIDERS = new ConcurrentHashMap<>();
+
+    private static final Object SEASON_LOCK = new Object();
+    private static final Map<String, OrderedProvider<SeasonProvider>> SEASON_PROVIDER_MAP = new LinkedHashMap<>();
+    private static volatile List<OrderedProvider<SeasonProvider>> SEASON_PROVIDERS_SORTED = List.of();
+
+    private static final Object TIER_LOCK = new Object();
+    private static final Map<String, OrderedProvider<IndustrialTierProvider>> TIER_PROVIDER_MAP = new LinkedHashMap<>();
+    private static volatile List<OrderedProvider<IndustrialTierProvider>> TIER_PROVIDERS_SORTED = List.of();
 
     private MneraRegistryApi() {
     }
 
     /**
      * Registers or replaces a custom {@link TradeGood} that will automatically be merged
-     * into {@link com.monetera.mnera.core.GoodsCatalog#getAvailableGoods}.
+     * into {@link com.monetera.mnera.core.GoodsCatalog} ({@code getById}, {@code findByItemId},
+     * {@code allGoods}, and {@code getAvailableGoods}).
      *
      * @param good trade good definition
      */
@@ -131,17 +153,34 @@ public final class MneraRegistryApi {
     }
 
     /**
-     * Registers a named {@link SeasonProvider} callback.
+     * Registers a named {@link SeasonProvider} callback at default priority {@code 0}.
      *
      * @param providerId unique provider identifier (e.g. {@code "sereneseasons"})
      * @param provider season provider callback
      */
     public static void registerSeasonProvider(String providerId, SeasonProvider provider) {
+        registerSeasonProvider(providerId, 0, provider);
+    }
+
+    /**
+     * Registers a named {@link SeasonProvider} callback with an explicit deterministic priority
+     * (lower values are consulted earlier; ties break deterministically by registration order).
+     *
+     * @param providerId unique provider identifier
+     * @param priority evaluation priority (lower runs first)
+     * @param provider season provider callback
+     */
+    public static void registerSeasonProvider(String providerId, int priority, SeasonProvider provider) {
         if (providerId == null || providerId.isBlank()) {
             throw new IllegalArgumentException("providerId must not be blank");
         }
         Objects.requireNonNull(provider, "provider must not be null");
-        SEASON_PROVIDERS.put(providerId.trim(), provider);
+        String norm = providerId.trim();
+        synchronized (SEASON_LOCK) {
+            SEASON_PROVIDER_MAP.put(
+                    norm, new OrderedProvider<>(norm, priority, SEQUENCE.incrementAndGet(), provider));
+            rebuildSeasonSnapshot();
+        }
     }
 
     /**
@@ -151,19 +190,43 @@ public final class MneraRegistryApi {
      * @return {@code true} if removed
      */
     public static boolean unregisterSeasonProvider(String providerId) {
-        return providerId != null && SEASON_PROVIDERS.remove(providerId.trim()) != null;
+        if (providerId == null || providerId.isBlank()) {
+            return false;
+        }
+        synchronized (SEASON_LOCK) {
+            boolean removed = SEASON_PROVIDER_MAP.remove(providerId.trim()) != null;
+            if (removed) {
+                rebuildSeasonSnapshot();
+            }
+            return removed;
+        }
+    }
+
+    /**
+     * Returns registered {@link SeasonProvider} IDs in deterministic evaluation priority order.
+     *
+     * @return unmodifiable ordered list of provider IDs
+     */
+    public static List<String> getRegisteredSeasonProviderIds() {
+        List<OrderedProvider<SeasonProvider>> snap = SEASON_PROVIDERS_SORTED;
+        List<String> ids = new ArrayList<>(snap.size());
+        for (OrderedProvider<SeasonProvider> entry : snap) {
+            ids.add(entry.id());
+        }
+        return Collections.unmodifiableList(ids);
     }
 
     /**
      * Resolves the current {@link Season} for {@code dimensionId} by consulting all registered
-     * {@link SeasonProvider}s and returning the first active (non-{@link Season#NONE}) season.
+     * {@link SeasonProvider}s in deterministic ascending priority order and returning the first
+     * active (non-{@link Season#NONE}) season.
      *
      * @param dimensionId dimension registry key (e.g. {@code "minecraft:overworld"})
      * @return active season, or {@link Season#NONE} if no provider reports one
      */
     public static Season resolveSeason(String dimensionId) {
-        for (SeasonProvider provider : SEASON_PROVIDERS.values()) {
-            Season season = provider.currentSeason(dimensionId);
+        for (OrderedProvider<SeasonProvider> entry : SEASON_PROVIDERS_SORTED) {
+            Season season = entry.provider().currentSeason(dimensionId);
             if (season != null && season.isActive()) {
                 return season;
             }
@@ -172,17 +235,35 @@ public final class MneraRegistryApi {
     }
 
     /**
-     * Registers a named {@link IndustrialTierProvider} callback for custom tech-mod milestones.
+     * Registers a named {@link IndustrialTierProvider} callback at default priority {@code 0}.
      *
      * @param providerId unique provider identifier (e.g. {@code "mekanism"})
      * @param provider tier provider callback
      */
     public static void registerIndustrialTierProvider(String providerId, IndustrialTierProvider provider) {
+        registerIndustrialTierProvider(providerId, 0, provider);
+    }
+
+    /**
+     * Registers a named {@link IndustrialTierProvider} callback with an explicit deterministic
+     * priority (lower values execute earlier).
+     *
+     * @param providerId unique provider identifier
+     * @param priority evaluation priority (lower runs first)
+     * @param provider tier provider callback
+     */
+    public static void registerIndustrialTierProvider(
+            String providerId, int priority, IndustrialTierProvider provider) {
         if (providerId == null || providerId.isBlank()) {
             throw new IllegalArgumentException("providerId must not be blank");
         }
         Objects.requireNonNull(provider, "provider must not be null");
-        TIER_PROVIDERS.put(providerId.trim(), provider);
+        String norm = providerId.trim();
+        synchronized (TIER_LOCK) {
+            TIER_PROVIDER_MAP.put(
+                    norm, new OrderedProvider<>(norm, priority, SEQUENCE.incrementAndGet(), provider));
+            rebuildTierSnapshot();
+        }
     }
 
     /**
@@ -192,21 +273,44 @@ public final class MneraRegistryApi {
      * @return {@code true} if removed
      */
     public static boolean unregisterIndustrialTierProvider(String providerId) {
-        return providerId != null && TIER_PROVIDERS.remove(providerId.trim()) != null;
+        if (providerId == null || providerId.isBlank()) {
+            return false;
+        }
+        synchronized (TIER_LOCK) {
+            boolean removed = TIER_PROVIDER_MAP.remove(providerId.trim()) != null;
+            if (removed) {
+                rebuildTierSnapshot();
+            }
+            return removed;
+        }
+    }
+
+    /**
+     * Returns registered {@link IndustrialTierProvider} IDs in deterministic evaluation priority order.
+     *
+     * @return unmodifiable ordered list of provider IDs
+     */
+    public static List<String> getRegisteredIndustrialTierProviderIds() {
+        List<OrderedProvider<IndustrialTierProvider>> snap = TIER_PROVIDERS_SORTED;
+        List<String> ids = new ArrayList<>(snap.size());
+        for (OrderedProvider<IndustrialTierProvider> entry : snap) {
+            ids.add(entry.id());
+        }
+        return Collections.unmodifiableList(ids);
     }
 
     /**
      * Resolves the highest {@link IndustrialTier} reported across all registered
-     * {@link IndustrialTierProvider}s for the given item/block ID.
+     * {@link IndustrialTierProvider}s in deterministic priority order for the given item/block ID.
      *
      * @param itemId item or block registry ID
-     * @param mheraLoaded whether IC2 is installed
+     * @param mheraLoaded whether Machinera ({@code mhera}) is installed
      * @return highest tier reported, or {@link IndustrialTier#TIER_0}
      */
     public static IndustrialTier resolveIndustrialTier(String itemId, boolean mheraLoaded) {
         IndustrialTier best = IndustrialTier.TIER_0;
-        for (IndustrialTierProvider provider : TIER_PROVIDERS.values()) {
-            IndustrialTier detected = provider.detectTier(itemId, mheraLoaded);
+        for (OrderedProvider<IndustrialTierProvider> entry : TIER_PROVIDERS_SORTED) {
+            IndustrialTier detected = entry.provider().detectTier(itemId, mheraLoaded);
             if (detected != null && detected.level() > best.level()) {
                 best = detected;
             }
@@ -216,7 +320,7 @@ public final class MneraRegistryApi {
 
     /**
      * Registers or replaces a custom aided {@link WorkplaceSpec} that will automatically be merged
-     * into {@link com.monetera.mnera.village.WorkplaceCatalog#getAvailableWorkplaces}.
+     * into {@link com.monetera.mnera.village.WorkplaceCatalog}.
      *
      * @param spec workplace definition
      */
@@ -248,13 +352,31 @@ public final class MneraRegistryApi {
     }
 
     /**
-     * Clears all API-registered entries. Intended for test isolation and server reload lifecycles.
+     * Clears all API-registered entries. Intended for test isolation and full lifecycle resets.
      */
     public static void reset() {
         CUSTOM_GOODS.clear();
         CUSTOM_MINT_RECIPES.clear();
         CUSTOM_WORKPLACES.clear();
-        SEASON_PROVIDERS.clear();
-        TIER_PROVIDERS.clear();
+        synchronized (SEASON_LOCK) {
+            SEASON_PROVIDER_MAP.clear();
+            SEASON_PROVIDERS_SORTED = List.of();
+        }
+        synchronized (TIER_LOCK) {
+            TIER_PROVIDER_MAP.clear();
+            TIER_PROVIDERS_SORTED = List.of();
+        }
+    }
+
+    private static void rebuildSeasonSnapshot() {
+        List<OrderedProvider<SeasonProvider>> sorted = new ArrayList<>(SEASON_PROVIDER_MAP.values());
+        sorted.sort(ORDERED_COMPARATOR);
+        SEASON_PROVIDERS_SORTED = Collections.unmodifiableList(sorted);
+    }
+
+    private static void rebuildTierSnapshot() {
+        List<OrderedProvider<IndustrialTierProvider>> sorted = new ArrayList<>(TIER_PROVIDER_MAP.values());
+        sorted.sort(ORDERED_COMPARATOR);
+        TIER_PROVIDERS_SORTED = Collections.unmodifiableList(sorted);
     }
 }

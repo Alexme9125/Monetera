@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.block;
 
+import com.monetera.mnera.api.commerce.FuelRegistry;
 import com.monetera.mnera.core.MintRecipe;
 import com.monetera.mnera.core.MintRecipeRegistry;
 import com.monetera.mnera.core.TriModePowerMath;
@@ -117,7 +118,7 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
                 || stack.getItem() instanceof CommTerminalItem) {
             return 0;
         }
-        int tableTicks = TriModePowerMath.primitiveBurnTicks(MneraIds.itemId(stack));
+        int tableTicks = FuelRegistry.global().getPrimitiveBurnTicks(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
         if (tableTicks > 0) {
             return tableTicks;
         }
@@ -237,9 +238,17 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
             } else {
                 existingOut.grow(outputSample.getCount());
             }
-            // Inject newly minted currency face value into Global Money Supply
+            // Inject newly minted currency face value into Global Money Supply (with CurrencyMintEvent hooks)
             MoneteraForgeSavedData data = MoneteraForgeSavedData.get(level);
-            data.economy().recordMinting(recipe.totalFaceValue());
+            data.economy().recordMinting(
+                    recipe,
+                    MneraIds.itemId(outputSample),
+                    outputSample.getCount(),
+                    recipe.totalFaceValue(),
+                    true,
+                    null,
+                    level.getGameTime()
+            );
             data.setDirty();
         }
         setChanged();
@@ -277,9 +286,12 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
     }
 
     private ItemStack resolveOutputStack(MintRecipe recipe) {
-        String id = recipe.outputItemId(MheraBridge.isLoaded());
+        String id = recipe.outputItemId(mod -> ModList.get() != null && ModList.get().isLoaded(mod));
         Item item = MneraIds.getItem(id);
         if (item == null) {
+            item = MneraIds.getItem(recipe.outputTender().primaryItemId());
+        }
+        if (item == null && recipe.outputDenomination() != null) {
             item = MneraIds.getItem(recipe.outputDenomination().mneraItemId());
         }
         return item == null ? ItemStack.EMPTY : new ItemStack(item, recipe.outputCount());

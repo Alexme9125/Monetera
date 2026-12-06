@@ -5,7 +5,7 @@ import com.monetera.mnera.menu.CommTerminalMenu;
 import com.monetera.mnera.menu.CooperationHubMenu;
 import com.monetera.mnera.menu.MayorNegotiationMenu;
 import com.monetera.mnera.platform.MneraNative;
-import com.monetera.mnera.world.MneraWorldManager;
+import com.monetera.mnera.world.MneraDataLoader;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -14,16 +14,17 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * Registers and routes Mnera C2S action packets and S2C GUI synchronization packets.
+ * Registers and routes Monetera C2S action packets, S2C GUI synchronization packets,
+ * and S2C multiplayer catalog synchronization packets.
  */
 public final class MneraNetwork {
 
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "3";
 
     private MneraNetwork() {
     }
 
-    /** Registers payloads on the mod event bus across NeoForge 1.21.1 and 26.x. */
+    /** Registers all payloads on the mod event bus across NeoForge 1.21.1, 26.1.2, and 26.2. */
     public static void install(IEventBus modBus, Dist side) {
         MneraNative.registerPayloads(
                 modBus,
@@ -34,7 +35,10 @@ public final class MneraNetwork {
                 MneraNetwork::handleServerAction,
                 MneraSyncPayload.TYPE,
                 MneraSyncPayload.STREAM_CODEC,
-                MneraNetwork::handleClientSync
+                MneraNetwork::handleClientSync,
+                MneraCatalogSyncPayload.TYPE,
+                MneraCatalogSyncPayload.STREAM_CODEC,
+                MneraNetwork::handleClientCatalogSync
         );
     }
 
@@ -45,7 +49,7 @@ public final class MneraNetwork {
         if (!(player.level() instanceof ServerLevel level)) {
             return;
         }
-        MneraWorldManager.handleActionPayload(player, level, payload);
+        MneraActionRegistry.dispatch(player, level, payload);
     }
 
     private static void handleClientSync(MneraSyncPayload payload, IPayloadContext context) {
@@ -76,6 +80,12 @@ public final class MneraNetwork {
             }
             default -> {
             }
+        }
+    }
+
+    private static void handleClientCatalogSync(MneraCatalogSyncPayload payload, IPayloadContext context) {
+        if (payload != null) {
+            MneraDataLoader.applyClientCatalogSync(payload.catalogJson());
         }
     }
 }

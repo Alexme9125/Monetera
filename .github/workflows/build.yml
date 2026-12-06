@@ -39,10 +39,10 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Fetch compileOnly Machinera v3.0.0 reference JARs
+      - name: Fetch compileOnly Machinera v3.0.0-hotfix reference JARs
         run: |
           mkdir -p .mhera-deps
-          BASE="https://github.com/spectrum527/Machinera/releases/download/v3.0.0"
+          BASE="https://github.com/spectrum527/Machinera/releases/download/v3.0.0-hotfix"
           curl -fsSL -o .mhera-deps/mhera-forge-1.19.2-3.0.0.jar    "$BASE/mhera-forge-1.19.2-3.0.0.jar"
           curl -fsSL -o .mhera-deps/mhera-neoforge-1.21.1-3.0.0.jar "$BASE/mhera-neoforge-1.21.1-3.0.0.jar"
           curl -fsSL -o .mhera-deps/mhera-neoforge-26.1.2-3.0.0.jar "$BASE/mhera-neoforge-26.1.2-3.0.0.jar"

@@ -3,23 +3,30 @@ package com.monetera.mnera.client;
 import com.monetera.mnera.MneraConstants;
 import com.monetera.mnera.MneraRegistries;
 import com.monetera.mnera.item.CommTerminalItem;
+import com.monetera.mnera.world.MneraDataLoader;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * NeoForge 1.21.1 client setup registering all 5 Mnera menu screens and
- * {@code mnera:comm_terminal} item model predicates ({@code mnera:empty} & {@code mnera:charged}).
+ * NeoForge 1.21.1 client setup registering all 6 Monetera menu screens,
+ * {@code mnera:comm_terminal} item model predicates ({@code mnera:empty} &amp; {@code mnera:charged}),
+ * and client catalog sync cleanup on server disconnect.
  */
 public final class MneraClientSetup {
 
     private MneraClientSetup() {
     }
 
-    /** Installs client-only mod event bus listeners on 1.21.1. */
+    /** Installs client-only mod and game event bus listeners on 1.21.1. */
     public static void install(IEventBus modBus) {
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class,
+                event -> MneraDataLoader.clearClientCatalogSync());
+
         modBus.addListener(RegisterMenuScreensEvent.class, event -> {
             event.register(MneraRegistries.PRIMITIVE_MINT_MACHINE_MENU.get(), PrimitiveMintMachineScreen::new);
             event.register(MneraRegistries.MINT_MACHINE_MENU.get(), MintMachineScreen::new);

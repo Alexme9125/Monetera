@@ -1,9 +1,5 @@
 package com.monetera.mnera.compat;
 
-import com.monetera.mnera.block.AtmMachineBlock;
-import com.monetera.mnera.block.CooperationHubBlock;
-import com.monetera.mnera.block.MintMachineBlock;
-import com.monetera.mnera.block.PrimitiveMintMachineBlock;
 import mcp.mobius.waila.api.IBlockAccessor;
 import mcp.mobius.waila.api.IBlockComponentProvider;
 import mcp.mobius.waila.api.IClientRegistrar;
@@ -14,20 +10,19 @@ import mcp.mobius.waila.api.ITooltip;
 import mcp.mobius.waila.api.IWailaClientPlugin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Block;
 
 /**
  * Shared NeoForge WTHIT client plugin rendering Cooperation Hub, Primitive Minting Machine,
- * Industrial Minting Machine, Industrial ATM, and Village Mayor telemetry across 1.21.1,
- * 26.1.2, and 26.2. Loaded exclusively by WTHIT via {@code wthit_plugins.json}.
+ * Industrial Minting Machine, Industrial ATM, Village Mayor, and dynamic
+ * {@link MneraTelemetryProvider} telemetry across 1.21.1, 26.1.2, and 26.2.
+ * Loaded exclusively by WTHIT via {@code wthit_plugins.json}.
  */
 public final class MneraWthitClientPlugin implements IWailaClientPlugin {
 
     @Override
     public void register(IClientRegistrar registrar) {
-        registrar.body(BlockComponentProvider.INSTANCE, CooperationHubBlock.class);
-        registrar.body(BlockComponentProvider.INSTANCE, PrimitiveMintMachineBlock.class);
-        registrar.body(BlockComponentProvider.INSTANCE, MintMachineBlock.class);
-        registrar.body(BlockComponentProvider.INSTANCE, AtmMachineBlock.class);
+        registrar.body(BlockComponentProvider.INSTANCE, Block.class);
         registrar.body(EntityComponentProvider.INSTANCE, Entity.class);
     }
 

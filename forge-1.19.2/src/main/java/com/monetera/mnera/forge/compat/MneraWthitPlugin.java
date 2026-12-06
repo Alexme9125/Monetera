@@ -1,13 +1,5 @@
 package com.monetera.mnera.forge.compat;
 
-import com.monetera.mnera.forge.block.AtmMachineBlock;
-import com.monetera.mnera.forge.block.AtmMachineBlockEntity;
-import com.monetera.mnera.forge.block.CooperationHubBlock;
-import com.monetera.mnera.forge.block.CooperationHubBlockEntity;
-import com.monetera.mnera.forge.block.MintMachineBlock;
-import com.monetera.mnera.forge.block.MintMachineBlockEntity;
-import com.monetera.mnera.forge.block.PrimitiveMintMachineBlock;
-import com.monetera.mnera.forge.block.PrimitiveMintMachineBlockEntity;
 import mcp.mobius.waila.api.IBlockAccessor;
 import mcp.mobius.waila.api.IBlockComponentProvider;
 import mcp.mobius.waila.api.IClientRegistrar;
@@ -23,31 +15,29 @@ import mcp.mobius.waila.api.IWailaClientPlugin;
 import mcp.mobius.waila.api.IWailaCommonPlugin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * Optional soft integration with WTHIT ({@code wthit}) on Forge 1.19.2, registered via
  * {@code wthit_plugins.json} and loaded exclusively when WTHIT is installed.
+ *
+ * <p>Dynamically probes Monetera machines, Cooperation Hubs, Village Mayors, and any third-party
+ * {@link MneraTelemetryProvider} block entities or contributors.
  */
 public final class MneraWthitPlugin implements IWailaCommonPlugin, IWailaClientPlugin {
 
     @Override
     public void register(ICommonRegistrar registrar) {
-        registrar.blockData(BlockDataProvider.INSTANCE, CooperationHubBlockEntity.class);
-        registrar.blockData(BlockDataProvider.INSTANCE, PrimitiveMintMachineBlockEntity.class);
-        registrar.blockData(BlockDataProvider.INSTANCE, MintMachineBlockEntity.class);
-        registrar.blockData(BlockDataProvider.INSTANCE, AtmMachineBlockEntity.class);
-        registrar.entityData(MayorDataProvider.INSTANCE, Villager.class);
+        registrar.blockData(BlockDataProvider.INSTANCE, BlockEntity.class);
+        registrar.entityData(EntityDataProvider.INSTANCE, Entity.class);
     }
 
     @Override
     public void register(IClientRegistrar registrar) {
-        registrar.body(BlockComponentProvider.INSTANCE, CooperationHubBlock.class);
-        registrar.body(BlockComponentProvider.INSTANCE, PrimitiveMintMachineBlock.class);
-        registrar.body(BlockComponentProvider.INSTANCE, MintMachineBlock.class);
-        registrar.body(BlockComponentProvider.INSTANCE, AtmMachineBlock.class);
-        registrar.body(MayorComponentProvider.INSTANCE, Villager.class);
+        registrar.body(BlockComponentProvider.INSTANCE, Block.class);
+        registrar.body(EntityComponentProvider.INSTANCE, Entity.class);
     }
 
     private enum BlockDataProvider implements IDataProvider<BlockEntity> {
@@ -78,24 +68,24 @@ public final class MneraWthitPlugin implements IWailaCommonPlugin, IWailaClientP
         }
     }
 
-    private enum MayorDataProvider implements IDataProvider<Villager> {
+    private enum EntityDataProvider implements IDataProvider<Entity> {
         INSTANCE;
 
         @Override
         public void appendData(
                 IDataWriter data,
-                IServerAccessor<Villager> accessor,
+                IServerAccessor<Entity> accessor,
                 IPluginConfig config
         ) {
-            Villager villager = accessor.getTarget();
+            Entity entity = accessor.getTarget();
             ServerLevel serverLevel = accessor.getLevel();
-            if (villager != null && serverLevel != null) {
-                MneraProbeHelper.writeEntityData(data.raw(), serverLevel, villager);
+            if (entity != null && serverLevel != null) {
+                MneraProbeHelper.writeEntityData(data.raw(), serverLevel, entity);
             }
         }
     }
 
-    private enum MayorComponentProvider implements IEntityComponentProvider {
+    private enum EntityComponentProvider implements IEntityComponentProvider {
         INSTANCE;
 
         @Override

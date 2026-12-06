@@ -1,9 +1,18 @@
 package com.monetera.mnera.world;
 
+import com.monetera.mnera.api.currency.MintArbitrageRegistry;
+import com.monetera.mnera.api.event.EconomyEventBus;
+import com.monetera.mnera.api.ledger.LedgerService;
+import com.monetera.mnera.api.ledger.VillageAccountAdapter;
+import com.monetera.mnera.api.market.MacroEventRegistry;
+import com.monetera.mnera.api.market.PricingPipeline;
+import com.monetera.mnera.api.peripheral.CommercialPeripheralApi;
+import com.monetera.mnera.api.peripheral.DefaultCommercialPeripheralApi;
 import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
+import com.monetera.mnera.platform.MneraNative;
 import com.monetera.mnera.platform.MneraNbt;
 import com.monetera.mnera.platform.MneraSavedDataBase;
 import com.monetera.mnera.village.Aabb3i;
@@ -21,6 +30,7 @@ import com.monetera.mnera.village.SlotStack;
 import com.monetera.mnera.village.SpawnMarker;
 import com.monetera.mnera.village.SupplyCycleClock;
 import com.monetera.mnera.village.VillageEmploymentStats;
+import com.monetera.mnera.village.VillageLevelTable;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.VillageTradeOrder;
 import com.monetera.mnera.village.WorkplaceArchetype;
@@ -67,6 +77,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
     private final Map<UUID, VillageRecord> villages = new LinkedHashMap<>();
     private final Map<String, Map<Long, Set<Long>>> playerPlacedByDimension = new HashMap<>();
     private long lastUpkeepDay = -1L;
+    private transient LedgerService ledgerService;
 
     public MoneteraSavedData() {
     }
@@ -77,7 +88,48 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
 
     public MacroEconomyEngine economy() {
         economy.setConfig(MneraDataLoader.config());
+        economy.setLevelTable(VillageLevelTable.active());
+        economy.setGoodsCatalog(MneraDataLoader.goodsCatalog());
+        economy.setMintRecipeRegistry(MneraDataLoader.mintRecipes(), MneraNative::itemIdHasTag);
+        economy.setMintArbitrageRegistry(MintArbitrageRegistry.global());
+        economy.setPricingPipeline(PricingPipeline.global());
+        economy.setMacroEventRegistry(MacroEventRegistry.global());
+        economy.setEventBus(EconomyEventBus.global());
         return economy;
+    }
+
+    /** Returns the strong-conservation {@link LedgerService} bound to live bank, economy, and villages. */
+    public LedgerService ledgerService() {
+        if (ledgerService == null) {
+            ledgerService = new LedgerService(bank, economy(), VillageAccountAdapter.fromMap(villages));
+        }
+        return ledgerService;
+    }
+
+    /** Returns a read/write {@link CommercialPeripheralApi} facade for Computera / addon peripherals. */
+    public CommercialPeripheralApi peripheralApi() {
+        return new DefaultCommercialPeripheralApi(
+                economy(),
+                MneraDataLoader.goodsCatalog(),
+                bank,
+                ledgerService(),
+                () -> villages,
+                null
+        );
+    }
+
+    /** Re-synchronizes bank/custom/village totals and partnered village count into {@link MacroEconomyEngine}. */
+    public void syncMacroAccountTotals() {
+        long villageTotal = 0L;
+        int partnered = 0;
+        for (VillageRecord v : villages.values()) {
+            if (v.isPartnered()) {
+                partnered++;
+            }
+            long bal = v.getVillageBalance();
+            villageTotal = Long.MAX_VALUE - villageTotal < bal ? Long.MAX_VALUE : villageTotal + bal;
+        }
+        economy().syncAccountTotals(bank.getTotalCombinedBalance(), villageTotal, Math.max(1, partnered));
     }
 
     public IndustrialTier.Tracker industrialTiers() {
@@ -187,6 +239,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         putLargeString(root, "bank_json", bank.toJson());
         putLargeString(root, "economy_json", economy.toJson());
         putLargeString(root, "tiers_json", JsonLite.toJson(industrialTiers.toDataMap()));
+        putLargeString(root, "active_market_events_json", JsonLite.toJson(MacroEventRegistry.global().toActiveEventsDataList()));
         root.putLong("last_upkeep_day", lastUpkeepDay);
 
         ListTag villageList = new ListTag();
@@ -248,6 +301,19 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                 LOGGER.warn("Failed to load Mnera IndustrialTier tracker: {}", ex.getMessage());
             }
         }
+        String activeEventsJson = getLargeString(root, "active_market_events_json");
+        if (!activeEventsJson.isBlank()) {
+            try {
+                List<Object> parsedEvents = JsonLite.asArray(JsonLite.parse(activeEventsJson));
+                MacroEventRegistry.global().loadActiveEventsFromDataList(parsedEvents);
+            } catch (Exception ex) {
+                LOGGER.warn("Failed to load Monetera active market events: {}", ex.getMessage());
+                MacroEventRegistry.global().clearActiveEvents();
+            }
+        } else {
+            MacroEventRegistry.global().clearActiveEvents();
+        }
+        data.ledgerService = null;
         data.lastUpkeepDay = MneraNbt.getLong(root, "last_upkeep_day", -1L);
 
         for (CompoundTag vTag : MneraNbt.getCompoundList(root, "villages")) {
@@ -395,7 +461,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         }
         t.put("zones", zonesTag);
 
-        // Reserved LC2 pads
+        // Reserved Transitera logistics pads
         ListTag padsTag = new ListTag();
         for (BlockPos3i p : v.getReservedTreraPads()) {
             CompoundTag pt = new CompoundTag();
@@ -509,6 +575,9 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         empTag.putString("profs_json", JsonLite.toJson(new LinkedHashMap<>(es.activeProfessionCounts())));
         empTag.putLong("scan_tick", es.lastScanTick());
         t.put("employment", empTag);
+        if (!v.getExtensions().isEmpty()) {
+            putLargeString(t, "extensions_json", v.extensionsToJson());
+        }
         return t;
     }
 
@@ -809,6 +878,14 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
             record.setCompletedAidCounts(parseIntMap(MneraNbt.getString(t, "aid_completed_json", "{}")));
         }
         record.setChunkLoaderInstalled(MneraNbt.getBoolean(t, "chunk_loader", false));
+        String extJson = getLargeString(t, "extensions_json");
+        if (!extJson.isBlank()) {
+            try {
+                record.loadExtensionsFromJson(extJson);
+            } catch (Exception ex) {
+                LOGGER.warn("Failed to load extensions for village {}: {}", id, ex.getMessage());
+            }
+        }
         return record;
     }
 

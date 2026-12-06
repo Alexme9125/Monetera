@@ -12,7 +12,7 @@ If you also install [Machinera (`mhera`)](https://github.com/spectrum527/Machine
 
 Pick the JAR that matches your Minecraft version and mod loader, then drop it into your instance's `mods/` folder. Multiplayer requires the mod on both client and server.
 
-[v3.0.0 Release Notes](https://github.com/Alexme9125/Monetera/releases/tag/v3.0.0) · [SHA-256 Checksums](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/SHA256SUMS.txt) · [Live Server & Client-Server Field Test Report](docs/FIELD_TEST_REPORT.md) · [Design Specification](docs/DESIGN.md)
+[v3.0.0 Release Notes](https://github.com/Alexme9125/Monetera/releases/tag/v3.0.0) · [SHA-256 Checksums](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/SHA256SUMS.txt) · [Addon Integration Guide](docs/ADDON_INTEGRATION.md) · [Live Server & Client-Server Field Test Report](docs/FIELD_TEST_REPORT.md) · [Design Specification](docs/DESIGN.md)
 
 | Minecraft | Loader | Java | Download |
 | --- | --- | ---: | --- |
@@ -21,11 +21,11 @@ Pick the JAR that matches your Minecraft version and mod loader, then drop it in
 | 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-26.1.2-3.0.0.jar) |
 | 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-26.2-3.0.0.jar) |
 
-> **v3.0.0 ecosystem alignment**: Rebuilt and verified against **Machinera (`mhera` v3.0.0)** to keep version numbers aligned across the Era ecosystem, with standalone gameplay and all optional integrations unchanged.
+> **v3.0.0 Commercial Operating System & Zero-Mixin Release**: Re-architected around a five-layer commercial extensibility core (conserved ledger, dual-phase event bus, composable pricing pipeline & macro market events, declarative ATM/Terminal financial service panels, and open logistics/peripheral SPIs) with 100% zero-Mixin, zero-private-reflection integration against **Machinera (`mhera` v3.0.0 Hotfix)**, native JEI / Jade / EMI / WTHIT / TOP & Wikiera SPI support, and full standalone playability.
 
 Monetera detects optional companion mods at startup and ignores any you do not install.
 
-- Industry and logistics: [Machinera (`mhera` v2.2.0+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Transitera (`trera` v2.2.0+)](https://github.com/spectrum527/Transitera)
+- Era ecosystem companions: [Machinera (`mhera` v3.0.0+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/spectrum527/Advera), [Transitera (`trera`)](https://github.com/spectrum527/Transitera), [Wikiera (`wikiera`)](https://github.com/Alexme9125/WikiEra)
 - Seasons and farming: Serene Seasons, Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery
 - HUD and recipe viewers: The One Probe, Jade, WTHIT, JEI, EMI
 
@@ -109,13 +109,16 @@ Built-in commands (the last six require OP):
 - `/mnera mint <amount>`: debug helper to adjust tracked money supply
 - `/mnera expand [projectType]`: trigger an expansion project on the nearest partnered village
 - `/mnera aid <profession> [small|large]`: immediately launch an aided workplace build on the nearest partnered village
+- `/mnera bank balance` / `/mnera bank give <player> <amount>`: inspect or adjust a player's bank balance while keeping global money supply `M` conserved
+- `/mnera villages`: list all partnered villages and their status
+- `/mnera market events [list|trigger|dismiss]`: inspect, trigger, or dismiss macro market events
 - `/mnera levelup`: test upgrading the nearest partnered village
 
-Modpack authors and developers can extend the mod through three layers:
+Modpack authors and developers can extend every commercial layer through datapacks, external configs, and the five-layer zero-Mixin Java SPI/API — see [docs/ADDON_INTEGRATION.md](docs/ADDON_INTEGRATION.md).
 
-1. Datapack JSON (supports `/reload`): add or override `data/<namespace>/mnera/goods/*.json`, `mint_recipes/*.json` (supports `#ingots/*` tags), `seasons/*.json`, `levels/*.json`, and `workplaces/*.json`.
+1. Datapack JSON (supports `/reload` and S2C catalog sync): add or override `data/<namespace>/mnera/goods/*.json`, `mint_recipes/*.json` (supports multi-ingredient recipes and `#ingots/*` tags), `seasons/*.json`, `levels/*.json`, and `workplaces/*.json`.
 2. External config folder (created on first launch): edit `config/mnera/general.json` (toggle Machinera Metal Former coin blocking, negotiation costs, CPI bounds, refresh/expansion timers, aid/unemployment tuning, and modded profession blacklist), or add entries to `custom_goods.json`, `custom_mint_recipes.json`, and `custom_workplaces.json` and run `/mnera reload`.
-3. Public Java API: use `com.monetera.mnera.api.MneraRegistryApi` to register custom goods, minting recipes, aided workplaces (`registerWorkplace`), season providers, and industrial tier detectors from another mod.
+3. Five-Layer Java SPI / API: implement `com.monetera.mnera.api.MoneteraExtensionProvider` via `ServiceLoader` or call `MoneteraApi` / `MneraRegistryApi` to add legal tenders, exchange providers, conserved ledger flows & `EconomyEventBus` hooks, composable `PricingPipeline` factors & macro market events, open catalogs & contracts, cross-version declarative ATM/Terminal `CommercialServiceModule` apps, `LogisticsProvider` transports, and `CommercialPeripheralApi` bridges without Mixins.
 
 ## Building from source
 
@@ -132,7 +135,7 @@ This repository builds all four targets: Forge `1.19.2` and NeoForge `1.21.1`, `
 
 ### Place compile-only Machinera JARs in `.mhera-deps/`
 
-Machinera is optional at runtime, but compiling the isolated soft-integration bridges requires the four Machinera `v3.0.0` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) v3.0.0 release](https://github.com/spectrum527/Machinera/releases/tag/v3.0.0) and place them in `.mhera-deps/` at the repository root with these exact filenames:
+Machinera is optional at runtime, but compiling the isolated soft-integration bridges requires the four Machinera `v3.0.0-hotfix` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) v3.0.0 Hotfix release](https://github.com/spectrum527/Machinera/releases/tag/v3.0.0-hotfix) and place them in `.mhera-deps/` at the repository root with these exact filenames:
 
 ```text
 .mhera-deps/
@@ -147,7 +150,7 @@ Machinera is optional at runtime, but compiling the isolated soft-integration br
 Run these commands from the repository root (on Windows, replace `./gradlew` with `gradlew.bat` and `./forge-1.19.2/gradlew` with `forge-1.19.2\gradlew.bat`):
 
 ```sh
-# 1. Pure-Java import check, 61 JUnit 5 tests, and NeoForge 1.21.1 / 26.1.2 / 26.2 JARs
+# 1. Pure-Java import check, 82 JUnit 5 tests, and NeoForge 1.21.1 / 26.1.2 / 26.2 JARs
 ./gradlew :checkCommonImports :test:test :neoforge:1.21.1:jar :neoforge:26.1.2:jar :neoforge:26.2:jar
 
 # 2. Forge 1.19.2 reobfuscated JAR with JDK 17 (point JAVA_HOME to your JDK 17 install)

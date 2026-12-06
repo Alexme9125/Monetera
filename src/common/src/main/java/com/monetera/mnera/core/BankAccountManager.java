@@ -1,5 +1,14 @@
 package com.monetera.mnera.core;
 
+import com.monetera.mnera.api.event.BankTransactionEvent;
+import com.monetera.mnera.api.event.EconomyEventBus;
+import com.monetera.mnera.api.event.PartnershipLifecycleEvent;
+import com.monetera.mnera.api.ledger.AccountId;
+import com.monetera.mnera.api.ledger.CompanyPermissionPolicy;
+import com.monetera.mnera.api.ledger.LedgerLeg;
+import com.monetera.mnera.api.ledger.MonetaryFlowKind;
+import com.monetera.mnera.api.ledger.TransactionKind;
+
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -16,10 +25,11 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Pure-Java banking engine managing Personal Player Accounts and Guild/Company
- * Shared Accounts, supporting instant 1:1 deposits, withdrawals, transfers,
- * active settlement account routing, bounded 32-entry transaction logs, and
- * SavedData-ready serialization.
+ * Pure-Java banking engine managing Personal Player Accounts, Guild/Company Shared Accounts,
+ * and extensible Custom-Scope Accounts (such as escrow, insurance, treasury, and exchange
+ * clearing accounts), supporting instant 1:1 deposits, withdrawals, transfers, active settlement
+ * routing, RBAC via {@link CompanyPermissionPolicy}, namespaced extension slots, bounded 32-entry
+ * transaction logs, and SavedData-ready serialization.
  */
 public final class BankAccountManager {
 
@@ -32,11 +42,14 @@ public final class BankAccountManager {
     /** Maximum display name length for a company/guild account. */
     public static final int MAX_COMPANY_NAME_LENGTH = 32;
 
+    /** Canonical prefix for newly generated company invite codes. */
+    public static final String INVITE_CODE_PREFIX = "MNERA-";
+
     private static final SecureRandom INVITE_RANDOM = new SecureRandom();
     private static final char[] INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
 
     /**
-     * Scope of a settlement account.
+     * Scope of a legacy personal/company settlement account.
      */
     public enum AccountScope {
         PERSONAL,
@@ -84,6 +97,15 @@ public final class BankAccountManager {
         public static AccountRef company(String companyId) {
             return new AccountRef(AccountScope.COMPANY, Objects.requireNonNull(companyId));
         }
+
+        /**
+         * Converts this legacy reference into an open namespaced {@link AccountId}.
+         *
+         * @return equivalent {@link AccountId}
+         */
+        public AccountId toAccountId() {
+            return AccountId.fromLegacyRef(this);
+        }
     }
 
     /**
@@ -91,7 +113,7 @@ public final class BankAccountManager {
      *
      * @param timestamp world tick or epoch millis
      * @param type transaction category
-     * @param delta signed IC balance change (+credit, -debit)
+     * @param delta signed UC balance change (+credit, -debit)
      * @param balanceAfter resulting balance after the transaction
      * @param counterparty player/company/village label involved
      * @param memo optional note
@@ -170,6 +192,7 @@ public final class BankAccountManager {
         private long balance;
         private String activeCompanyId;
         private final Deque<BankTransactionLog> logs = new ArrayDeque<>(MAX_TRANSACTION_LOGS);
+        private final Map<String, Object> extensions = new LinkedHashMap<>();
 
         PersonalAccount(UUID playerUuid, String displayName, long balance, String activeCompanyId) {
             this.playerUuid = Objects.requireNonNull(playerUuid, "playerUuid must not be null");
@@ -183,12 +206,17 @@ public final class BankAccountManager {
             return playerUuid;
         }
 
+        /** @return open {@link AccountId} for this personal account */
+        public AccountId accountId() {
+            return AccountId.personal(playerUuid);
+        }
+
         /** @return latest known player display name */
         public String displayName() {
             return displayName;
         }
 
-        /** @return current personal balance in IC */
+        /** @return current personal balance in UC */
         public long balance() {
             return balance;
         }
@@ -201,6 +229,46 @@ public final class BankAccountManager {
         /** @return unmodifiable chronological list of up to 32 recent transactions */
         public List<BankTransactionLog> transactionLogs() {
             return Collections.unmodifiableList(new ArrayList<>(logs));
+        }
+
+        /** @return unmodifiable view of persisted namespaced extension attachments */
+        public Map<String, Object> extensions() {
+            return Collections.unmodifiableMap(extensions);
+        }
+
+        /**
+         * Reads a persisted extension attachment by namespaced key (e.g. {@code "bankmod:credit_score"}).
+         *
+         * @param key namespaced key
+         * @return attached JSON-compatible value, or {@code null}
+         */
+        public Object getExtension(String key) {
+            return key == null ? null : extensions.get(key.trim());
+        }
+
+        /**
+         * Stores or removes (when {@code value == null}) a JSON-compatible namespaced extension value.
+         *
+         * @param key non-blank namespaced key
+         * @param value JSON-compatible value (String, Number, Boolean, List, Map, or null to remove)
+         */
+        public void putExtension(String key, Object value) {
+            putExtensionEntry(extensions, key, value);
+        }
+
+        /**
+         * Removes an extension attachment by key.
+         *
+         * @param key extension key
+         * @return previous value or {@code null}
+         */
+        public Object removeExtension(String key) {
+            return key == null ? null : extensions.remove(key.trim());
+        }
+
+        /** Clears all extension attachments on this account. */
+        public void clearExtensions() {
+            extensions.clear();
         }
 
         void appendLog(BankTransactionLog entry) {
@@ -223,12 +291,16 @@ public final class BankAccountManager {
                 logMaps.add(log.toDataMap());
             }
             map.put("logs", logMaps);
+            if (!extensions.isEmpty()) {
+                map.put("extensions", deepCopyJsonValue(extensions));
+            }
             return map;
         }
     }
 
     /**
-     * Mutable shared Guild/Company bank account accessible by all member players.
+     * Mutable shared Guild/Company bank account accessible by members according to
+     * {@link CompanyPermissionPolicy}.
      */
     public static final class CompanyAccount {
         private final String companyId;
@@ -238,6 +310,7 @@ public final class BankAccountManager {
         private String inviteCode;
         private long balance;
         private final Deque<BankTransactionLog> logs = new ArrayDeque<>(MAX_TRANSACTION_LOGS);
+        private final Map<String, Object> extensions = new LinkedHashMap<>();
 
         CompanyAccount(String companyId, String name, UUID ownerUuid, String inviteCode, long balance) {
             this.companyId = Objects.requireNonNull(companyId, "companyId must not be null");
@@ -251,6 +324,11 @@ public final class BankAccountManager {
         /** @return unique company identifier */
         public String companyId() {
             return companyId;
+        }
+
+        /** @return open {@link AccountId} for this company */
+        public AccountId accountId() {
+            return AccountId.company(companyId);
         }
 
         /** @return display name of the guild/company */
@@ -273,7 +351,7 @@ public final class BankAccountManager {
             return inviteCode;
         }
 
-        /** @return shared company balance in IC */
+        /** @return shared company balance in UC */
         public long balance() {
             return balance;
         }
@@ -281,6 +359,46 @@ public final class BankAccountManager {
         /** @return unmodifiable chronological list of up to 32 recent transactions */
         public List<BankTransactionLog> transactionLogs() {
             return Collections.unmodifiableList(new ArrayList<>(logs));
+        }
+
+        /** @return unmodifiable view of persisted namespaced extension attachments */
+        public Map<String, Object> extensions() {
+            return Collections.unmodifiableMap(extensions);
+        }
+
+        /**
+         * Reads a persisted extension attachment by namespaced key.
+         *
+         * @param key namespaced key
+         * @return attached value or {@code null}
+         */
+        public Object getExtension(String key) {
+            return key == null ? null : extensions.get(key.trim());
+        }
+
+        /**
+         * Stores or removes a JSON-compatible namespaced extension value.
+         *
+         * @param key non-blank namespaced key
+         * @param value JSON-compatible value (or null to remove)
+         */
+        public void putExtension(String key, Object value) {
+            putExtensionEntry(extensions, key, value);
+        }
+
+        /**
+         * Removes an extension attachment by key.
+         *
+         * @param key extension key
+         * @return previous value or {@code null}
+         */
+        public Object removeExtension(String key) {
+            return key == null ? null : extensions.remove(key.trim());
+        }
+
+        /** Clears all extension attachments. */
+        public void clearExtensions() {
+            extensions.clear();
         }
 
         /**
@@ -317,18 +435,155 @@ public final class BankAccountManager {
                 logMaps.add(log.toDataMap());
             }
             map.put("logs", logMaps);
+            if (!extensions.isEmpty()) {
+                map.put("extensions", deepCopyJsonValue(extensions));
+            }
+            return map;
+        }
+    }
+
+    /**
+     * Mutable external custom-scope account (e.g. {@code mnera:escrow}, {@code mnera:insurance},
+     * {@code mnera:treasury}, {@code mnera:exchange}, or any addon scope) whose balance is
+     * strictly persisted and counted in global money supply {@code M}.
+     */
+    public static final class CustomAccount {
+        private final AccountId accountId;
+        private String displayName;
+        private long balance;
+        private final Deque<BankTransactionLog> logs = new ArrayDeque<>(MAX_TRANSACTION_LOGS);
+        private final Map<String, Object> extensions = new LinkedHashMap<>();
+
+        CustomAccount(AccountId accountId, String displayName, long balance) {
+            Objects.requireNonNull(accountId, "accountId must not be null");
+            if (!accountId.isCustomScope()) {
+                throw new IllegalArgumentException(
+                        "CustomAccount requires a custom scope (not personal/company/village): " + accountId);
+            }
+            this.accountId = accountId;
+            this.displayName = (displayName == null || displayName.isBlank())
+                    ? accountId.canonicalString()
+                    : displayName.trim();
+            this.balance = Math.max(0L, balance);
+        }
+
+        /** @return open namespaced account ID */
+        public AccountId accountId() {
+            return accountId;
+        }
+
+        /** @return display label for this external account */
+        public String displayName() {
+            return displayName;
+        }
+
+        /** @return current balance in UC */
+        public long balance() {
+            return balance;
+        }
+
+        /** @return unmodifiable list of up to 32 recent transaction logs */
+        public List<BankTransactionLog> transactionLogs() {
+            return Collections.unmodifiableList(new ArrayList<>(logs));
+        }
+
+        /** @return unmodifiable view of persisted namespaced extension attachments */
+        public Map<String, Object> extensions() {
+            return Collections.unmodifiableMap(extensions);
+        }
+
+        /** Reads a persisted extension attachment by key. */
+        public Object getExtension(String key) {
+            return key == null ? null : extensions.get(key.trim());
+        }
+
+        /** Stores or removes a JSON-compatible namespaced extension value. */
+        public void putExtension(String key, Object value) {
+            putExtensionEntry(extensions, key, value);
+        }
+
+        /** Removes an extension attachment by key. */
+        public Object removeExtension(String key) {
+            return key == null ? null : extensions.remove(key.trim());
+        }
+
+        /** Clears all extension attachments. */
+        public void clearExtensions() {
+            extensions.clear();
+        }
+
+        void appendLog(BankTransactionLog entry) {
+            while (logs.size() >= MAX_TRANSACTION_LOGS) {
+                logs.removeFirst();
+            }
+            logs.addLast(entry);
+        }
+
+        Map<String, Object> toDataMap() {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("scope", accountId.scope());
+            map.put("key", accountId.key());
+            map.put("displayName", displayName);
+            map.put("balance", balance);
+            List<Map<String, Object>> logMaps = new ArrayList<>(logs.size());
+            for (BankTransactionLog log : logs) {
+                logMaps.add(log.toDataMap());
+            }
+            map.put("logs", logMaps);
+            if (!extensions.isEmpty()) {
+                map.put("extensions", deepCopyJsonValue(extensions));
+            }
             return map;
         }
     }
 
     private final Map<UUID, PersonalAccount> personalAccounts = new LinkedHashMap<>();
     private final Map<String, CompanyAccount> companyAccounts = new LinkedHashMap<>();
+    private final Map<AccountId, CustomAccount> customAccounts = new LinkedHashMap<>();
     private long nextCompanySequence = 1L;
+    private CompanyPermissionPolicy instancePermissionPolicy;
+    private EconomyEventBus instanceEventBus;
 
     /**
      * Creates an empty bank manager.
      */
     public BankAccountManager() {
+    }
+
+    /**
+     * Overrides the {@link CompanyPermissionPolicy} for this manager instance
+     * (null delegates to {@link CompanyPermissionPolicy.Holder#get()}).
+     *
+     * @param policy custom RBAC policy or null
+     * @return this manager
+     */
+    public BankAccountManager setPermissionPolicy(CompanyPermissionPolicy policy) {
+        this.instancePermissionPolicy = policy;
+        return this;
+    }
+
+    /**
+     * Overrides the {@link EconomyEventBus} for this manager instance
+     * (null delegates to {@link EconomyEventBus#global()}).
+     *
+     * @param eventBus custom event bus or null
+     * @return this manager
+     */
+    public BankAccountManager setEventBus(EconomyEventBus eventBus) {
+        this.instanceEventBus = eventBus;
+        return this;
+    }
+
+    private EconomyEventBus eventBus() {
+        return instanceEventBus != null ? instanceEventBus : EconomyEventBus.global();
+    }
+
+    private CompanyPermissionPolicy.PermissionDecision checkCompanyPermission(
+            CompanyAccount company,
+            UUID actorUuid,
+            CompanyPermissionPolicy.CompanyAction action,
+            long amountUc) {
+        return CompanyPermissionPolicy.Holder.evaluate(instancePermissionPolicy, company, actorUuid, action, amountUc);
     }
 
     /**
@@ -339,7 +594,7 @@ public final class BankAccountManager {
      * @param displayName current player username
      * @return personal account
      */
-    public PersonalAccount getOrCreatePersonal(UUID playerUuid, String displayName) {
+    public synchronized PersonalAccount getOrCreatePersonal(UUID playerUuid, String displayName) {
         Objects.requireNonNull(playerUuid, "playerUuid must not be null");
         PersonalAccount existing = personalAccounts.get(playerUuid);
         if (existing != null) {
@@ -359,7 +614,7 @@ public final class BankAccountManager {
      * @param playerUuid player UUID
      * @return optional personal account
      */
-    public Optional<PersonalAccount> getPersonal(UUID playerUuid) {
+    public synchronized Optional<PersonalAccount> getPersonal(UUID playerUuid) {
         return Optional.ofNullable(personalAccounts.get(playerUuid));
     }
 
@@ -369,7 +624,7 @@ public final class BankAccountManager {
      * @param displayName player name
      * @return optional matching account
      */
-    public Optional<PersonalAccount> findPersonalByName(String displayName) {
+    public synchronized Optional<PersonalAccount> findPersonalByName(String displayName) {
         if (displayName == null || displayName.isBlank()) {
             return Optional.empty();
         }
@@ -388,11 +643,70 @@ public final class BankAccountManager {
      * @param companyId company identifier
      * @return optional company account
      */
-    public Optional<CompanyAccount> getCompany(String companyId) {
+    public synchronized Optional<CompanyAccount> getCompany(String companyId) {
         if (companyId == null) {
             return Optional.empty();
         }
         return Optional.ofNullable(companyAccounts.get(companyId));
+    }
+
+    /**
+     * Returns an existing custom-scope account or creates one with balance {@code 0}.
+     *
+     * @param accountId custom-scope {@link AccountId} (e.g. {@code AccountId.of("mnera:escrow", "auction_1")})
+     * @param displayName optional human-readable label
+     * @return custom account
+     */
+    public synchronized CustomAccount getOrCreateCustomAccount(AccountId accountId, String displayName) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        if (!accountId.isCustomScope()) {
+            throw new IllegalArgumentException("Expected custom scope AccountId, got: " + accountId);
+        }
+        CustomAccount existing = customAccounts.get(accountId);
+        if (existing != null) {
+            if (displayName != null && !displayName.isBlank()) {
+                existing.displayName = displayName.trim();
+            }
+            return existing;
+        }
+        CustomAccount created = new CustomAccount(accountId, displayName, 0L);
+        customAccounts.put(accountId, created);
+        return created;
+    }
+
+    /**
+     * Looks up a custom-scope account by {@link AccountId}.
+     *
+     * @param accountId custom account identifier
+     * @return optional custom account
+     */
+    public synchronized Optional<CustomAccount> getCustomAccount(AccountId accountId) {
+        return accountId == null ? Optional.empty() : Optional.ofNullable(customAccounts.get(accountId));
+    }
+
+    /**
+     * Removes a custom-scope account ONLY when its balance is {@code 0}, preventing accidental
+     * destruction of active money supply {@code M}.
+     *
+     * @param accountId custom account identifier
+     * @return {@code true} if present, empty (0 UC), and removed
+     */
+    public synchronized boolean removeCustomAccount(AccountId accountId) {
+        if (accountId == null) {
+            return false;
+        }
+        CustomAccount existing = customAccounts.get(accountId);
+        if (existing == null || existing.balance != 0L) {
+            return false;
+        }
+        existing.clearExtensions();
+        customAccounts.remove(accountId);
+        return true;
+    }
+
+    /** @return unmodifiable map of all custom-scope accounts */
+    public synchronized Map<AccountId, CustomAccount> allCustomAccounts() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(customAccounts));
     }
 
     /**
@@ -401,7 +715,7 @@ public final class BankAccountManager {
      * @param playerUuid player UUID
      * @return list of companies
      */
-    public List<CompanyAccount> getCompaniesForPlayer(UUID playerUuid) {
+    public synchronized List<CompanyAccount> getCompaniesForPlayer(UUID playerUuid) {
         if (playerUuid == null) {
             return Collections.emptyList();
         }
@@ -435,7 +749,7 @@ public final class BankAccountManager {
      * @throws IllegalArgumentException if {@code companyName} is blank
      * @throws IllegalStateException if the player already belongs to {@value #MAX_COMPANIES_PER_PLAYER} companies
      */
-    public CompanyAccount createCompany(UUID ownerUuid, String ownerName, String companyName) {
+    public synchronized CompanyAccount createCompany(UUID ownerUuid, String ownerName, String companyName) {
         Objects.requireNonNull(ownerUuid, "ownerUuid must not be null");
         if (companyName == null || companyName.isBlank()) {
             throw new IllegalArgumentException("Company name must not be blank");
@@ -452,28 +766,44 @@ public final class BankAccountManager {
         while (companyAccounts.containsKey(id)) {
             id = "co_" + nextCompanySequence++;
         }
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(PartnershipLifecycleEvent.Pre.class)) {
+            PartnershipLifecycleEvent.Pre pre = bus.post(new PartnershipLifecycleEvent.Pre(
+                    PartnershipLifecycleEvent.Phase.COMPANY_CREATED,
+                    null, ownerUuid, id, 0L, 0, 0, Map.of(), 0L));
+            if (pre.isCancelled()) {
+                throw new IllegalStateException(pre.cancelReason());
+            }
+        }
         String code = generateUniqueInviteCode();
         CompanyAccount company = new CompanyAccount(id, trimmedName, ownerUuid, code, 0L);
         companyAccounts.put(id, company);
+        if (bus.hasListeners(PartnershipLifecycleEvent.Post.class)) {
+            bus.post(new PartnershipLifecycleEvent.Post(
+                    PartnershipLifecycleEvent.Phase.COMPANY_CREATED,
+                    null, ownerUuid, id, 0L, 0, 0, Map.of(), 0L));
+        }
         return company;
     }
 
     /**
-     * Adds a member to a company account (owner-only operation).
+     * Adds a member to a company account (governed by {@link CompanyPermissionPolicy}).
      *
-     * @param actorUuid requesting player UUID (must be owner)
+     * @param actorUuid requesting player UUID
      * @param companyId target company ID
      * @param targetUuid player UUID to add
      * @param targetName display name of added player
      * @return operation result
      */
-    public BankResult addCompanyMember(UUID actorUuid, String companyId, UUID targetUuid, String targetName) {
+    public synchronized BankResult addCompanyMember(UUID actorUuid, String companyId, UUID targetUuid, String targetName) {
         CompanyAccount company = companyAccounts.get(companyId);
         if (company == null) {
             return BankResult.fail("status.mnera.atm.invalid_recipient", null, 0L);
         }
-        if (!company.ownerUuid.equals(actorUuid)) {
-            return BankResult.fail("status.mnera.hub.not_owner", AccountRef.company(companyId), company.balance);
+        CompanyPermissionPolicy.PermissionDecision decision = checkCompanyPermission(
+                company, actorUuid, CompanyPermissionPolicy.CompanyAction.MANAGE_MEMBERS, 0L);
+        if (!decision.allowed()) {
+            return BankResult.fail(decision.denialReasonKey(), AccountRef.company(companyId), company.balance);
         }
         if (!company.isMember(targetUuid) && !canJoinAnotherCompany(targetUuid)) {
             return BankResult.fail("status.mnera.atm.company_limit", AccountRef.company(companyId), company.balance);
@@ -484,14 +814,15 @@ public final class BankAccountManager {
     }
 
     /**
-     * Joins a company account using its invite code (case-insensitive).
+     * Joins a company account using its invite code (case-insensitive; supports both current
+     * {@code MNERA-} codes and legacy saved codes).
      *
      * @param playerUuid joining player UUID
      * @param displayName joining player name
      * @param inviteCode invite code
      * @return operation result referencing the joined company on success
      */
-    public BankResult joinCompanyByInviteCode(UUID playerUuid, String displayName, String inviteCode) {
+    public synchronized BankResult joinCompanyByInviteCode(UUID playerUuid, String displayName, String inviteCode) {
         if (inviteCode == null || inviteCode.isBlank()) {
             return BankResult.fail("status.mnera.atm.invalid_invite", null, 0L);
         }
@@ -510,15 +841,20 @@ public final class BankAccountManager {
     }
 
     /**
-     * Regenerates a company's invite code (owner-only).
+     * Regenerates a company's invite code (governed by {@link CompanyPermissionPolicy}).
      *
      * @param actorUuid requesting player UUID
      * @param companyId company ID
      * @return new invite code, or empty if unauthorized or company missing
      */
-    public Optional<String> regenerateInviteCode(UUID actorUuid, String companyId) {
+    public synchronized Optional<String> regenerateInviteCode(UUID actorUuid, String companyId) {
         CompanyAccount company = companyAccounts.get(companyId);
-        if (company == null || !company.ownerUuid.equals(actorUuid)) {
+        if (company == null) {
+            return Optional.empty();
+        }
+        CompanyPermissionPolicy.PermissionDecision decision = checkCompanyPermission(
+                company, actorUuid, CompanyPermissionPolicy.CompanyAction.REGENERATE_INVITE, 0L);
+        if (!decision.allowed()) {
             return Optional.empty();
         }
         company.inviteCode = generateUniqueInviteCode();
@@ -529,15 +865,17 @@ public final class BankAccountManager {
      * Removes a player from a company account.
      *
      * <p>If the owner leaves while other members remain, ownership transfers to the next member.
-     * If the last member leaves, any remaining balance is refunded to their personal account and
-     * the company is dissolved so no funds are ever lost.
+     * If the last member leaves, any remaining balance is refunded to their personal account,
+     * a {@link PartnershipLifecycleEvent.Post} ({@code COMPANY_DISSOLVED}) notification carrying a
+     * snapshot of the company's persisted {@code extensions} is fired for addon cleanup, and the
+     * company is dissolved so no funds are ever lost.
      *
      * @param playerUuid leaving player UUID
      * @param companyId company ID
      * @param timestamp world tick or epoch millis
      * @return operation result
      */
-    public BankResult leaveCompany(UUID playerUuid, String companyId, long timestamp) {
+    public synchronized BankResult leaveCompany(UUID playerUuid, String companyId, long timestamp) {
         CompanyAccount company = companyAccounts.get(companyId);
         if (company == null) {
             return BankResult.fail("status.mnera.atm.invalid_recipient", null, 0L);
@@ -545,6 +883,19 @@ public final class BankAccountManager {
         if (!company.isMember(playerUuid)) {
             return BankResult.fail("status.mnera.hub.not_owner", AccountRef.company(companyId), company.balance);
         }
+
+        boolean willDissolve = company.memberUuids.size() == 1;
+        Map<String, Object> extSnapshot = willDissolve ? new LinkedHashMap<>(company.extensions) : Map.of();
+        EconomyEventBus bus = eventBus();
+        if (willDissolve && bus.hasListeners(PartnershipLifecycleEvent.Pre.class)) {
+            PartnershipLifecycleEvent.Pre pre = bus.post(new PartnershipLifecycleEvent.Pre(
+                    PartnershipLifecycleEvent.Phase.COMPANY_DISSOLVED,
+                    null, playerUuid, companyId, company.balance, 0, 0, extSnapshot, timestamp));
+            if (pre.isCancelled()) {
+                return BankResult.fail(pre.cancelReason(), AccountRef.company(companyId), company.balance);
+            }
+        }
+
         company.memberUuids.remove(playerUuid);
         PersonalAccount personal = getOrCreatePersonal(playerUuid, null);
         if (companyId.equals(personal.activeCompanyId)) {
@@ -565,7 +916,13 @@ public final class BankAccountManager {
                         "Company dissolved refund"
                 ));
             }
+            company.clearExtensions();
             companyAccounts.remove(companyId);
+            if (bus.hasListeners(PartnershipLifecycleEvent.Post.class)) {
+                bus.post(new PartnershipLifecycleEvent.Post(
+                        PartnershipLifecycleEvent.Phase.COMPANY_DISSOLVED,
+                        null, playerUuid, companyId, remaining, 0, 0, extSnapshot, timestamp));
+            }
             return BankResult.ok(AccountRef.personal(playerUuid), personal.balance);
         }
 
@@ -583,7 +940,7 @@ public final class BankAccountManager {
      * @param companyId target company ID, or {@code null} for personal settlement
      * @return operation result
      */
-    public BankResult setActiveCompany(UUID playerUuid, String companyId) {
+    public synchronized BankResult setActiveCompany(UUID playerUuid, String companyId) {
         PersonalAccount personal = getOrCreatePersonal(playerUuid, null);
         if (companyId == null || companyId.isBlank()) {
             personal.activeCompanyId = null;
@@ -607,7 +964,7 @@ public final class BankAccountManager {
      * @param playerUuid player UUID
      * @return active settlement account reference
      */
-    public AccountRef resolveSettlementAccount(UUID playerUuid) {
+    public synchronized AccountRef resolveSettlementAccount(UUID playerUuid) {
         PersonalAccount personal = getOrCreatePersonal(playerUuid, null);
         if (personal.activeCompanyId != null) {
             CompanyAccount company = companyAccounts.get(personal.activeCompanyId);
@@ -620,22 +977,22 @@ public final class BankAccountManager {
     }
 
     /**
-     * Returns the current IC balance of a player's active settlement account.
+     * Returns the current UC balance of a player's active settlement account.
      *
      * @param playerUuid player UUID
-     * @return balance in IC
+     * @return balance in UC
      */
     public long getActiveBalance(UUID playerUuid) {
         return getBalance(resolveSettlementAccount(playerUuid));
     }
 
     /**
-     * Returns the current IC balance for a specific account reference.
+     * Returns the current UC balance for a specific legacy account reference.
      *
      * @param ref account reference
-     * @return balance in IC, or {@code 0} if not found
+     * @return balance in UC, or {@code 0} if not found
      */
-    public long getBalance(AccountRef ref) {
+    public synchronized long getBalance(AccountRef ref) {
         if (ref == null) {
             return 0L;
         }
@@ -648,12 +1005,59 @@ public final class BankAccountManager {
     }
 
     /**
-     * Returns recent transaction logs for an account reference.
+     * Returns the current UC balance for any personal, company, or custom-scope {@link AccountId}.
+     *
+     * @param accountId open account ID
+     * @return balance in UC, or {@code 0L} if absent
+     */
+    public synchronized long getBalance(AccountId accountId) {
+        if (accountId == null) {
+            return 0L;
+        }
+        if (accountId.isPersonal()) {
+            return accountId.keyAsUuid().map(personalAccounts::get).map(a -> a.balance).orElse(0L);
+        }
+        if (accountId.isCompany()) {
+            CompanyAccount co = companyAccounts.get(accountId.key());
+            return co == null ? 0L : co.balance;
+        }
+        if (accountId.isCustomScope()) {
+            CustomAccount custom = customAccounts.get(accountId);
+            return custom == null ? 0L : custom.balance;
+        }
+        return 0L;
+    }
+
+    /**
+     * Returns whether an account exists in this manager for the given open {@link AccountId}
+     * (personal, company, or custom scope).
+     *
+     * @param accountId open account ID
+     * @return {@code true} if present
+     */
+    public synchronized boolean accountExists(AccountId accountId) {
+        if (accountId == null) {
+            return false;
+        }
+        if (accountId.isPersonal()) {
+            return accountId.keyAsUuid().map(personalAccounts::containsKey).orElse(false);
+        }
+        if (accountId.isCompany()) {
+            return companyAccounts.containsKey(accountId.key());
+        }
+        if (accountId.isCustomScope()) {
+            return customAccounts.containsKey(accountId);
+        }
+        return false;
+    }
+
+    /**
+     * Returns recent transaction logs for a legacy account reference.
      *
      * @param ref account reference
      * @return unmodifiable list of up to 32 recent logs
      */
-    public List<BankTransactionLog> getTransactionLogs(AccountRef ref) {
+    public synchronized List<BankTransactionLog> getTransactionLogs(AccountRef ref) {
         if (ref == null) {
             return Collections.emptyList();
         }
@@ -666,16 +1070,51 @@ public final class BankAccountManager {
     }
 
     /**
-     * Deposits a positive IC cash amount 1:1 into the player's active settlement account.
+     * Returns recent transaction logs for any personal, company, or custom-scope {@link AccountId}.
+     *
+     * @param accountId open account ID
+     * @return unmodifiable list of up to 32 recent logs
+     */
+    public synchronized List<BankTransactionLog> getTransactionLogs(AccountId accountId) {
+        if (accountId == null) {
+            return Collections.emptyList();
+        }
+        if (accountId.isPersonal()) {
+            return accountId.keyAsUuid()
+                    .map(personalAccounts::get)
+                    .map(PersonalAccount::transactionLogs)
+                    .orElse(Collections.emptyList());
+        }
+        if (accountId.isCompany()) {
+            CompanyAccount co = companyAccounts.get(accountId.key());
+            return co == null ? Collections.emptyList() : co.transactionLogs();
+        }
+        if (accountId.isCustomScope()) {
+            CustomAccount custom = customAccounts.get(accountId);
+            return custom == null ? Collections.emptyList() : custom.transactionLogs();
+        }
+        return Collections.emptyList();
+    }
+
+    /**
+     * Deposits a positive UC cash amount 1:1 into the player's active settlement account.
      *
      * @param playerUuid player UUID
-     * @param amount positive IC amount
+     * @param amount positive UC amount
      * @param timestamp world tick or epoch millis
      * @param memo optional memo
      * @return bank result
      */
-    public BankResult deposit(UUID playerUuid, long amount, long timestamp, String memo) {
+    public synchronized BankResult deposit(UUID playerUuid, long amount, long timestamp, String memo) {
         AccountRef ref = resolveSettlementAccount(playerUuid);
+        if (ref.scope() == AccountScope.COMPANY) {
+            CompanyAccount co = companyAccounts.get(ref.accountId());
+            CompanyPermissionPolicy.PermissionDecision decision = checkCompanyPermission(
+                    co, playerUuid, CompanyPermissionPolicy.CompanyAction.DEPOSIT, amount);
+            if (!decision.allowed()) {
+                return BankResult.fail(decision.denialReasonKey(), ref, getBalance(ref));
+            }
+        }
         return creditAccount(ref, amount, TransactionType.DEPOSIT, timestamp, "ATM Cash", memo);
     }
 
@@ -699,16 +1138,24 @@ public final class BankAccountManager {
     }
 
     /**
-     * Withdraws a positive IC cash amount 1:1 from the player's active settlement account.
+     * Withdraws a positive UC cash amount 1:1 from the player's active settlement account.
      *
      * @param playerUuid player UUID
-     * @param amount positive IC amount
+     * @param amount positive UC amount
      * @param timestamp world tick or epoch millis
      * @param memo optional memo
      * @return bank result
      */
-    public BankResult withdraw(UUID playerUuid, long amount, long timestamp, String memo) {
+    public synchronized BankResult withdraw(UUID playerUuid, long amount, long timestamp, String memo) {
         AccountRef ref = resolveSettlementAccount(playerUuid);
+        if (ref.scope() == AccountScope.COMPANY) {
+            CompanyAccount co = companyAccounts.get(ref.accountId());
+            CompanyPermissionPolicy.PermissionDecision decision = checkCompanyPermission(
+                    co, playerUuid, CompanyPermissionPolicy.CompanyAction.WITHDRAW, amount);
+            if (!decision.allowed()) {
+                return BankResult.fail(decision.denialReasonKey(), ref, getBalance(ref));
+            }
+        }
         return debitAccount(ref, amount, TransactionType.WITHDRAW, timestamp, "ATM Cash", memo);
     }
 
@@ -739,61 +1186,79 @@ public final class BankAccountManager {
     }
 
     /**
-     * Transfers IC 1:1 from the sender's active settlement account to a target player's personal account.
+     * Transfers UC 1:1 from the sender's active settlement account to a target player's personal account.
      *
      * @param senderUuid sending player UUID
      * @param targetPlayerUuid receiving player UUID
-     * @param amount positive IC amount
+     * @param amount positive UC amount
      * @param timestamp world tick or epoch millis
      * @param memo optional memo
      * @return bank result for sender's account
      */
-    public BankResult transferToPlayer(
+    public synchronized BankResult transferToPlayer(
             UUID senderUuid,
             UUID targetPlayerUuid,
             long amount,
             long timestamp,
             String memo
     ) {
+        AccountRef from = resolveSettlementAccount(senderUuid);
+        if (from.scope() == AccountScope.COMPANY) {
+            CompanyAccount co = companyAccounts.get(from.accountId());
+            CompanyPermissionPolicy.PermissionDecision decision = checkCompanyPermission(
+                    co, senderUuid, CompanyPermissionPolicy.CompanyAction.TRANSFER, amount);
+            if (!decision.allowed()) {
+                return BankResult.fail(decision.denialReasonKey(), from, getBalance(from));
+            }
+        }
         getOrCreatePersonal(targetPlayerUuid, null);
-        return transfer(resolveSettlementAccount(senderUuid), AccountRef.personal(targetPlayerUuid), amount, timestamp, memo);
+        return transfer(from, AccountRef.personal(targetPlayerUuid), amount, timestamp, memo);
     }
 
     /**
-     * Transfers IC 1:1 from the sender's active settlement account to a target company account.
+     * Transfers UC 1:1 from the sender's active settlement account to a target company account.
      *
      * @param senderUuid sending player UUID
      * @param targetCompanyId receiving company ID
-     * @param amount positive IC amount
+     * @param amount positive UC amount
      * @param timestamp world tick or epoch millis
      * @param memo optional memo
      * @return bank result for sender's account
      */
-    public BankResult transferToCompany(
+    public synchronized BankResult transferToCompany(
             UUID senderUuid,
             String targetCompanyId,
             long amount,
             long timestamp,
             String memo
     ) {
+        AccountRef from = resolveSettlementAccount(senderUuid);
+        if (from.scope() == AccountScope.COMPANY) {
+            CompanyAccount co = companyAccounts.get(from.accountId());
+            CompanyPermissionPolicy.PermissionDecision decision = checkCompanyPermission(
+                    co, senderUuid, CompanyPermissionPolicy.CompanyAction.TRANSFER, amount);
+            if (!decision.allowed()) {
+                return BankResult.fail(decision.denialReasonKey(), from, getBalance(from));
+            }
+        }
         if (!companyAccounts.containsKey(targetCompanyId)) {
-            AccountRef from = resolveSettlementAccount(senderUuid);
             return BankResult.fail("status.mnera.atm.invalid_recipient", from, getBalance(from));
         }
-        return transfer(resolveSettlementAccount(senderUuid), AccountRef.company(targetCompanyId), amount, timestamp, memo);
+        return transfer(from, AccountRef.company(targetCompanyId), amount, timestamp, memo);
     }
 
     /**
-     * Executes an atomic 1:1 transfer between any two valid {@link AccountRef}s.
+     * Executes an atomic 1:1 transfer between any two valid {@link AccountRef}s, dispatching
+     * two-phase {@link BankTransactionEvent} hooks (including balanced tax/fee split legs).
      *
      * @param from source account
      * @param to destination account
-     * @param amount positive IC amount
+     * @param amount positive UC amount
      * @param timestamp world tick or epoch millis
      * @param memo optional transfer note
      * @return bank result for source account
      */
-    public BankResult transfer(AccountRef from, AccountRef to, long amount, long timestamp, String memo) {
+    public synchronized BankResult transfer(AccountRef from, AccountRef to, long amount, long timestamp, String memo) {
         if (from == null || to == null) {
             return BankResult.fail("status.mnera.atm.invalid_recipient", from, 0L);
         }
@@ -806,36 +1271,103 @@ public final class BankAccountManager {
         if (!accountExists(from) || !accountExists(to)) {
             return BankResult.fail("status.mnera.atm.invalid_recipient", from, getBalance(from));
         }
-        long sourceBal = getBalance(from);
-        if (sourceBal < amount) {
-            return BankResult.fail("status.mnera.atm.insufficient_balance", from, sourceBal);
-        }
-        if (Long.MAX_VALUE - getBalance(to) < amount) {
-            return BankResult.fail("status.mnera.atm.invalid_amount", from, sourceBal);
+
+        AccountId fromId = from.toAccountId();
+        AccountId toId = to.toAccountId();
+        long effectiveAmount = amount;
+        List<LedgerLeg> extraLegs = List.of();
+        String txId = "bank_tx_" + timestamp + "_" + from.accountId();
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(BankTransactionEvent.Pre.class)) {
+            List<LedgerLeg> baseLegs = List.of(
+                    LedgerLeg.debit(fromId, amount, TransactionKind.TRANSFER_OUT, describeAccount(to), memo),
+                    LedgerLeg.credit(toId, amount, TransactionKind.TRANSFER_IN, describeAccount(from), memo));
+            BankTransactionEvent.Pre pre = bus.post(new BankTransactionEvent.Pre(
+                    txId,
+                    MonetaryFlowKind.TRANSFER,
+                    TransactionKind.TRANSFER_OUT,
+                    fromId,
+                    toId,
+                    amount,
+                    baseLegs,
+                    memo,
+                    timestamp));
+            if (pre.isCancelled()) {
+                return BankResult.fail(pre.cancelReason(), from, getBalance(from));
+            }
+            effectiveAmount = pre.amountUc();
+            extraLegs = pre.extraLegs();
         }
 
-        String fromLabel = describeAccount(from);
-        String toLabel = describeAccount(to);
-        BankResult debitRes = debitAccount(from, amount, TransactionType.TRANSFER_OUT, timestamp, toLabel, memo);
-        if (!debitRes.success()) {
-            return debitRes;
+        List<LedgerLeg> allLegs = new ArrayList<>(2 + extraLegs.size());
+        allLegs.add(LedgerLeg.debit(fromId, effectiveAmount, TransactionKind.TRANSFER_OUT, describeAccount(to), memo));
+        allLegs.add(LedgerLeg.credit(toId, effectiveAmount, TransactionKind.TRANSFER_IN, describeAccount(from), memo));
+        allLegs.addAll(extraLegs);
+
+        // Conservation & atomic solvency validation across all legs (including any Pre-event split legs)
+        long sum = 0L;
+        Map<AccountId, Long> netDeltas = new LinkedHashMap<>();
+        try {
+            for (LedgerLeg leg : allLegs) {
+                sum = Math.addExact(sum, leg.deltaUc());
+                netDeltas.merge(leg.accountId(), leg.deltaUc(), Math::addExact);
+            }
+        } catch (ArithmeticException ex) {
+            return BankResult.fail("status.mnera.atm.invalid_amount", from, getBalance(from));
         }
-        creditAccount(to, amount, TransactionType.TRANSFER_IN, timestamp, fromLabel, memo);
-        return debitRes;
+        if (sum != 0L) {
+            return BankResult.fail("status.mnera.ledger.unbalanced_transfer", from, getBalance(from));
+        }
+
+        for (Map.Entry<AccountId, Long> entry : netDeltas.entrySet()) {
+            AccountId accId = entry.getKey();
+            long delta = entry.getValue();
+            if (!accountExists(accId)) {
+                if (accId.isCustomScope() && delta > 0L) {
+                    getOrCreateCustomAccount(accId, accId.canonicalString());
+                } else {
+                    return BankResult.fail("status.mnera.atm.invalid_recipient", from, getBalance(from));
+                }
+            }
+            long cur = getBalance(accId);
+            if (delta < 0L && cur < Math.negateExact(delta)) {
+                return BankResult.fail("status.mnera.atm.insufficient_balance", from, getBalance(from));
+            }
+            if (delta > 0L && Long.MAX_VALUE - cur < delta) {
+                return BankResult.fail("status.mnera.atm.invalid_amount", from, getBalance(from));
+            }
+        }
+
+        for (LedgerLeg leg : allLegs) {
+            applyDirectBalanceDelta(
+                    leg.accountId(), leg.deltaUc(), leg.kind(), timestamp, leg.counterparty(), leg.memo());
+        }
+
+        if (bus.hasListeners(BankTransactionEvent.Post.class)) {
+            bus.post(new BankTransactionEvent.Post(
+                    txId,
+                    MonetaryFlowKind.TRANSFER,
+                    TransactionKind.TRANSFER_OUT,
+                    allLegs,
+                    0L,
+                    memo,
+                    timestamp));
+        }
+        return BankResult.ok(from, getBalance(from));
     }
 
     /**
      * Credits a specific personal or company account directly (used by trade settlements and deposits).
      *
      * @param ref account reference
-     * @param amount positive IC amount
+     * @param amount positive UC amount
      * @param type transaction log type
      * @param timestamp world tick or epoch millis
      * @param counterparty label of counterparty
      * @param memo optional note
      * @return bank result
      */
-    public BankResult creditAccount(
+    public synchronized BankResult creditAccount(
             AccountRef ref,
             long amount,
             TransactionType type,
@@ -849,30 +1381,52 @@ public final class BankAccountManager {
         if (amount <= 0L) {
             return BankResult.fail("status.mnera.atm.invalid_amount", ref, getBalance(ref));
         }
-        if (ref.scope() == AccountScope.PERSONAL) {
-            PersonalAccount acc = personalAccounts.get(UUID.fromString(ref.accountId()));
-            acc.balance = saturatedAdd(acc.balance, amount);
-            acc.appendLog(new BankTransactionLog(timestamp, type, amount, acc.balance, counterparty, memo));
-            return BankResult.ok(ref, acc.balance);
+        AccountId accId = ref.toAccountId();
+        TransactionKind kind = TransactionKind.fromLegacy(type == null ? TransactionType.SYSTEM_ADJUST : type);
+        long effectiveAmount = amount;
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(BankTransactionEvent.Pre.class)) {
+            BankTransactionEvent.Pre pre = bus.post(new BankTransactionEvent.Pre(
+                    "credit_" + timestamp + "_" + ref.accountId(),
+                    MonetaryFlowKind.TRANSFER,
+                    kind,
+                    accId,
+                    null,
+                    amount,
+                    List.of(LedgerLeg.credit(accId, amount, kind, counterparty, memo)),
+                    memo,
+                    timestamp));
+            if (pre.isCancelled()) {
+                return BankResult.fail(pre.cancelReason(), ref, getBalance(ref));
+            }
+            effectiveAmount = pre.amountUc();
         }
-        CompanyAccount company = companyAccounts.get(ref.accountId());
-        company.balance = saturatedAdd(company.balance, amount);
-        company.appendLog(new BankTransactionLog(timestamp, type, amount, company.balance, counterparty, memo));
-        return BankResult.ok(ref, company.balance);
+        long newBal = applyDirectBalanceDelta(accId, effectiveAmount, kind, timestamp, counterparty, memo);
+        if (bus.hasListeners(BankTransactionEvent.Post.class)) {
+            bus.post(new BankTransactionEvent.Post(
+                    "credit_" + timestamp + "_" + ref.accountId(),
+                    MonetaryFlowKind.TRANSFER,
+                    kind,
+                    List.of(LedgerLeg.credit(accId, effectiveAmount, kind, counterparty, memo)),
+                    0L,
+                    memo,
+                    timestamp));
+        }
+        return BankResult.ok(ref, newBal);
     }
 
     /**
      * Debits a specific personal or company account if sufficient balance is available.
      *
      * @param ref account reference
-     * @param amount positive IC amount
+     * @param amount positive UC amount
      * @param type transaction log type
      * @param timestamp world tick or epoch millis
      * @param counterparty label of counterparty
      * @param memo optional note
      * @return bank result
      */
-    public BankResult debitAccount(
+    public synchronized BankResult debitAccount(
             AccountRef ref,
             long amount,
             TransactionType type,
@@ -886,30 +1440,129 @@ public final class BankAccountManager {
         if (amount <= 0L) {
             return BankResult.fail("status.mnera.atm.invalid_amount", ref, getBalance(ref));
         }
-        if (ref.scope() == AccountScope.PERSONAL) {
-            PersonalAccount acc = personalAccounts.get(UUID.fromString(ref.accountId()));
-            if (acc.balance < amount) {
-                return BankResult.fail("status.mnera.atm.insufficient_balance", ref, acc.balance);
+        AccountId accId = ref.toAccountId();
+        TransactionKind kind = TransactionKind.fromLegacy(type == null ? TransactionType.SYSTEM_ADJUST : type);
+        long effectiveAmount = amount;
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(BankTransactionEvent.Pre.class)) {
+            BankTransactionEvent.Pre pre = bus.post(new BankTransactionEvent.Pre(
+                    "debit_" + timestamp + "_" + ref.accountId(),
+                    MonetaryFlowKind.TRANSFER,
+                    kind,
+                    accId,
+                    null,
+                    amount,
+                    List.of(LedgerLeg.debit(accId, amount, kind, counterparty, memo)),
+                    memo,
+                    timestamp));
+            if (pre.isCancelled()) {
+                return BankResult.fail(pre.cancelReason(), ref, getBalance(ref));
             }
-            acc.balance -= amount;
-            acc.appendLog(new BankTransactionLog(timestamp, type, -amount, acc.balance, counterparty, memo));
-            return BankResult.ok(ref, acc.balance);
+            effectiveAmount = pre.amountUc();
         }
-        CompanyAccount company = companyAccounts.get(ref.accountId());
-        if (company.balance < amount) {
-            return BankResult.fail("status.mnera.atm.insufficient_balance", ref, company.balance);
+        long currentBal = getBalance(ref);
+        if (currentBal < effectiveAmount) {
+            return BankResult.fail("status.mnera.atm.insufficient_balance", ref, currentBal);
         }
-        company.balance -= amount;
-        company.appendLog(new BankTransactionLog(timestamp, type, -amount, company.balance, counterparty, memo));
-        return BankResult.ok(ref, company.balance);
+        long newBal = applyDirectBalanceDelta(accId, -effectiveAmount, kind, timestamp, counterparty, memo);
+        if (bus.hasListeners(BankTransactionEvent.Post.class)) {
+            bus.post(new BankTransactionEvent.Post(
+                    "debit_" + timestamp + "_" + ref.accountId(),
+                    MonetaryFlowKind.TRANSFER,
+                    kind,
+                    List.of(LedgerLeg.debit(accId, effectiveAmount, kind, counterparty, memo)),
+                    0L,
+                    memo,
+                    timestamp));
+        }
+        return BankResult.ok(ref, newBal);
     }
 
     /**
-     * Sums all personal and company bank balances for {@link MacroEconomyEngine} money supply tracking.
+     * Low-level balance mutation primitive invoked by {@link com.monetera.mnera.api.ledger.LedgerService}
+     * after atomic multi-leg conservation and solvency validation have already succeeded.
      *
-     * @return combined IC across all personal and guild accounts
+     * <p>External callers should use {@link com.monetera.mnera.api.ledger.LedgerService#execute}
+     * rather than calling this method directly so global {@code M} remains strictly conserved.
+     *
+     * @param accountId target personal, company, or custom-scope account
+     * @param deltaUc signed balance delta
+     * @param kind open transaction kind
+     * @param timestamp world tick
+     * @param counterparty counterparty label
+     * @param memo optional memo
+     * @return new account balance after mutation
      */
-    public long getTotalCombinedBalance() {
+    public synchronized long applyLedgerDeltaInternal(
+            AccountId accountId,
+            long deltaUc,
+            TransactionKind kind,
+            long timestamp,
+            String counterparty,
+            String memo) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        if (accountId.isVillage()) {
+            throw new IllegalArgumentException("Village accounts are managed by VillageAccountAdapter, not BankAccountManager");
+        }
+        return applyDirectBalanceDelta(accountId, deltaUc, kind, timestamp, counterparty, memo);
+    }
+
+    private long applyDirectBalanceDelta(
+            AccountId accountId,
+            long deltaUc,
+            TransactionKind kind,
+            long timestamp,
+            String counterparty,
+            String memo) {
+        TransactionType legacyType = kind == null ? TransactionType.SYSTEM_ADJUST : kind.toLegacyOrSystemAdjust();
+        String effectiveMemo = (memo == null || memo.isBlank()) && kind != null ? kind.id() : memo;
+        if (accountId.isPersonal()) {
+            PersonalAccount acc = personalAccounts.get(UUID.fromString(accountId.key()));
+            if (acc == null) {
+                throw new IllegalStateException("Personal account not found: " + accountId);
+            }
+            acc.balance = deltaUc >= 0L ? saturatedAdd(acc.balance, deltaUc) : Math.max(0L, acc.balance + deltaUc);
+            acc.appendLog(new BankTransactionLog(timestamp, legacyType, deltaUc, acc.balance, counterparty, effectiveMemo));
+            return acc.balance;
+        }
+        if (accountId.isCompany()) {
+            CompanyAccount co = companyAccounts.get(accountId.key());
+            if (co == null) {
+                throw new IllegalStateException("Company account not found: " + accountId);
+            }
+            co.balance = deltaUc >= 0L ? saturatedAdd(co.balance, deltaUc) : Math.max(0L, co.balance + deltaUc);
+            co.appendLog(new BankTransactionLog(timestamp, legacyType, deltaUc, co.balance, counterparty, effectiveMemo));
+            return co.balance;
+        }
+        CustomAccount custom = customAccounts.get(accountId);
+        if (custom == null) {
+            throw new IllegalStateException("Custom account not found: " + accountId);
+        }
+        custom.balance = deltaUc >= 0L ? saturatedAdd(custom.balance, deltaUc) : Math.max(0L, custom.balance + deltaUc);
+        custom.appendLog(new BankTransactionLog(timestamp, legacyType, deltaUc, custom.balance, counterparty, effectiveMemo));
+        return custom.balance;
+    }
+
+    /**
+     * Sums all custom-scope external account balances.
+     *
+     * @return combined UC across all custom-scope accounts
+     */
+    public synchronized long getTotalCustomAccountsBalance() {
+        long sum = 0L;
+        for (CustomAccount custom : customAccounts.values()) {
+            sum = saturatedAdd(sum, custom.balance);
+        }
+        return sum;
+    }
+
+    /**
+     * Sums ALL personal, company, and custom-scope external account balances for
+     * {@link MacroEconomyEngine} money supply {@code M} tracking.
+     *
+     * @return combined UC across all personal, guild, and custom-scope accounts
+     */
+    public synchronized long getTotalCombinedBalance() {
         long sum = 0L;
         for (PersonalAccount acc : personalAccounts.values()) {
             sum = saturatedAdd(sum, acc.balance);
@@ -917,25 +1570,29 @@ public final class BankAccountManager {
         for (CompanyAccount co : companyAccounts.values()) {
             sum = saturatedAdd(sum, co.balance);
         }
+        for (CustomAccount custom : customAccounts.values()) {
+            sum = saturatedAdd(sum, custom.balance);
+        }
         return sum;
     }
 
     /** @return unmodifiable collection of all personal accounts */
-    public Map<UUID, PersonalAccount> allPersonalAccounts() {
-        return Collections.unmodifiableMap(personalAccounts);
+    public synchronized Map<UUID, PersonalAccount> allPersonalAccounts() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(personalAccounts));
     }
 
     /** @return unmodifiable map of all company accounts */
-    public Map<String, CompanyAccount> allCompanyAccounts() {
-        return Collections.unmodifiableMap(companyAccounts);
+    public synchronized Map<String, CompanyAccount> allCompanyAccounts() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(companyAccounts));
     }
 
     /**
-     * Exports full banking state to a pure-Java structured map for NBT or JSON persistence.
+     * Exports full banking state (including custom-scope accounts and entity extension maps)
+     * to a pure-Java structured map for NBT or JSON persistence.
      *
      * @return structured data map
      */
-    public Map<String, Object> toDataMap() {
+    public synchronized Map<String, Object> toDataMap() {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("nextCompanySequence", nextCompanySequence);
         List<Map<String, Object>> personals = new ArrayList<>(personalAccounts.size());
@@ -949,6 +1606,14 @@ public final class BankAccountManager {
             companies.add(co.toDataMap());
         }
         root.put("companyAccounts", companies);
+
+        if (!customAccounts.isEmpty()) {
+            List<Map<String, Object>> customs = new ArrayList<>(customAccounts.size());
+            for (CustomAccount custom : customAccounts.values()) {
+                customs.add(custom.toDataMap());
+            }
+            root.put("customAccounts", customs);
+        }
         return root;
     }
 
@@ -962,7 +1627,8 @@ public final class BankAccountManager {
     }
 
     /**
-     * Restores a {@link BankAccountManager} from a structured data map.
+     * Restores a {@link BankAccountManager} from a structured data map (fully compatible with
+     * legacy saves lacking {@code customAccounts} or {@code extensions} fields).
      *
      * @param root persisted data map
      * @return restored manager
@@ -999,6 +1665,7 @@ public final class BankAccountManager {
                         }
                     }
                 }
+                restoreExtensions(co.extensions, JsonLite.asObject(map.get("extensions")));
                 manager.companyAccounts.put(coId, co);
             }
         }
@@ -1024,7 +1691,41 @@ public final class BankAccountManager {
                         }
                     }
                 }
+                restoreExtensions(acc.extensions, JsonLite.asObject(map.get("extensions")));
                 manager.personalAccounts.put(uuid, acc);
+            }
+        }
+
+        List<Object> customs = JsonLite.asArray(root.get("customAccounts"));
+        if (customs != null) {
+            for (Object item : customs) {
+                Map<String, Object> map = JsonLite.asObject(item);
+                if (map == null) {
+                    continue;
+                }
+                String scope = JsonLite.getString(map, "scope", null);
+                String key = JsonLite.getString(map, "key", null);
+                if (scope == null || scope.isBlank() || key == null || key.isBlank()) {
+                    continue;
+                }
+                AccountId id = AccountId.of(scope, key);
+                if (!id.isCustomScope()) {
+                    continue;
+                }
+                String displayName = JsonLite.getString(map, "displayName", id.canonicalString());
+                long balance = JsonLite.getLong(map, "balance", 0L);
+                CustomAccount custom = new CustomAccount(id, displayName, balance);
+                List<Object> logs = JsonLite.asArray(map.get("logs"));
+                if (logs != null) {
+                    for (Object logObj : logs) {
+                        Map<String, Object> logMap = JsonLite.asObject(logObj);
+                        if (logMap != null) {
+                            custom.appendLog(BankTransactionLog.fromDataMap(logMap));
+                        }
+                    }
+                }
+                restoreExtensions(custom.extensions, JsonLite.asObject(map.get("extensions")));
+                manager.customAccounts.put(id, custom);
             }
         }
         return manager;
@@ -1082,12 +1783,59 @@ public final class BankAccountManager {
     }
 
     private static String generateRandomInviteCode() {
-        StringBuilder sb = new StringBuilder(10);
-        sb.append("TYC-");
+        StringBuilder sb = new StringBuilder(INVITE_CODE_PREFIX.length() + 6);
+        sb.append(INVITE_CODE_PREFIX);
         for (int i = 0; i < 6; i++) {
             sb.append(INVITE_ALPHABET[INVITE_RANDOM.nextInt(INVITE_ALPHABET.length)]);
         }
         return sb.toString();
+    }
+
+    private static void putExtensionEntry(Map<String, Object> target, String key, Object value) {
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("Extension key must not be blank");
+        }
+        String trimmed = key.trim();
+        if (value == null) {
+            target.remove(trimmed);
+        } else {
+            target.put(trimmed, deepCopyJsonValue(value));
+        }
+    }
+
+    private static void restoreExtensions(Map<String, Object> target, Map<String, Object> source) {
+        if (source == null || source.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, Object> entry : source.entrySet()) {
+            if (entry.getKey() != null && !entry.getKey().isBlank() && entry.getValue() != null) {
+                target.put(entry.getKey().trim(), deepCopyJsonValue(entry.getValue()));
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object deepCopyJsonValue(Object value) {
+        if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean) {
+            return value;
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>(map.size());
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() != null) {
+                    copy.put(entry.getKey().toString(), deepCopyJsonValue(entry.getValue()));
+                }
+            }
+            return copy;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> copy = new ArrayList<>(list.size());
+            for (Object elem : list) {
+                copy.add(deepCopyJsonValue(elem));
+            }
+            return copy;
+        }
+        return value.toString();
     }
 
     private static long saturatedAdd(long a, long b) {

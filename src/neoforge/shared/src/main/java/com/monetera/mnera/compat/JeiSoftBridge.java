@@ -1,13 +1,13 @@
 package com.monetera.mnera.compat;
 
 import com.monetera.mnera.core.MintRecipe;
+import com.monetera.mnera.platform.MneraNative;
 import com.monetera.mnera.world.MneraDataLoader;
 import java.util.List;
-import net.neoforged.fml.ModList;
 
 /**
- * Zero-hard-dependency helper exposing active Industrial Minting recipes for JEI ({@code jei})
- * or recipe-viewer addons without importing JEI classes in core mod bytecode.
+ * Zero-hard-dependency helper exposing active Industrial and Primitive Minting recipes for JEI,
+ * EMI, Wikiera, and addon recipe viewers without importing optional viewer classes in core bytecode.
  */
 public final class JeiSoftBridge {
 
@@ -16,24 +16,16 @@ public final class JeiSoftBridge {
 
     /** Returns {@code true} if JEI is loaded at runtime. */
     public static boolean isJeiLoaded() {
-        try {
-            return ModList.get() != null && ModList.get().isLoaded("jei");
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return MneraNative.isModLoaded("jei");
     }
 
-    /** Returns all currently active Industrial Minting Machine recipes filtered by installed mods. */
+    /** Returns all currently active Industrial Minting Machine recipes (server-synced when connected). */
     public static List<MintRecipe> activeMintRecipes() {
-        return MneraDataLoader.mintRecipes().activeRecipes(modId ->
-                ModList.get() != null && ModList.get().isLoaded(modId)
-        );
+        return MneraDataLoader.clientMintRecipes().activeRecipes(MneraNative::isModLoaded);
     }
 
     /** Returns all currently active Primitive Minting Machine recipes ({@code primitiveAllowed == true}). */
     public static List<MintRecipe> activePrimitiveMintRecipes() {
-        return MneraDataLoader.mintRecipes().getPrimitiveRecipes(modId ->
-                ModList.get() != null && ModList.get().isLoaded(modId)
-        );
+        return MneraDataLoader.clientMintRecipes().getPrimitiveRecipes(MneraNative::isModLoaded);
     }
 }

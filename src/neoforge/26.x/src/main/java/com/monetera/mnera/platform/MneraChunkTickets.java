@@ -88,6 +88,15 @@ public final class MneraChunkTickets {
         return leases != null && leases.getOrDefault(chunk, 0) > 0;
     }
 
+    /** Returns {@code true} if chunk {@code (cx, cz)} is force-loaded or held by a Hub ticket. */
+    public static boolean isChunkForceLoaded(ServerLevel level, int cx, int cz) {
+        if (level == null) {
+            return false;
+        }
+        return isChunkHeld(level, new ChunkPos(cx, cz))
+                || level.getForceLoadedChunks().contains(ChunkPos.pack(cx, cz));
+    }
+
     /** Clears tracked leases when a ServerLevel unloads. */
     public static synchronized void clearLevel(ServerLevel level) {
         HOLDERS.remove(level);

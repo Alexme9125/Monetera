@@ -1,8 +1,19 @@
 #!/usr/bin/env python3
-"""Static production JAR auditor for all 4 Monetera (mnera) targets."""
+"""Static production JAR auditor for all 4 Monetera (mnera) 3.0.0 targets.
+
+Enforces:
+  - Zero Mixin JSON / zero refmap / zero MixinConfigs / zero [[mixins]] / zero /mixin/ classes
+  - Zero private reflection against Machinera internals
+  - Strict /compat/ bytecode isolation for ALL optional mods (mhera, jei, jade, emi, wthit, top, wikiera)
+  - Clean resource/data namespace isolation (allowing data/mhera/tags/* ONLY for #mhera:cable_connectable)
+  - Cross-version tag/recipe/loot schema compliance (Forge 1.19.2 plural vs NeoForge 1.21+/26.x singular)
+  - Bilingual lang symmetry, placeholder parity, and presence of 3.0.0 Services/Ledger/Logistics keys
+  - Presence of JEI, Jade, EMI, WTHIT, and optional Wikiera SPI providers
+"""
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -10,6 +21,7 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+WIKIERA_SPI_SRC = ROOT.parent / "WikiEra/src/common/src/main/java/com/wikiera/core/api/EraRecipeProvider.java"
 
 
 def _read_mod_version(props_path: Path) -> str:
@@ -35,6 +47,23 @@ BANNED_ADVERTISING_PHRASES = (
     "1000-slot",
     "1,000-slot",
     "CL:3x3",
+)
+
+OPTIONAL_MOD_BYTECODE_PREFIXES = (
+    b"com/machinera/mhera",
+    b"com.machinera.mhera",
+    b"mezz/jei",
+    b"mezz.jei",
+    b"snownee/jade",
+    b"snownee.jade",
+    b"dev/emi/emi",
+    b"dev.emi.emi",
+    b"mcp/mobius/waila",
+    b"mcp.mobius.waila",
+    b"mcjty/theoneprobe",
+    b"mcjty.theoneprobe",
+    b"com/wikiera",
+    b"com.wikiera",
 )
 
 TARGETS = [
@@ -69,6 +98,22 @@ TARGETS = [
 ]
 
 
+def _is_allowed_resource_entry(entry: str) -> bool:
+    if not entry.startswith(("assets/", "data/")):
+        return True
+    parts = entry.split("/")
+    if len(parts) <= 2:
+        return True
+    root_dir, ns = parts[0], parts[1]
+    if ns in {"mnera", "minecraft", "forge", "c"}:
+        return True
+    # Explicitly whitelist ONLY data/mhera/tags/... (zero-Mixin #mhera:cable_connectable)
+    if root_dir == "data" and ns == "mhera":
+        if entry == "data/mhera/" or entry.startswith("data/mhera/tags/"):
+            return True
+    return False
+
+
 def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is_26x: bool) -> list[str]:
     issues: list[str] = []
     if not jar_path.is_file():
@@ -81,7 +126,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         entries = set(zf.namelist())
         class_entries = [e for e in entries if e.endswith(".class")]
 
-        # Check QA leak & preview leak & unexpected package/namespace leak
+        # 1. Check QA leak, preview leak, package root, and resource namespace isolation
         qa_leaks = [e for e in entries if "/qa/" in e or "mnera_qa" in e or "mne_qa" in e]
         if qa_leaks:
             issues.append(f"[{name}] QA leaks in production JAR: {qa_leaks[:5]}")
@@ -91,24 +136,18 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         ]
         if unexpected_pkgs:
             issues.append(f"[{name}] Unexpected package root in production JAR: {unexpected_pkgs[:5]}")
-        allowed_res_ns = {"mnera", "minecraft", "forge", "c"}
-        legacy_ns_leaks = [
-            e for e in entries
-            if e.startswith(("assets/", "data/"))
-            and len(e.split("/")) > 2
-            and e.split("/")[1] not in allowed_res_ns
-        ]
+        legacy_ns_leaks = [e for e in entries if not _is_allowed_resource_entry(e)]
         if legacy_ns_leaks:
             issues.append(f"[{name}] Unexpected resource/data namespace in production JAR: {legacy_ns_leaks[:5]}")
         preview_leaks = [e for e in entries if "preview" in e.lower() and e.endswith(".png")]
         if preview_leaks:
             issues.append(f"[{name}] Preview PNG leaked in production JAR: {preview_leaks}")
 
-        # Check LICENSE
+        # 2. Check LICENSE
         if "LICENSE" not in entries:
             issues.append(f"[{name}] Missing LICENSE in JAR")
 
-        # Check mods.toml / neoforge.mods.toml
+        # 3. Check mods.toml / neoforge.mods.toml (0 [[mixins]], optional deps, mhera >= 3.0.0)
         if mods_toml_path not in entries:
             issues.append(f"[{name}] Missing {mods_toml_path}")
         else:
@@ -118,8 +157,10 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                 issues.append(f"[{name}] Unexpanded template vars in {mods_toml_path}: {unexpanded}")
             if 'modId="mnera"' not in toml_text and 'modId = "mnera"' not in toml_text:
                 issues.append(f"[{name}] modId=mnera not found in {mods_toml_path}")
-            # Verify mhera / ecera / trera are NOT mandatory dependencies
-            for opt_mod in ("mhera", "ecera", "trera"):
+            if "[[mixins]]" in toml_text:
+                issues.append(f"[{name}] Forbidden [[mixins]] section found in {mods_toml_path}")
+            # Verify optional mods are NEVER marked mandatory/required
+            for opt_mod in ("mhera", "ecera", "trera", "avera", "cpera", "wikiera"):
                 pattern = re.compile(
                     rf'modId\s*=\s*"{opt_mod}".*?(?:mandatory\s*=\s*true|type\s*=\s*"required")',
                     re.DOTALL,
@@ -129,31 +170,29 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                         issues.append(f"[{name}] Optional mod '{opt_mod}' marked REQUIRED/mandatory in {mods_toml_path}!")
             if 'modId="ecera"' not in toml_text and 'modId = "ecera"' not in toml_text:
                 issues.append(f"[{name}] Optional mod 'ecera' missing from {mods_toml_path}")
+            # Verify mhera optional dependency specifies >= 3.0.0
+            mhera_dep_blocks = [
+                block for block in toml_text.split("[[dependencies")
+                if re.search(r'modId\s*=\s*"mhera"', block)
+            ]
+            if not mhera_dep_blocks:
+                issues.append(f"[{name}] Optional mod 'mhera' missing from {mods_toml_path}")
+            elif not any("3.0.0" in blk for blk in mhera_dep_blocks):
+                issues.append(f"[{name}] Optional 'mhera' dependency must require versionRange [3.0.0,) in {mods_toml_path}")
 
-        # Check mixins JSON
-        if "mnera.mixins.json" not in entries:
-            issues.append(f"[{name}] Missing mnera.mixins.json")
-        else:
-            mixin_cfg = json.loads(zf.read("mnera.mixins.json").decode("utf-8"))
-            if not mixin_cfg.get("plugin"):
-                issues.append(f"[{name}] mnera.mixins.json missing plugin (needed for conditional Machinera mixins)")
-            pkg = mixin_cfg.get("package", "").replace(".", "/")
-            for key in ("mixins", "client", "server"):
-                for cls in mixin_cfg.get(key, []):
-                    cls_path = f"{pkg}/{cls.replace('.', '/')}.class"
-                    if cls_path not in entries:
-                        issues.append(f"[{name}] Mixin class missing from JAR: {cls_path}")
-            plugin_path = mixin_cfg.get("plugin", "").replace(".", "/") + ".class"
-            if plugin_path not in entries:
-                issues.append(f"[{name}] Mixin plugin class missing from JAR: {plugin_path}")
+        # 4. ZERO Mixin / ZERO Refmap / ZERO MixinConfigs / ZERO /mixin/ classes hard gate
+        mixin_jsons = [e for e in entries if e.endswith(".mixins.json") or e.endswith("refmap.json")]
+        if mixin_jsons:
+            issues.append(f"[{name}] Forbidden Mixin/Refmap files found in 3.0.0 JAR: {mixin_jsons}")
+        mixin_classes = [e for e in class_entries if "/mixin/" in e]
+        if mixin_classes:
+            issues.append(f"[{name}] Forbidden /mixin/ classes found in 3.0.0 JAR: {mixin_classes}")
+        if "META-INF/MANIFEST.MF" in entries:
+            manifest = zf.read("META-INF/MANIFEST.MF").decode("utf-8")
+            if "MixinConfigs" in manifest:
+                issues.append(f"[{name}] Forbidden 'MixinConfigs' entry found in META-INF/MANIFEST.MF")
 
-        # Forge MANIFEST.MF check
-        if is_forge:
-            manifest = zf.read("META-INF/MANIFEST.MF").decode("utf-8") if "META-INF/MANIFEST.MF" in entries else ""
-            if "MixinConfigs: mnera.mixins.json" not in manifest:
-                issues.append(f"[{name}] Forge MANIFEST.MF missing 'MixinConfigs: mnera.mixins.json'")
-
-        # Assets checks (35 textures: 18 block + 11 item + 6 GUI)
+        # 5. Assets checks (35 textures: 18 block + 11 item + 6 GUI)
         pngs = [e for e in entries if e.startswith("assets/mnera/textures/") and e.endswith(".png")]
         if len(pngs) < 35:
             issues.append(f"[{name}] Expected >=35 textures under assets/mnera/textures/, found {len(pngs)}")
@@ -203,7 +242,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             if "assets/mnera/items/primitive_mint_machine.json" not in entries:
                 issues.append(f"[{name}] Missing 26.x item definition assets/mnera/items/primitive_mint_machine.json")
 
-        # Conditional recipe checks (primitive_mint_machine + mint_machine_mhera + mint_machine_standalone, NO stale mint_machine.json or mint_machine_ic2.json)
+        # 6. Conditional recipe checks
         recipe_dir = "data/mnera/recipes" if is_forge else "data/mnera/recipe"
         for req_recipe in (
             f"{recipe_dir}/primitive_mint_machine.json",
@@ -231,21 +270,51 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             if cond_key not in std_rec:
                 issues.append(f"[{name}] mint_machine_standalone.json missing '{cond_key}'")
 
-        # Common tag publishing & cross-platform namespace/path compliance checks
+        # 7. Common tags, #mhera:cable_connectable, and #mnera:hub_chunk_loader_upgrades
         expected_ns = "forge" if is_forge else "c"
         block_tag_dir = "tags/blocks" if is_forge else "tags/block"
         item_tag_dir = "tags/items" if is_forge else "tags/item"
-        req_common_tags = (
+        cable_tag_path = f"data/mhera/{block_tag_dir}/cable_connectable.json"
+        chunk_upgrade_tag_path = f"data/mnera/{item_tag_dir}/hub_chunk_loader_upgrades.json"
+        req_tags = (
             f"data/{expected_ns}/{block_tag_dir}/relocation_not_supported.json",
             f"data/{expected_ns}/{item_tag_dir}/coins.json",
+            cable_tag_path,
+            chunk_upgrade_tag_path,
         )
-        for req_tag in req_common_tags:
+        for req_tag in req_tags:
             if req_tag not in entries:
-                issues.append(f"[{name}] Missing published common tag: {req_tag}")
+                issues.append(f"[{name}] Missing required tag: {req_tag}")
+        if cable_tag_path in entries:
+            cable_tag = json.loads(zf.read(cable_tag_path).decode("utf-8"))
+            vals = set(cable_tag.get("values") or [])
+            if cable_tag.get("replace") is not False:
+                issues.append(f"[{name}] {cable_tag_path} must set replace=false")
+            for machine in ("mnera:mint_machine", "mnera:atm_machine"):
+                if machine not in vals:
+                    issues.append(f"[{name}] {cable_tag_path} missing {machine}")
+        if chunk_upgrade_tag_path in entries:
+            cl_tag = json.loads(zf.read(chunk_upgrade_tag_path).decode("utf-8"))
+            if cl_tag.get("replace") is not False:
+                issues.append(f"[{name}] {chunk_upgrade_tag_path} must set replace=false")
+            cl_vals = cl_tag.get("values") or []
+            has_trera = any(
+                (isinstance(v, dict) and v.get("id") == "trera:chunk_loading_upgrade" and v.get("required") is False)
+                for v in cl_vals
+            )
+            if not has_trera:
+                issues.append(f"[{name}] {chunk_upgrade_tag_path} missing optional trera:chunk_loading_upgrade")
+
         if is_forge:
             c_leaks = [e for e in entries if e.startswith("data/c/")]
             if c_leaks:
                 issues.append(f"[{name}] Forge 1.19.2 JAR contains NeoForge data/c/ tags: {c_leaks[:5]}")
+            singular_leaks = [
+                e for e in entries
+                if e.startswith("data/") and ("/tags/item/" in e or "/tags/block/" in e)
+            ]
+            if singular_leaks:
+                issues.append(f"[{name}] Forge 1.19.2 JAR contains 1.21+ singular tag paths: {singular_leaks[:5]}")
         else:
             plural_leaks = [
                 e for e in entries
@@ -257,7 +326,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             if forge_leaks:
                 issues.append(f"[{name}] NeoForge 1.21+/26.x JAR contains legacy data/forge/ tags: {forge_leaks[:5]}")
 
-        # Verify all 5 shaped recipes use common tags cleanly (no stale hardcoded tag-replaceable IDs or wrong namespace)
+        # 8. Verify shaped recipes use common tags cleanly
         banned_recipe_items = {
             "minecraft:iron_ingot", "minecraft:gold_ingot", "minecraft:copper_ingot",
             "minecraft:redstone", "minecraft:glass_pane", "minecraft:chest",
@@ -289,13 +358,14 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                     if isinstance(tag_val, str) and tag_val.startswith(wrong_ns):
                         issues.append(f"[{name}] Recipe {rpath} key '{sym}' uses wrong namespace: {tag_val}")
 
-        # Data presets checks
+        # 9. Data presets checks (including Advera ecosystem goods)
         required_data = [
             "data/mnera/mint_recipes/default_vanilla.json",
             "data/mnera/mint_recipes/default_mhera.json",
             "data/mnera/goods/vanilla.json",
             "data/mnera/goods/mhera.json",
             "data/mnera/goods/ecera.json",
+            "data/mnera/goods/avera.json",
             "data/mnera/goods/farmers_delight.json",
             "data/mnera/goods/kaleidoscope_cookery.json",
             "data/mnera/seasons/harvest_seasons.json",
@@ -306,7 +376,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             if req not in entries:
                 issues.append(f"[{name}] Missing datapack preset: {req}")
 
-        # WTHIT & EMI compat plugin checks
+        # 10. WTHIT, EMI, JEI, Jade, and optional Wikiera SPI checks
         if "wthit_plugins.json" not in entries:
             issues.append(f"[{name}] Missing wthit_plugins.json")
         else:
@@ -317,15 +387,34 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                     cls_path = fqcn.replace(".", "/") + ".class"
                     if cls_path not in entries:
                         issues.append(f"[{name}] WTHIT {side_key} entrypoint class missing from JAR: {cls_path}")
-        emi_cls = (
-            "com/monetera/mnera/forge/compat/MneraEmiPlugin.class"
-            if is_forge
-            else "com/monetera/mnera/compat/MneraEmiPlugin.class"
-        )
-        if emi_cls not in entries:
-            issues.append(f"[{name}] Missing EMI plugin class in JAR: {emi_cls}")
 
-        # Verify vanilla_workplaces.json covers all 13 vanilla villager professions
+        def has_compat_class(simple_suffixes: tuple[str, ...]) -> bool:
+            return any(e.endswith(simple_suffixes) and "/compat/" in e for e in class_entries)
+
+        if not has_compat_class(("/MneraEmiPlugin.class",)):
+            issues.append(f"[{name}] Missing EMI plugin class (MneraEmiPlugin) in compat/")
+        if not has_compat_class(("/MneraJeiPlugin.class",)):
+            issues.append(f"[{name}] Missing JEI plugin class (MneraJeiPlugin) in compat/")
+        if not has_compat_class(("/MneraJadePlugin.class",)):
+            issues.append(f"[{name}] Missing Jade plugin class (MneraJadePlugin) in compat/")
+
+        wikiera_svc = "META-INF/services/com.wikiera.core.api.EraRecipeProvider"
+        if wikiera_svc in entries:
+            providers = [
+                ln.strip()
+                for ln in zf.read(wikiera_svc).decode("utf-8").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")
+            ]
+            if not providers:
+                issues.append(f"[{name}] Empty {wikiera_svc}")
+            for fqcn in providers:
+                cls_path = fqcn.replace(".", "/") + ".class"
+                if cls_path not in entries:
+                    issues.append(f"[{name}] Wikiera SPI class missing from JAR: {cls_path}")
+        elif WIKIERA_SPI_SRC.is_file():
+            issues.append(f"[{name}] Sibling WikiEra present but missing {wikiera_svc}")
+
+        # 11. Verify vanilla_workplaces.json covers all 13 vanilla villager professions
         if "data/mnera/workplaces/vanilla_workplaces.json" in entries:
             try:
                 wp_data = json.loads(zf.read("data/mnera/workplaces/vanilla_workplaces.json").decode("utf-8"))
@@ -352,7 +441,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             except Exception as exc:
                 issues.append(f"[{name}] Failed parsing vanilla_workplaces.json: {exc}")
 
-        # Verify core Aid Construction, 7-biome, and HUD localization keys exist
+        # 12. Verify core Aid Construction, 7-biome, HUD, and 3.0.0 Services/Ledger/Logistics keys
         if "assets/mnera/lang/en_us.json" in entries:
             en_keys = set(json.loads(zf.read("assets/mnera/lang/en_us.json").decode("utf-8")).keys())
             for req_key in (
@@ -361,6 +450,9 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                 "project.mnera.aid_workplace_small",
                 "project.mnera.aid_workplace_large",
                 "gui.mnera.hub.tab.aid",
+                "gui.mnera.atm.btn.services",
+                "gui.mnera.terminal.tab.services",
+                "gui.mnera.services.empty",
                 "hud.mnera.hub.unemployment",
                 "hud.mnera.hub.employment_bonus",
                 "hud.mnera.hub.aid_active",
@@ -368,12 +460,15 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                 "status.mnera.aid.started",
                 "status.mnera.aid.cancelled",
                 "status.mnera.aid.completed",
+                "status.mnera.ledger.unbalanced_transfer",
+                "status.mnera.logistics.accepted",
+                "status.mnera.service.unknown",
                 "gui.mnera.order.tooltip.accepts_tag",
             ):
                 if req_key not in en_keys:
                     issues.append(f"[{name}] Missing required lang key: {req_key}")
 
-        # Validate ALL JSON files in JAR & ensure zero legacy namespace strings
+        # 13. Validate ALL JSON files in JAR & ensure zero legacy namespace strings
         legacy_ns_tokens = ('"mne:"', '"mce:"', '"ece:"', '"tre:"', '"' + "tyc" + '2:"')
         for e in entries:
             if e.endswith(".json"):
@@ -386,15 +481,17 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                     if tok in text:
                         issues.append(f"[{name}] Legacy namespace token {tok} found in {e}")
 
-        # Bytecode audit:
-        # 1) ZERO legacy package prefixes anywhere in the JAR
-        # 2) ZERO com/machinera/mhera, mcp/mobius/waila, or dev/emi/emi outside compat/ and mixin/
+        # 14. Bytecode audit:
+        #   a) ZERO legacy package prefixes anywhere in the JAR
+        #   b) ZERO privateLookupIn anywhere, ZERO setAccessible reflection in MheraSoftBridge
+        #   c) ZERO optional mod API references outside /compat/
         legacy_ia2_slash = b"com/" + b"industrialage"
         legacy_ia2_dot = b"com." + b"industrialage"
         legacy_tyc_slash = b"com/" + b"tycooncraft"
         legacy_tyc_dot = b"com." + b"tycooncraft"
         bad_legacy_refs = []
         bad_opt_refs = []
+        bad_priv_reflect = []
         for cls in class_entries:
             raw = zf.read(cls)
             if (
@@ -404,21 +501,22 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                 or legacy_tyc_dot in raw
             ):
                 bad_legacy_refs.append(cls)
-            if "/compat/" in cls or "/mixin/" in cls:
+            if b"privateLookupIn" in raw:
+                bad_priv_reflect.append(cls)
+            if "MheraSoftBridge" in cls and (b"setAccessible" in raw or b"getDeclaredMethod" in raw or b"getDeclaredField" in raw):
+                bad_priv_reflect.append(cls)
+            if "/compat/" in cls:
                 continue
-            if (
-                b"com/machinera/mhera" in raw
-                or b"com.machinera.mhera" in raw
-                or b"mcp/mobius/waila" in raw
-                or b"dev/emi/emi" in raw
-            ):
+            if any(prefix in raw for prefix in OPTIONAL_MOD_BYTECODE_PREFIXES):
                 bad_opt_refs.append(cls)
         if bad_legacy_refs:
             issues.append(f"[{name}] Classes still reference retired package prefixes: {bad_legacy_refs}")
+        if bad_priv_reflect:
+            issues.append(f"[{name}] Forbidden private reflection found in classes: {bad_priv_reflect}")
         if bad_opt_refs:
-            issues.append(f"[{name}] Non-compat/mixin classes reference optional mod APIs: {bad_opt_refs}")
+            issues.append(f"[{name}] Non-compat classes reference optional mod APIs: {bad_opt_refs}")
 
-        # Check Forge SRG reobfuscation on a known Minecraft call
+        # 15. Check Forge SRG reobfuscation on a known Minecraft call
         if is_forge:
             srg_hits = sum(1 for cls in class_entries if b"m_" in zf.read(cls) and cls.startswith("com/monetera/mnera/forge/"))
             if srg_hits < 5:
@@ -433,15 +531,29 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Static production JAR auditor for Monetera (mnera) 3.0.0.")
+    parser.add_argument(
+        "--target",
+        action="append",
+        choices=[t[0] for t in TARGETS],
+        help="Optional subset of targets to audit (default: all 4 targets).",
+    )
+    args = parser.parse_args()
+    selected = set(args.target) if args.target else None
+
     all_issues: list[str] = []
-    for args in TARGETS:
-        all_issues.extend(audit_jar(*args))
+    audited_count = 0
+    for target_args in TARGETS:
+        if selected is not None and target_args[0] not in selected:
+            continue
+        audited_count += 1
+        all_issues.extend(audit_jar(*target_args))
     if all_issues:
         print("\nAUDIT FAILED:")
         for item in all_issues:
             print(f"  - {item}")
         return 1
-    print("\nALL 4 PRODUCTION JARS PASSED STATIC AUDIT!")
+    print(f"\nALL {audited_count} PRODUCTION JARS PASSED STATIC AUDIT!")
     return 0
 
 

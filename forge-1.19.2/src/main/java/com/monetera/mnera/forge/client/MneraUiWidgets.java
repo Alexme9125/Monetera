@@ -789,4 +789,43 @@ public final class MneraUiWidgets {
         tips.add(Component.translatable("gui.mnera.aid.cost", aid.paidIc()).withStyle(ChatFormatting.GRAY));
         return tips;
     }
+
+    /**
+     * Resolves {@code key} via {@link I18n#exists(String)} or falls back cleanly to {@code fallback}
+     * (never displaying raw missing translation keys).
+     */
+    public static Component translatableOrFallback(String key, String fallback, Object... args) {
+        if (key != null && !key.isBlank() && I18n.exists(key)) {
+            return Component.translatable(key, args);
+        }
+        return Component.literal(fallback == null ? "" : fallback);
+    }
+
+    /**
+     * Resolves a declarative service text key that may be either a translation key or literal label.
+     */
+    public static String resolveServiceText(String keyOrLiteral) {
+        if (keyOrLiteral == null || keyOrLiteral.isBlank()) {
+            return "";
+        }
+        return I18n.exists(keyOrLiteral) ? I18n.get(keyOrLiteral) : keyOrLiteral;
+    }
+
+    /** Parses an optional {@code "#RRGGBB"} hex string into a 24-bit RGB integer, or {@code fallback}. */
+    public static int parseRgbHex(String hex, int fallback) {
+        if (hex == null || hex.isBlank()) {
+            return fallback;
+        }
+        String clean = hex.trim();
+        if (clean.startsWith("#")) {
+            clean = clean.substring(1);
+        } else if (clean.startsWith("0x") || clean.startsWith("0X")) {
+            clean = clean.substring(2);
+        }
+        try {
+            return Integer.parseInt(clean, 16) & 0xFFFFFF;
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
 }

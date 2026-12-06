@@ -12,7 +12,7 @@
 
 按当前 Minecraft 版本和加载器挑好对应的 JAR 文件，放进游戏实例的 `mods/` 目录即可。多人联机需要客户端和服务端同时安装。
 
-[v3.0.0 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v3.0.0) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/SHA256SUMS.txt) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
+[v3.0.0 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v3.0.0) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/SHA256SUMS.txt) · [附属扩展接入指南](docs/ADDON_INTEGRATION.md) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
 
 | Minecraft | 加载器 | Java | 下载 |
 | --- | --- | ---: | --- |
@@ -21,11 +21,11 @@
 | 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-26.1.2-3.0.0.jar) |
 | 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-26.2-3.0.0.jar) |
 
-> **v3.0.0 生态对齐**：同步对齐 **机电纪元（`mhera` v3.0.0）** 与全纪元生态 3.0.0 版本构建与发布校验，保持独立运行与全部可选联动行为不变。
+> **v3.0.0 商业可扩展架构与生态正式版**：重构为五层零 Mixin 商业操作系统内核（守恒账本、双阶段事件总线、可组合定价管线与宏观事件、声明式 ATM/终端金融服务面板、开放物流与外设 SPI），以零 Mixin / 零私有反射方式软联动 **机电纪元（`mhera` v3.0.0 Hotfix）**，保持 100% 独立运行并原生支持 JEI / Jade / EMI / WTHIT / TOP 与百科纪元 SPI。
 
 所有联动模组都按需安装，未安装时自动跳过，不会影响启动。
 
-- **工业与物流**：[机电纪元（`mhera` v2.2.0+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[物流纪元（`trera` v2.2.0+）](https://github.com/spectrum527/Transitera)
+- **纪元生态联动**：[机电纪元（`mhera` v3.0.0+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[百科纪元（`wikiera`）](https://github.com/Alexme9125/WikiEra)
 - **季节与农业**：静谧四季（Serene Seasons）、节气（Ecliptic Seasons）、农夫乐事（Farmer's Delight）、森罗物语：厨房（Kaleidoscope Cookery）
 - **界面与配方查询**：The One Probe、Jade、WTHIT、JEI、EMI
 
@@ -115,13 +115,16 @@
 - `/mnera mint <数量>`：调试注入或扣减货币统计
 - `/mnera expand [项目类型]`：手动触发附近合作村庄扩建
 - `/mnera aid <职业> [small|large]`：为附近合作村庄立即发起指定职业的工作场所援建
+- `/mnera bank balance` / `/mnera bank give <玩家> <金额>`：查询或调整玩家银行余额（同步宏观货币总量 `M`）
+- `/mnera villages`：列出世界内所有已签约合作村庄与状态
+- `/mnera market events [list|trigger|dismiss]`：查看、触发或结束宏观市场事件
 - `/mnera levelup`：手动测试附近合作村庄升级
 
-整合包作者和模组开发者可以通过数据包、外部配置和 Java API 三层接口扩展内容。
+整合包作者和模组开发者可以通过数据包、外部配置和五层零 Mixin 公共 Java SPI / API 扩展全部商业机制，详见 [附属扩展接入指南](docs/ADDON_INTEGRATION.md)。
 
-1. **数据包 JSON（支持 `/reload` 热重载）**：在 `data/<命名空间>/mnera/` 下放置 `goods/*.json`、`mint_recipes/*.json`、`seasons/*.json`、`levels/*.json` 或 `workplaces/*.json`，分别扩展贸易目录、铸币配方（支持 `#ingots/*` 标签）、作物季节、升级门槛与援建工作场所。
+1. **数据包 JSON（支持 `/reload` 热重载与客户端 S2C 同步）**：在 `data/<命名空间>/mnera/` 下放置 `goods/*.json`、`mint_recipes/*.json`、`seasons/*.json`、`levels/*.json` 或 `workplaces/*.json`，分别扩展贸易目录、铸币配方（支持多原料与 `#ingots/*` 标签）、作物季节、升级门槛与援建工作场所。
 2. **外部配置文件夹（首次启动自动生成）**：编辑 `config/mnera/general.json`（开关机电纪元压币拦截、谈判门槛、CPI 护栏、刷新与扩建间隔、援建与低失业率参数及模组职业黑名单等），或直接修改 `custom_goods.json`、`custom_mint_recipes.json`、`custom_workplaces.json` 后执行 `/mnera reload`。
-3. **公共 Java API**：调用 `com.monetera.mnera.api.MneraRegistryApi`，在代码中注册自定义商品、铸币配方、援建工作场所（`registerWorkplace`）、季节提供器与工业等级判定器。
+3. **五层公共 Java SPI / API**：通过 `ServiceLoader` 实现 `com.monetera.mnera.api.MoneteraExtensionProvider` 或调用 `MoneteraApi` / `MneraRegistryApi`，零 Mixin 接入法币与汇率、守恒账本与 `EconomyEventBus`、可插拔 `PricingPipeline` 与宏观事件、开放目录与商业合约、跨版本声明式 ATM/终端金融服务 `CommercialServiceModule`、物流提供器 `LogisticsProvider` 与外设接口 `CommercialPeripheralApi`。
 
 ## 从源码构建教程
 
@@ -138,7 +141,7 @@
 
 ### 放入编译期机电纪元参考 JAR
 
-虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元v3.0.0 的四个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) v3.0.0 发布页](https://github.com/spectrum527/Machinera/releases/tag/v3.0.0) 下载对应版本的 4 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
+虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元 v3.0.0 Hotfix 的四个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) v3.0.0 Hotfix 发布页](https://github.com/spectrum527/Machinera/releases/tag/v3.0.0-hotfix) 下载对应版本的 4 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
 
 ```text
 .mhera-deps/
@@ -153,7 +156,7 @@
 在仓库根目录执行下面两条命令（Windows 把 `./gradlew` 换成 `gradlew.bat`，把 `./forge-1.19.2/gradlew` 换成 `forge-1.19.2\gradlew.bat`）。
 
 ```sh
-# 1. 编译纯 Java 公共核心、运行 61 项单元测试，并打包 NeoForge 1.21.1 / 26.1.2 / 26.2
+# 1. 编译纯 Java 公共核心、运行 82 项单元测试，并打包 NeoForge 1.21.1 / 26.1.2 / 26.2
 ./gradlew :checkCommonImports :test:test :neoforge:1.21.1:jar :neoforge:26.1.2:jar :neoforge:26.2:jar
 
 # 2. 使用 JDK 17 编译并重混淆打包 Forge 1.19.2（按本机 JDK 17 路径设置 JAVA_HOME）

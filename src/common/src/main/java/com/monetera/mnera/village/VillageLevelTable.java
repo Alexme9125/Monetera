@@ -1,33 +1,42 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.core.JsonLite;
+
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
- * Canonical 1-to-10 village level progression table matching Monetera Design Section 6.1.
- * Supports both the default built-in curve and custom overrides loaded from datapacks/config.
+ * Extensible village level progression table supporting both Monetera's canonical Lv 1–10 curve
+ * ({@link #DEFAULT}) and arbitrary-cap custom tables or per-level partial incremental overrides
+ * loaded via datapacks, config, or Java SPI.
+ *
+ * <p>Acts as the single source of truth for level thresholds, order counts, quantity scaling,
+ * population caps, expansion radii, and municipal target reserves ({@link #computeTargetReserve(int)}).
  */
 public final class VillageLevelTable {
 
     /** Minimum valid village level. */
     public static final int MIN_LEVEL = 1;
 
-    /** Maximum valid village level. */
+    /** Default built-in maximum village level (custom tables may define any {@link #maxLevel()} {@code >= 1}). */
     public static final int MAX_LEVEL = 10;
 
-    /** Hard cap on natural villager population growth across levels. */
+    /** Hard cap on default natural villager population growth formula across built-in levels. */
     public static final int ABSOLUTE_MAX_POPULATION_CAP = 40;
 
     /**
      * Immutable specification for a single village level.
      *
-     * @param level level index ({@code 1..10})
+     * @param level level index ({@code >= 1})
      * @param minPopulation minimum living villager population required
-     * @param minTradeVolume minimum cumulative trade volume (IC) required
-     * @param minVillageBalance minimum village account balance (IC) required
+     * @param minTradeVolume minimum cumulative trade volume (UC) required
+     * @param minVillageBalance minimum village account balance (UC) required
      * @param upgradeCostSink municipal capital expenditure burned from villageBalance upon reaching this level
      * @param sellOrderCount active village sell order slots at this level
      * @param buyOrderCount active village buy order slots at this level
@@ -51,8 +60,8 @@ public final class VillageLevelTable {
          * Validates level specification invariants.
          */
         public LevelSpec {
-            if (level < MIN_LEVEL || level > MAX_LEVEL) {
-                throw new IllegalArgumentException("level must be in 1..10, got " + level);
+            if (level < MIN_LEVEL) {
+                throw new IllegalArgumentException("level must be >= " + MIN_LEVEL + ", got " + level);
             }
             if (minPopulation < 0 || minTradeVolume < 0 || minVillageBalance < 0 || upgradeCostSink < 0) {
                 throw new IllegalArgumentException("Thresholds and sink cost must be >= 0");
@@ -60,8 +69,8 @@ public final class VillageLevelTable {
             if (sellOrderCount < 0 || buyOrderCount < 0) {
                 throw new IllegalArgumentException("Order counts must be >= 0");
             }
-            if (qtyScale <= 0.0) {
-                throw new IllegalArgumentException("qtyScale must be > 0");
+            if (!Double.isFinite(qtyScale) || qtyScale <= 0.0) {
+                throw new IllegalArgumentException("qtyScale must be finite and > 0");
             }
             if (maxPopulationCap < minPopulation) {
                 throw new IllegalArgumentException("maxPopulationCap must be >= minPopulation");
@@ -70,6 +79,26 @@ public final class VillageLevelTable {
                 throw new IllegalArgumentException("expansionRadiusMax must be >= 10");
             }
         }
+
+        /**
+         * Serializes this level specification to a JSON-compatible map.
+         *
+         * @return ordered map
+         */
+        public Map<String, Object> toDataMap() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("level", level);
+            m.put("minPopulation", minPopulation);
+            m.put("minTradeVolume", minTradeVolume);
+            m.put("minVillageBalance", minVillageBalance);
+            m.put("upgradeCostSink", upgradeCostSink);
+            m.put("sellOrderCount", sellOrderCount);
+            m.put("buyOrderCount", buyOrderCount);
+            m.put("qtyScale", qtyScale);
+            m.put("maxPopulationCap", maxPopulationCap);
+            m.put("expansionRadiusMax", expansionRadiusMax);
+            return m;
+        }
     }
 
     /**
@@ -77,7 +106,7 @@ public final class VillageLevelTable {
      *
      * @param eligible {@code true} when every requirement is satisfied and not yet at max level
      * @param currentLevel current village level
-     * @param targetSpec next level specification (null if already at {@link #MAX_LEVEL})
+     * @param targetSpec next level specification (null if already at {@link #maxLevel()})
      * @param populationMet whether population meets {@code targetSpec.minPopulation()}
      * @param tradeVolumeMet whether cumulative trade volume meets {@code targetSpec.minTradeVolume()}
      * @param balanceMet whether village balance meets {@code targetSpec.minVillageBalance()} and sink cost
@@ -91,7 +120,7 @@ public final class VillageLevelTable {
             boolean balanceMet) {
     }
 
-    /** Built-in default progression table from Design Section 6.1. */
+    /** Built-in default Lv 1–10 progression table. */
     public static final VillageLevelTable DEFAULT = new VillageLevelTable(List.of(
             new LevelSpec(1, 2, 0L, 0L, 0L, 3, 2, 1.0, 8, 24),
             new LevelSpec(2, 4, 400L, 150L, 100L, 4, 3, 1.3, 12, 30),
@@ -104,31 +133,65 @@ public final class VillageLevelTable {
             new LevelSpec(9, 30, 130_000L, 28_000L, 15_000L, 9, 8, 6.5, 40, 68),
             new LevelSpec(10, 36, 250_000L, 55_000L, 30_000L, 10, 9, 8.0, 40, 72)));
 
+    private static volatile VillageLevelTable activeTable = DEFAULT;
+
     private final List<LevelSpec> levels;
 
     private VillageLevelTable(List<LevelSpec> specs) {
         Objects.requireNonNull(specs, "specs");
-        if (specs.size() != MAX_LEVEL) {
-            throw new IllegalArgumentException("Expected exactly " + MAX_LEVEL + " level specs, got " + specs.size());
+        if (specs.isEmpty()) {
+            throw new IllegalArgumentException("VillageLevelTable must contain at least 1 level spec");
         }
-        LevelSpec[] ordered = new LevelSpec[MAX_LEVEL];
+        TreeMap<Integer, LevelSpec> byLevel = new TreeMap<>();
         for (LevelSpec spec : specs) {
             Objects.requireNonNull(spec, "spec");
-            int idx = spec.level() - MIN_LEVEL;
-            if (ordered[idx] != null) {
+            if (byLevel.put(spec.level(), spec) != null) {
                 throw new IllegalArgumentException("Duplicate level spec for level " + spec.level());
             }
-            ordered[idx] = spec;
         }
-        List<LevelSpec> copy = new ArrayList<>(MAX_LEVEL);
-        Collections.addAll(copy, ordered);
-        this.levels = Collections.unmodifiableList(copy);
+        int expectedMax = byLevel.size();
+        List<LevelSpec> ordered = new ArrayList<>(expectedMax);
+        for (int lv = MIN_LEVEL; lv <= expectedMax; lv++) {
+            LevelSpec spec = byLevel.get(lv);
+            if (spec == null) {
+                throw new IllegalArgumentException(
+                        "VillageLevelTable levels must be contiguous 1.." + expectedMax + " (missing level " + lv + ")");
+            }
+            ordered.add(spec);
+        }
+        this.levels = Collections.unmodifiableList(ordered);
     }
 
     /**
-     * Creates a custom {@link VillageLevelTable} from 10 ordered or unordered level specifications.
+     * Returns the currently active runtime {@link VillageLevelTable} (defaults to {@link #DEFAULT}).
      *
-     * @param specs exactly 10 specifications covering levels 1..10
+     * @return active level table
+     */
+    public static VillageLevelTable active() {
+        return activeTable;
+    }
+
+    /**
+     * Installs the active runtime {@link VillageLevelTable} consumed dynamically by
+     * {@link com.monetera.mnera.core.DemandGenerator}, {@link ExpansionPlanner},
+     * {@link VillageRecord}, and {@link com.monetera.mnera.core.MacroEconomyEngine}.
+     *
+     * @param table active level table (null resets to {@link #DEFAULT})
+     */
+    public static void setActive(VillageLevelTable table) {
+        activeTable = table == null ? DEFAULT : table;
+    }
+
+    /** Resets the active runtime level table back to {@link #DEFAULT}. */
+    public static void resetActive() {
+        activeTable = DEFAULT;
+    }
+
+    /**
+     * Creates a custom {@link VillageLevelTable} from contiguous level specifications {@code 1..N}
+     * (in any order).
+     *
+     * @param specs contiguous level specifications starting at level 1
      * @return immutable level table instance
      */
     public static VillageLevelTable of(List<LevelSpec> specs) {
@@ -136,74 +199,209 @@ public final class VillageLevelTable {
     }
 
     /**
-     * Returns the {@link LevelSpec} for an exact level ({@code 1..10}) from the default table.
+     * Returns a new {@link VillageLevelTable} with partial per-level overrides applied on top of
+     * this table (and optional contiguous higher levels appended beyond {@link #maxLevel()}).
      *
-     * @param level village level in {@code 1..10}
-     * @return level specification
+     * @param partialSpecs one or more level specifications to replace or append
+     * @return merged immutable table
      */
-    public static LevelSpec get(int level) {
-        return DEFAULT.getSpec(level);
+    public VillageLevelTable mergeOverrides(List<LevelSpec> partialSpecs) {
+        if (partialSpecs == null || partialSpecs.isEmpty()) {
+            return this;
+        }
+        TreeMap<Integer, LevelSpec> merged = new TreeMap<>();
+        for (LevelSpec spec : levels) {
+            merged.put(spec.level(), spec);
+        }
+        for (LevelSpec override : partialSpecs) {
+            Objects.requireNonNull(override, "override spec must not be null");
+            merged.put(override.level(), override);
+        }
+        return new VillageLevelTable(new ArrayList<>(merged.values()));
     }
 
     /**
-     * Returns the {@link LevelSpec} clamped into {@code [1, 10]} from the default table.
+     * Merges a datapack/config levels JSON payload onto this table.
+     *
+     * <p>Supports:
+     * <ul>
+     *   <li>{@code "replace": true} to build an entirely new {@code 1..N} table from scratch</li>
+     *   <li>{@code "replace": false} (default) for <strong>partial per-level incremental overrides</strong>
+     *       where omitted fields inherit from this table's existing level spec (or from the previous level
+     *       when extending past {@link #maxLevel()})</li>
+     * </ul>
+     *
+     * @param json JSON document containing {@code "levels": [...]} or a top-level array
+     * @return updated immutable {@link VillageLevelTable}
+     */
+    public VillageLevelTable mergeFromJson(String json) {
+        Object parsed = JsonLite.parse(json);
+        boolean replace = false;
+        List<Object> arr;
+        if (parsed instanceof List<?>) {
+            arr = JsonLite.asArray(parsed);
+        } else {
+            Map<String, Object> root = JsonLite.asObject(parsed);
+            if (root == null) {
+                throw new IllegalArgumentException("Levels JSON must be an object or array");
+            }
+            replace = JsonLite.getBoolean(root, "replace", false);
+            arr = JsonLite.asArray(root.get("levels"));
+        }
+        if (arr == null || arr.isEmpty()) {
+            return this;
+        }
+        TreeMap<Integer, LevelSpec> merged = new TreeMap<>();
+        if (!replace) {
+            for (LevelSpec spec : levels) {
+                merged.put(spec.level(), spec);
+            }
+        }
+        for (Object elem : arr) {
+            Map<String, Object> m = JsonLite.asObject(elem);
+            if (m == null) {
+                continue;
+            }
+            int lv = JsonLite.getInt(m, "level", -1);
+            if (lv < MIN_LEVEL) {
+                throw new IllegalArgumentException("Level entry missing valid 'level' >= 1");
+            }
+            LevelSpec base = merged.get(lv);
+            if (base == null && !merged.isEmpty()) {
+                base = merged.floorEntry(lv) != null
+                        ? merged.floorEntry(lv).getValue()
+                        : merged.firstEntry().getValue();
+            }
+            int defPop = base != null ? base.minPopulation() : 2;
+            long defVol = base != null ? base.minTradeVolume() : 0L;
+            long defBal = base != null ? base.minVillageBalance() : 0L;
+            long defSink = base != null ? base.upgradeCostSink() : 0L;
+            int defSell = base != null ? base.sellOrderCount() : 3;
+            int defBuy = base != null ? base.buyOrderCount() : 2;
+            double defScale = base != null ? base.qtyScale() : 1.0;
+            int defCap = base != null ? base.maxPopulationCap() : defaultPopulationCap(lv);
+            int defRad = base != null ? base.expansionRadiusMax() : 24;
+
+            int minPop = JsonLite.getInt(m, "minPopulation", defPop);
+            int maxPopCap = Math.max(minPop, JsonLite.getInt(m, "maxPopulationCap", Math.max(minPop, defCap)));
+
+            LevelSpec spec = new LevelSpec(
+                    lv,
+                    minPop,
+                    JsonLite.getLong(m, "minTradeVolume", defVol),
+                    JsonLite.getLong(m, "minVillageBalance", defBal),
+                    JsonLite.getLong(m, "upgradeCostSink", defSink),
+                    JsonLite.getInt(m, "sellOrderCount", defSell),
+                    JsonLite.getInt(m, "buyOrderCount", defBuy),
+                    JsonLite.getDouble(m, "qtyScale", defScale),
+                    maxPopCap,
+                    JsonLite.getInt(m, "expansionRadiusMax", defRad));
+            merged.put(lv, spec);
+        }
+        return new VillageLevelTable(new ArrayList<>(merged.values()));
+    }
+
+    /**
+     * Returns the {@link LevelSpec} for an exact level from {@link #active()}.
+     *
+     * @param level village level in {@code 1..active().maxLevel()}
+     * @return level specification
+     */
+    public static LevelSpec get(int level) {
+        return active().getSpec(level);
+    }
+
+    /**
+     * Returns the {@link LevelSpec} clamped into {@code [1, active().maxLevel()]} from {@link #active()}.
      *
      * @param level arbitrary level value
      * @return clamped level specification
      */
     public static LevelSpec getClamped(int level) {
-        return DEFAULT.getSpecClamped(level);
+        return active().getSpecClamped(level);
     }
 
     /**
-     * Returns the next level specification after {@code currentLevel} from the default table,
-     * or empty if {@code currentLevel >= MAX_LEVEL}.
+     * Returns the next level specification after {@code currentLevel} from {@link #active()},
+     * or empty if {@code currentLevel >= active().maxLevel()}.
      *
      * @param currentLevel current village level
      * @return optional next level spec
      */
     public static Optional<LevelSpec> nextLevel(int currentLevel) {
-        return DEFAULT.nextSpec(currentLevel);
+        return active().nextSpec(currentLevel);
     }
 
     /**
      * Checks whether a village at {@code level} satisfies all upgrade thresholds for {@code level + 1}
-     * using the default progression table.
+     * using {@link #active()}.
      *
      * @param level current village level
      * @param population current living villager count
-     * @param tradeVolume cumulative trade volume in IC
-     * @param balance current village treasury balance in IC
+     * @param tradeVolume cumulative trade volume in UC
+     * @param balance current village treasury balance in UC
      * @return {@code true} if eligible to upgrade
      */
     public static boolean canUpgrade(int level, int population, long tradeVolume, long balance) {
-        return DEFAULT.isUpgradeEligible(level, population, tradeVolume, balance);
+        return active().isUpgradeEligible(level, population, tradeVolume, balance);
     }
 
     /**
-     * Computes the target municipal treasury reserve ({@code 350 * level^1.8}) scaled for weekly trade volumes.
+     * Canonical single-source-of-truth formula for municipal target treasury reserve:
+     * {@code R_target(level) = 350 * max(1, level)^1.8}.
      *
-     * @param level village level ({@code 1..10})
-     * @return target municipal reserve in IC
+     * @param level village level ({@code >= 1})
+     * @return target municipal reserve in UC
+     */
+    public static double computeTargetReserve(int level) {
+        int safeLevel = Math.max(MIN_LEVEL, level);
+        return 350.0 * Math.pow(safeLevel, 1.8);
+    }
+
+    /**
+     * Computes the target municipal treasury reserve for {@code level} clamped to {@link #active()}'s
+     * level bounds.
+     *
+     * @param level village level
+     * @return target municipal reserve in UC
      */
     public static double targetReserve(int level) {
-        int clamped = clampLevel(level);
-        return 350.0 * Math.pow(clamped, 1.8);
+        return active().targetReserveFor(level);
     }
 
     /**
-     * Computes the natural population cap formula {@code min(40, level * 4 + 4)}.
+     * Computes the target municipal treasury reserve for {@code level} clamped to this table's
+     * {@code [MIN_LEVEL, maxLevel()]} bounds.
      *
-     * @param level village level ({@code 1..10})
+     * @param level village level
+     * @return target municipal reserve in UC
+     */
+    public double targetReserveFor(int level) {
+        return computeTargetReserve(clampLevel(level));
+    }
+
+    /**
+     * Computes the natural population cap formula {@code min(40, level * 4 + 4)} for default levels.
+     *
+     * @param level village level
      * @return population cap
      */
     public static int defaultPopulationCap(int level) {
-        int clamped = clampLevel(level);
+        int clamped = Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, level));
         return Math.min(ABSOLUTE_MAX_POPULATION_CAP, clamped * 4 + 4);
     }
 
     /**
-     * Returns all 10 level specifications in ascending level order.
+     * Returns the highest level defined in this table ({@code 10} for {@link #DEFAULT}).
+     *
+     * @return maximum level ({@code >= 1})
+     */
+    public int maxLevel() {
+        return levels.size();
+    }
+
+    /**
+     * Returns all level specifications in ascending level order ({@code 1..maxLevel()}).
      *
      * @return unmodifiable list of level specs
      */
@@ -212,20 +410,21 @@ public final class VillageLevelTable {
     }
 
     /**
-     * Returns the {@link LevelSpec} for an exact level ({@code 1..10}).
+     * Returns the {@link LevelSpec} for an exact level ({@code 1..maxLevel()}).
      *
      * @param level village level
      * @return level specification
      */
     public LevelSpec getSpec(int level) {
-        if (level < MIN_LEVEL || level > MAX_LEVEL) {
-            throw new IllegalArgumentException("Village level out of range (1..10): " + level);
+        if (level < MIN_LEVEL || level > maxLevel()) {
+            throw new IllegalArgumentException(
+                    "Village level out of range (" + MIN_LEVEL + ".." + maxLevel() + "): " + level);
         }
         return levels.get(level - MIN_LEVEL);
     }
 
     /**
-     * Returns the {@link LevelSpec} clamped to {@code [1, 10]}.
+     * Returns the {@link LevelSpec} clamped to {@code [1, maxLevel()]}.
      *
      * @param level arbitrary level value
      * @return clamped level specification
@@ -235,13 +434,23 @@ public final class VillageLevelTable {
     }
 
     /**
+     * Clamps {@code level} into this table's {@code [MIN_LEVEL, maxLevel()]} range.
+     *
+     * @param level arbitrary level value
+     * @return clamped level
+     */
+    public int clampLevel(int level) {
+        return Math.max(MIN_LEVEL, Math.min(maxLevel(), level));
+    }
+
+    /**
      * Returns the next level specification after {@code currentLevel}, or empty at max level.
      *
      * @param currentLevel current village level
      * @return optional next level spec
      */
     public Optional<LevelSpec> nextSpec(int currentLevel) {
-        if (currentLevel < MIN_LEVEL || currentLevel >= MAX_LEVEL) {
+        if (currentLevel < MIN_LEVEL || currentLevel >= maxLevel()) {
             return Optional.empty();
         }
         return Optional.of(levels.get(currentLevel));
@@ -253,8 +462,8 @@ public final class VillageLevelTable {
      *
      * @param currentLevel current village level
      * @param population living villager count
-     * @param tradeVolume cumulative trade volume in IC
-     * @param balance current village balance in IC
+     * @param tradeVolume cumulative trade volume in UC
+     * @param balance current village balance in UC
      * @return {@code true} if upgrade can proceed
      */
     public boolean isUpgradeEligible(int currentLevel, int population, long tradeVolume, long balance) {
@@ -266,8 +475,8 @@ public final class VillageLevelTable {
      *
      * @param currentLevel current village level
      * @param population living villager count
-     * @param tradeVolume cumulative trade volume in IC
-     * @param balance current village balance in IC
+     * @param tradeVolume cumulative trade volume in UC
+     * @param balance current village balance in UC
      * @return detailed upgrade status
      */
     public UpgradeStatus evaluateUpgrade(int currentLevel, int population, long tradeVolume, long balance) {
@@ -287,13 +496,9 @@ public final class VillageLevelTable {
      * or {@code 0} when already at max level.
      *
      * @param currentLevel current village level
-     * @return capital sink cost in IC
+     * @return capital sink cost in UC
      */
     public long upgradeCostForNext(int currentLevel) {
         return nextSpec(currentLevel).map(LevelSpec::upgradeCostSink).orElse(0L);
-    }
-
-    private static int clampLevel(int level) {
-        return Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, level));
     }
 }

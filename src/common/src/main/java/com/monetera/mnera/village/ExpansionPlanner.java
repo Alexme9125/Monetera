@@ -308,16 +308,31 @@ public final class ExpansionPlanner {
 
     /**
      * Recommends the next {@link ProjectType} for a village based on its level, current population
-     * vs cap, and previously built projects.
+     * vs cap from {@link VillageLevelTable#active()}, and previously built projects.
      *
      * @param village target village record
      * @param hasNearbyWater whether a waterfront site is known to be near the village
      * @return recommended project type
      */
     public ProjectType selectNextProjectType(VillageRecord village, boolean hasNearbyWater) {
+        return selectNextProjectType(village, hasNearbyWater, VillageLevelTable.active());
+    }
+
+    /**
+     * Recommends the next {@link ProjectType} for a village consuming an explicit
+     * {@link VillageLevelTable} (defaults to {@link VillageLevelTable#active()} if null).
+     *
+     * @param village target village record
+     * @param hasNearbyWater whether a waterfront site is known to be near the village
+     * @param levelTable active village level progression table
+     * @return recommended project type
+     */
+    public ProjectType selectNextProjectType(
+            VillageRecord village, boolean hasNearbyWater, VillageLevelTable levelTable) {
         Objects.requireNonNull(village, "village");
+        VillageLevelTable table = levelTable == null ? VillageLevelTable.active() : levelTable;
         int level = village.getLevel();
-        int popCap = VillageLevelTable.getClamped(level).maxPopulationCap();
+        int popCap = table.getSpecClamped(level).maxPopulationCap();
         int occupiedCount = village.getOccupiedZones().size();
 
         // Early priority: grow housing whenever population has room to grow

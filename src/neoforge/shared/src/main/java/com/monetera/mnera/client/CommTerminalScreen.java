@@ -32,7 +32,7 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
     private static final int[] QTY_PRESETS = {1, 16, 64, 9999};
 
     private int railPage = 0;
-    private int subTab = 0;       // 0=Orders, 1=Stock, 2=CPI, 3=Growth
+    private int subTab = 0;       // 0=Orders, 1=Stock, 2=CPI, 3=Growth, 4=Services
     private int growthMode = 0;   // 0=Expansion, 1=Aid Construction
     private int orderFilter = 0;  // 0=All, 1=Sell, 2=Buy
     private int qtyPresetIdx = 1; // default 16
@@ -49,6 +49,7 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
     private StyledButton remoteAidSizeBtn;
     private StyledButton remoteAidStartBtn;
 
+    private final ServicePanelRenderer servicePanel = new ServicePanelRenderer();
     private final List<TagTipRect> orderTagTips = new ArrayList<>();
 
     private record TagTipRect(int x, int y, int w, int h, String tooltipKey) {
@@ -82,6 +83,9 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
         if (rev != lastSeenSyncRevision) {
             lastSeenSyncRevision = rev;
             ticksSinceSync = 0;
+            if (subTab == 4 && servicePanel.needsWidgetRebuild(menu.snapshot())) {
+                rebuildControls();
+            }
         } else {
             ticksSinceSync++;
             if (ticksSinceSync % 40 == 0) {
@@ -103,6 +107,7 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
     private void rebuildControls() {
         clearWidgets();
         clearEditBoxes();
+        servicePanel.clearWidgets();
         stockZoneBtn = null;
         remoteAutoBtn = null;
         remotePauseBtn = null;
@@ -136,8 +141,8 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
                 "gui.mnera.terminal.tab.cpi",
                 "gui.mnera.terminal.tab.growth"
         };
-        int[] tabX = {78, 118, 158, 198};
-        int[] tabW = {39, 39, 39, 40};
+        int[] tabX = {78, 110, 142, 174};
+        int[] tabW = {31, 31, 31, 31};
         for (int i = 0; i < 4; i++) {
             final int idx = i;
             addStyledButton(
@@ -163,6 +168,18 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
                     }
                 }
         );
+
+        // Button 7: Declarative Commercial Services ("Services" / "商业服务") sub-tab (appended after Button 6!)
+        addStyledButton(
+                leftPos + 206, topPos + 43, 32, 12,
+                Component.translatable("gui.mnera.terminal.tab.services"),
+                MneraTheme.ButtonStyle.PDA_TAB,
+                b -> {
+                    subTab = 4;
+                    rebuildControls();
+                    sendAction("REQUEST_SYNC", Map.of());
+                }
+        ).setSelected(subTab == 4);
 
         if (subTab == 0) {
             // Compact Orders filter + qty preset toolbar (y=57, h=11)
@@ -328,6 +345,14 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
                         }
                 );
             }
+        } else if (subTab == 4) {
+            servicePanel.buildInputWidgets(
+                    menu.snapshot(), font, leftPos, topPos, 78, 57, 160, 140, false,
+                    box -> {
+                        addTrackedEditBox(box);
+                        addRenderableWidget(box);
+                    }
+            );
         }
     }
 
@@ -355,6 +380,19 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
         Map<String, Object> village = JsonLite.asObject(snap.get("selectedVillage"));
         syncDynamicGrowthButtons(village);
         orderTagTips.clear();
+        if (subTab == 4) {
+            if (village != null) {
+                paintTacticalHeader(canvas, village);
+            } else {
+                MneraTheme.drawFitString(
+                        canvas,
+                        Component.translatable("gui.mnera.terminal.tab.services").getString(),
+                        80, 26, 122, 0.65F, MneraTheme.GOLD_TEXT
+                );
+            }
+            servicePanel.paint(canvas, snap, 78, 57, 160, 140, pmx, pmy, false, this::sendAction);
+            return;
+        }
         if (village == null) {
             MneraTheme.drawCenteredFitString(
                     canvas,
@@ -739,7 +777,19 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
                 + " · " + Component.translatable("season.mnera." + season.toLowerCase(Locale.ROOT)).getString()
                 + " · " + String.format(Locale.ROOT, "%.2fx", liq);
         MneraTheme.drawFitString(canvas, envStrip, 82, 90, 152, 0.56F, 0xFF9BE8FF);
-        MneraTheme.drawFitString(canvas, Component.translatable("tier.mnera." + tier).getString(), 82, 100, 152, 0.54F, 0xFFB8D4F0);
+        MneraTheme.drawFitString(canvas, Component.translatable("tier.mnera." + tier).getString(), 82, 100, 96, 0.54F, 0xFFB8D4F0);
+        List<Object> activeEvents = JsonLite.asArray(village.get("activeMarketEvents"));
+        if (activeEvents != null && !activeEvents.isEmpty()) {
+            Map<String, Object> firstEv = JsonLite.asObject(activeEvents.get(0));
+            if (firstEv != null) {
+                String evKey = JsonLite.getString(firstEv, "titleKey", JsonLite.getString(firstEv, "eventId", ""));
+                String evLabel = Component.translatable(evKey).getString();
+                if (activeEvents.size() > 1) {
+                    evLabel = evLabel + " +" + (activeEvents.size() - 1);
+                }
+                MneraTheme.drawRightFitString(canvas, evLabel, 235, 100, 56, 0.50F, 0xFFFFB84D);
+            }
+        }
 
         // Chart title + restock countdown
         MneraTheme.drawFitString(
@@ -881,8 +931,8 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
         canvas.fill(78, 156, 238, 196, 0xFF0A1623);
         canvas.outline(78, 156, 160, 40, 0xFF1D3B55);
 
-        List<Object> lc2 = JsonLite.asArray(village.get("treraStations"));
-        if (lc2 == null || lc2.isEmpty()) {
+        List<Object> stations = JsonLite.asArray(village.get("treraStations"));
+        if (stations == null || stations.isEmpty()) {
             MneraTheme.drawFitString(
                     canvas,
                     Component.translatable(
@@ -896,15 +946,15 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
                     canvas,
                     Component.translatable(
                             "gui.mnera.terminal.trera_nearby",
-                            TreraSoftBridge.formatStationLabel(lc2.get(0).toString())
+                            TreraSoftBridge.formatStationLabel(stations.get(0).toString())
                     ).getString(),
                     82, 160, 152, 0.56F, 0xFF64E8FF
             );
             int y = 171;
-            for (int i = 1; i < Math.min(3, lc2.size()); i++) {
+            for (int i = 1; i < Math.min(3, stations.size()); i++) {
                 MneraTheme.drawFitString(
                         canvas,
-                        TreraSoftBridge.formatStationLabel(lc2.get(i).toString()),
+                        TreraSoftBridge.formatStationLabel(stations.get(i).toString()),
                         82, y, 152, 0.56F, 0xFF64E8FF
                 );
                 y += 10;
@@ -1101,6 +1151,8 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
                     }
                 }
             }
+        } else if (subTab == 4) {
+            return servicePanel.handleClick(pmx, pmy);
         }
         return false;
     }
@@ -1110,6 +1162,9 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
         int pmx = mouseX - leftPos;
         int pmy = mouseY - topPos;
         Map<String, Object> snap = menu.snapshot();
+        if (subTab == 4 && servicePanel.paintTooltips(canvas, pmx, pmy, mouseX, mouseY)) {
+            return;
+        }
 
         // 1. Battery gauge tooltip
         if (pmx >= 178 && pmx < 239 && pmy >= 6 && pmy < 18) {

@@ -1,10 +1,9 @@
 package com.monetera.mnera.forge.gui;
 
-import com.monetera.mnera.core.CurrencyDenomination;
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.block.AtmMachineBlockEntity;
-import com.monetera.mnera.forge.compat.MheraBridge;
 import com.monetera.mnera.forge.item.CommTerminalItem;
 import com.monetera.mnera.forge.network.S2CAtmSyncPacket;
 import com.monetera.mnera.forge.util.MneraIds;
@@ -62,7 +61,7 @@ public class AtmMachineMenu extends AbstractContainerMenu {
         addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_DEPOSIT, 14, 62) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return CurrencyDenomination.isLegalTender(MneraIds.itemId(stack));
+                return LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
             }
         });
 
@@ -91,8 +90,7 @@ public class AtmMachineMenu extends AbstractContainerMenu {
         addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_FUEL, 195, 110) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isFuelItem(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER)
-                        || MheraBridge.canDischargeBattery(stack, 1);
+                return AtmMachineBlockEntity.isValidFuelOrBattery(stack);
             }
         });
 
@@ -170,12 +168,11 @@ public class AtmMachineMenu extends AbstractContainerMenu {
                 if (!moveItemStackTo(stack, AtmMachineBlockEntity.SLOT_TERMINAL, AtmMachineBlockEntity.SLOT_TERMINAL + 1, false)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (CurrencyDenomination.isLegalTender(MneraIds.itemId(stack))) {
+            } else if (LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack))) {
                 if (!moveItemStackTo(stack, AtmMachineBlockEntity.SLOT_DEPOSIT, AtmMachineBlockEntity.SLOT_DEPOSIT + 1, false)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (TriModePowerMath.isFuelItem(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER)
-                    || MheraBridge.canDischargeBattery(stack, 1)) {
+            } else if (AtmMachineBlockEntity.isValidFuelOrBattery(stack)) {
                 if (!moveItemStackTo(stack, AtmMachineBlockEntity.SLOT_FUEL, AtmMachineBlockEntity.SLOT_FUEL + 1, false)) {
                     return ItemStack.EMPTY;
                 }

@@ -93,8 +93,10 @@ public final class S2CMayorSyncPacket {
 
     public static S2CMayorSyncPacket buildFor(ServerPlayer player, UUID villageId, Component feedback) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        MoneteraForgeWorldManager.NegotiationStatus st = MoneteraForgeWorldManager.evaluateNegotiation(player, data);
         Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        MoneteraForgeWorldManager.NegotiationStatus st = MoneteraForgeWorldManager.evaluateNegotiation(
+                player, data, vOpt.orElse(null)
+        );
         String name = vOpt.map(VillageRecord::getVillageName).orElse("");
         String biome = vOpt.map(v -> v.getBiomeStyle().id()).orElse("plains");
         int pop = vOpt.map(VillageRecord::getPopulation).orElse(2);

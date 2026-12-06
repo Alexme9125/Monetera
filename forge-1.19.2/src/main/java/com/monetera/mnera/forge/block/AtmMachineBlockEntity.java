@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.block;
 
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.TriModePowerMath;
@@ -506,14 +507,29 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
         setChanged();
     }
 
+    /** Returns {@code true} if {@code stack} is a valid fuel, Machinera EU battery, or FE battery for {@link #SLOT_FUEL}. */
+    public static boolean isValidFuelOrBattery(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        if (TriModePowerMath.isFuelItem(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER)
+                || MheraBridge.canDischargeBattery(stack, 1)) {
+            return true;
+        }
+        if (stack.getItem() instanceof CommTerminalItem) {
+            return false;
+        }
+        IEnergyStorage energy = stack.getCapability(ForgeCapabilities.ENERGY).orElse(null);
+        return energy != null && energy.canExtract() && energy.getEnergyStored() > 0;
+    }
+
     @Override
     public boolean canPlaceItem(int slot, ItemStack stack) {
         return switch (slot) {
-            case SLOT_DEPOSIT -> CurrencyDenomination.isLegalTender(MneraIds.itemId(stack));
+            case SLOT_DEPOSIT -> LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
             case SLOT_WITHDRAW -> false;
             case SLOT_TERMINAL -> stack.getItem() instanceof CommTerminalItem;
-            case SLOT_FUEL -> TriModePowerMath.isFuelItem(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER)
-                    || MheraBridge.canDischargeBattery(stack, 1);
+            case SLOT_FUEL -> isValidFuelOrBattery(stack);
             default -> false;
         };
     }

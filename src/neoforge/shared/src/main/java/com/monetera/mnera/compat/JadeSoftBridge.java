@@ -104,57 +104,65 @@ public final class JadeSoftBridge {
                 lines.add(Component.translatable("gui.mnera.primitive_mint.requires_industrial"));
             }
         } else if (be instanceof MintMachineBlockEntity mint) {
-            int eu = (int) Math.floor(mint.storedEu());
-            int maxEu = (int) mint.maxCapacityEu();
+            if (!MheraSoftBridge.isEuBufferBlockEntity(be)) {
+                int eu = (int) Math.floor(mint.storedEu());
+                int maxEu = (int) mint.maxCapacityEu();
+                lines.add(Component.translatable("hud.mnera.mint.power", eu, maxEu, TriModePowerMath.euToFe(eu)));
+            }
             int pct = mint.maxProgress() > 0
                     ? Math.min(100, (int) Math.round(100.0 * mint.progress() / mint.maxProgress()))
                     : 0;
-            lines.add(Component.translatable("hud.mnera.mint.power", eu, maxEu, TriModePowerMath.euToFe(eu)));
             lines.add(Component.translatable("hud.mnera.mint.progress", pct));
         } else if (be instanceof AtmMachineBlockEntity atm) {
-            int eu = (int) Math.floor(atm.storedEu());
-            int maxEu = (int) atm.maxCapacityEu();
             lines.add(Component.translatable("hud.mnera.atm.ready"));
-            lines.add(Component.translatable("hud.mnera.atm.power", eu, maxEu));
+            if (!MheraSoftBridge.isEuBufferBlockEntity(be)) {
+                int eu = (int) Math.floor(atm.storedEu());
+                int maxEu = (int) atm.maxCapacityEu();
+                lines.add(Component.translatable("hud.mnera.atm.power", eu, maxEu));
+            }
         }
+        lines.addAll(MneraTelemetryProvider.Registry.collectBlockLines(level, pos, be));
         return lines;
     }
 
-    /** Builds localized HUD lines for Village Mayor entities. */
+    /** Builds localized HUD lines for Village Mayor entities and custom {@link MneraTelemetryProvider}s. */
     public static List<Component> buildEntityHudLines(ServerLevel level, Entity entity) {
         if (level == null || entity == null) {
             return List.of();
         }
-        if (!MneraNbt.getBoolean(entity.getPersistentData(), MneraConstants.TAG_MAYOR, false)) {
-            return List.of();
-        }
-        String vidStr = MneraNbt.getString(entity.getPersistentData(), MneraConstants.TAG_MAYOR_VILLAGE_ID, "");
-        if (vidStr.isBlank()) {
-            return List.of(Component.translatable("hud.mnera.mayor.unpartnered"));
-        }
-        try {
-            UUID vid = UUID.fromString(vidStr);
-            VillageRecord v = MneraWorldManager.getData(level).getVillage(vid).orElse(null);
-            if (v != null) {
-                List<Component> lines = new ArrayList<>(2);
-                if (v.isPartnered()) {
-                    lines.add(Component.translatable("hud.mnera.mayor.partnered", v.getLevel()));
-                } else {
-                    lines.add(Component.translatable("hud.mnera.mayor.unpartnered"));
+        List<Component> lines = new ArrayList<>();
+        if (MneraNbt.getBoolean(entity.getPersistentData(), MneraConstants.TAG_MAYOR, false)) {
+            String vidStr = MneraNbt.getString(entity.getPersistentData(), MneraConstants.TAG_MAYOR_VILLAGE_ID, "");
+            boolean matchedVillage = false;
+            if (!vidStr.isBlank()) {
+                try {
+                    UUID vid = UUID.fromString(vidStr);
+                    VillageRecord v = MneraWorldManager.getData(level).getVillage(vid).orElse(null);
+                    if (v != null) {
+                        matchedVillage = true;
+                        if (v.isPartnered()) {
+                            lines.add(Component.translatable("hud.mnera.mayor.partnered", v.getLevel()));
+                        } else {
+                            lines.add(Component.translatable("hud.mnera.mayor.unpartnered"));
+                        }
+                        VillageEmploymentStats es = v.getEmploymentStats();
+                        int unempPct = (int) Math.round(es.unemploymentRate() * 100.0);
+                        lines.add(Component.translatable(
+                                "hud.mnera.mayor.unemployment",
+                                unempPct,
+                                es.unemployedCount(),
+                                es.workforceCount()
+                        ));
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // Fall through
                 }
-                VillageEmploymentStats es = v.getEmploymentStats();
-                int unempPct = (int) Math.round(es.unemploymentRate() * 100.0);
-                lines.add(Component.translatable(
-                        "hud.mnera.mayor.unemployment",
-                        unempPct,
-                        es.unemployedCount(),
-                        es.workforceCount()
-                ));
-                return lines;
             }
-        } catch (IllegalArgumentException ignored) {
-            // Fall through
+            if (!matchedVillage) {
+                lines.add(Component.translatable("hud.mnera.mayor.unpartnered"));
+            }
         }
-        return List.of(Component.translatable("hud.mnera.mayor.unpartnered"));
+        lines.addAll(MneraTelemetryProvider.Registry.collectEntityLines(level, entity));
+        return lines;
     }
 }

@@ -2,10 +2,10 @@ package com.monetera.mnera.menu;
 
 import com.monetera.mnera.MneraRegistries;
 import com.monetera.mnera.blockentity.AtmMachineBlockEntity;
-import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.item.CommTerminalItem;
 import com.monetera.mnera.platform.MneraNative;
+import com.monetera.mnera.world.MneraDataLoader;
 import java.util.Collections;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -55,7 +55,7 @@ public final class AtmMachineMenu extends AbstractContainerMenu {
         addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_DEPOSIT, 14, 62) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return CurrencyDenomination.isLegalTender(MneraNative.itemId(stack));
+                return MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack));
             }
         });
 
@@ -150,7 +150,7 @@ public final class AtmMachineMenu extends AbstractContainerMenu {
                 return ItemStack.EMPTY;
             }
         } else {
-            if (CurrencyDenomination.isLegalTender(MneraNative.itemId(stack))) {
+            if (MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack))) {
                 if (!moveItemStackTo(stack, AtmMachineBlockEntity.SLOT_DEPOSIT, AtmMachineBlockEntity.SLOT_DEPOSIT + 1, false)) {
                     return ItemStack.EMPTY;
                 }

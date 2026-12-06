@@ -1,5 +1,11 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.api.event.EconomyEventBus;
+import com.monetera.mnera.api.event.PartnershipLifecycleEvent;
+import com.monetera.mnera.api.event.TradeSettlementEvent;
+import com.monetera.mnera.api.ledger.AccountId;
+import com.monetera.mnera.core.JsonLite;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -163,6 +169,8 @@ public final class VillageRecord {
     private VillageEmploymentStats employmentStats;
     private boolean chunkLoaderInstalled;
     private long nextAutoExpansionRetryTick;
+    private final Map<String, Object> extensions = new LinkedHashMap<>();
+    private EconomyEventBus instanceEventBus;
 
     /**
      * Creates a new unpartnered Level-1 {@link VillageRecord} centered at {@code hubPos}.
@@ -361,7 +369,7 @@ public final class VillageRecord {
         this.partnered = partnered;
         this.ownerPlayerUuid = ownerPlayerUuid;
         this.companyAccountId = (companyAccountId == null || companyAccountId.isBlank()) ? null : companyAccountId;
-        this.level = Math.max(VillageLevelTable.MIN_LEVEL, Math.min(VillageLevelTable.MAX_LEVEL, level));
+        this.level = Math.max(VillageLevelTable.MIN_LEVEL, Math.min(VillageLevelTable.active().maxLevel(), level));
         this.population = Math.max(0, population);
         this.cumulativeTradeVolume = Math.max(0L, cumulativeTradeVolume);
         this.villageBalance = Math.max(0L, villageBalance);
@@ -388,20 +396,53 @@ public final class VillageRecord {
     }
 
     /**
+     * Overrides the {@link EconomyEventBus} for this village record (null delegates to global bus).
+     */
+    public VillageRecord setEventBus(EconomyEventBus eventBus) {
+        this.instanceEventBus = eventBus;
+        return this;
+    }
+
+    private EconomyEventBus eventBus() {
+        return instanceEventBus != null ? instanceEventBus : EconomyEventBus.global();
+    }
+
+    /**
      * Establishes a formal cooperation partnership with a player (and optional guild/company account),
-     * crediting the initial seed capital into {@link #getVillageBalance()}.
+     * crediting the initial seed capital into {@link #getVillageBalance()} and dispatching
+     * {@link PartnershipLifecycleEvent}.
      *
      * @param ownerPlayerUuid player UUID who negotiated the partnership
      * @param companyAccountId optional guild/company account ID (nullable)
-     * @param initialCapital seed IC credited to village treasury ({@code >= 0})
+     * @param initialCapital seed UC credited to village treasury ({@code >= 0})
      */
     public void establishPartnership(UUID ownerPlayerUuid, String companyAccountId, long initialCapital) {
+        Objects.requireNonNull(ownerPlayerUuid, "ownerPlayerUuid");
+        String normCompany = (companyAccountId == null || companyAccountId.isBlank()) ? null : companyAccountId;
+        long effectiveCapital = Math.max(0L, initialCapital);
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(PartnershipLifecycleEvent.Pre.class)) {
+            PartnershipLifecycleEvent.Pre pre = bus.post(new PartnershipLifecycleEvent.Pre(
+                    PartnershipLifecycleEvent.Phase.ESTABLISH,
+                    villageId, ownerPlayerUuid, normCompany, effectiveCapital, level, level,
+                    new LinkedHashMap<>(extensions), 0L));
+            if (pre.isCancelled()) {
+                return;
+            }
+            effectiveCapital = pre.amountUc();
+        }
         this.partnered = true;
-        this.ownerPlayerUuid = Objects.requireNonNull(ownerPlayerUuid, "ownerPlayerUuid");
-        this.companyAccountId = (companyAccountId == null || companyAccountId.isBlank()) ? null : companyAccountId;
+        this.ownerPlayerUuid = ownerPlayerUuid;
+        this.companyAccountId = normCompany;
         this.lastTerminationTick = -1L;
-        if (initialCapital > 0L) {
-            this.villageBalance += initialCapital;
+        if (effectiveCapital > 0L) {
+            this.villageBalance += effectiveCapital;
+        }
+        if (bus.hasListeners(PartnershipLifecycleEvent.Post.class)) {
+            bus.post(new PartnershipLifecycleEvent.Post(
+                    PartnershipLifecycleEvent.Phase.ESTABLISH,
+                    villageId, ownerPlayerUuid, normCompany, effectiveCapital, level, level,
+                    new LinkedHashMap<>(extensions), 0L));
         }
     }
 
@@ -449,26 +490,50 @@ public final class VillageRecord {
 
     /**
      * Terminates cooperation partnership while retaining storage contents, active weekly order
-     * state/timers (preventing terminate+re-sign shop rerolls), and treasury intact.
+     * state/timers, and treasury intact, dispatching {@link PartnershipLifecycleEvent} with a
+     * snapshot of persisted {@code extensions} for addon cleanup.
      */
     public void terminatePartnership() {
+        terminatePartnershipInternal(-1L, false);
+    }
+
+    /**
+     * Terminates cooperation partnership and records monotonic {@code currentGameTime} as
+     * {@link #getLastTerminationTick()} so re-signing is gated by a full 1-week cooldown.
+     *
+     * @param currentGameTime current monotonic overworld {@code gameTime} tick
+     */
+    public void terminatePartnership(long currentGameTime) {
+        terminatePartnershipInternal(Math.max(0L, currentGameTime), true);
+    }
+
+    private void terminatePartnershipInternal(long currentGameTime, boolean recordTick) {
+        UUID prevOwner = this.ownerPlayerUuid;
+        String prevCompany = this.companyAccountId;
+        Map<String, Object> extSnapshot = new LinkedHashMap<>(extensions);
+        long ts = recordTick ? currentGameTime : 0L;
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(PartnershipLifecycleEvent.Pre.class)) {
+            PartnershipLifecycleEvent.Pre pre = bus.post(new PartnershipLifecycleEvent.Pre(
+                    PartnershipLifecycleEvent.Phase.TERMINATE,
+                    villageId, prevOwner, prevCompany, villageBalance, level, level, extSnapshot, ts));
+            if (pre.isCancelled()) {
+                return;
+            }
+        }
         this.partnered = false;
         this.ownerPlayerUuid = null;
         this.companyAccountId = null;
         this.activeExpansion = null;
         this.hubDeployed = false;
-    }
-
-    /**
-     * Terminates cooperation partnership and records monotonic {@code currentGameTime} as
-     * {@link #getLastTerminationTick()} so re-signing is gated by a full 1-week cooldown that
-     * cannot be reset by {@code /time set 0} or skipped via bed sleeping.
-     *
-     * @param currentGameTime current monotonic overworld {@code gameTime} tick
-     */
-    public void terminatePartnership(long currentGameTime) {
-        terminatePartnership();
-        this.lastTerminationTick = Math.max(0L, currentGameTime);
+        if (recordTick) {
+            this.lastTerminationTick = currentGameTime;
+        }
+        if (bus.hasListeners(PartnershipLifecycleEvent.Post.class)) {
+            bus.post(new PartnershipLifecycleEvent.Post(
+                    PartnershipLifecycleEvent.Phase.TERMINATE,
+                    villageId, prevOwner, prevCompany, villageBalance, level, level, extSnapshot, ts));
+        }
     }
 
     /**
@@ -488,7 +553,7 @@ public final class VillageRecord {
      * @return {@code true} if eligible to upgrade
      */
     public boolean canUpgrade() {
-        return VillageLevelTable.canUpgrade(level, population, cumulativeTradeVolume, villageBalance);
+        return VillageLevelTable.active().isUpgradeEligible(level, population, cumulativeTradeVolume, villageBalance);
     }
 
     /**
@@ -503,21 +568,21 @@ public final class VillageRecord {
     }
 
     /**
-     * Attempts to upgrade this village by one level using {@link VillageLevelTable#DEFAULT},
+     * Attempts to upgrade this village by one level using {@link VillageLevelTable#active()},
      * burning the level's capital sink from {@code villageBalance} and expanding the default
      * expansion radius if needed.
      *
-     * @return burned capital sink in IC ({@code > 0} on success, {@code 0} if not eligible)
+     * @return burned capital sink in UC ({@code > 0} on success, {@code 0} if not eligible)
      */
     public long tryUpgrade() {
-        return tryUpgrade(VillageLevelTable.DEFAULT);
+        return tryUpgrade(VillageLevelTable.active());
     }
 
     /**
      * Attempts to upgrade this village by one level using {@code table}.
      *
      * @param table level progression table
-     * @return burned capital sink in IC ({@code > 0} on success, {@code 0} if ineligible)
+     * @return burned capital sink in UC ({@code > 0} on success, {@code 0} if ineligible)
      */
     public long tryUpgrade(VillageLevelTable table) {
         Objects.requireNonNull(table, "table");
@@ -525,13 +590,35 @@ public final class VillageRecord {
         if (!status.eligible() || status.targetSpec() == null) {
             return 0L;
         }
-        int previousDefaultMax = table.getSpec(level).expansionRadiusMax();
+        int fromLv = this.level;
+        int previousDefaultMax = table.getSpecClamped(fromLv).expansionRadiusMax();
         VillageLevelTable.LevelSpec next = status.targetSpec();
         long sink = next.upgradeCostSink();
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(PartnershipLifecycleEvent.Pre.class)) {
+            PartnershipLifecycleEvent.Pre pre = bus.post(new PartnershipLifecycleEvent.Pre(
+                    PartnershipLifecycleEvent.Phase.UPGRADE,
+                    villageId, ownerPlayerUuid, companyAccountId, sink, fromLv, next.level(),
+                    new LinkedHashMap<>(extensions), 0L));
+            if (pre.isCancelled()) {
+                return 0L;
+            }
+            sink = pre.amountUc();
+            if (this.villageBalance < sink) {
+                return 0L;
+            }
+        }
         this.villageBalance -= sink;
         this.level = next.level();
-        if (this.maxExpansionRadius == previousDefaultMax || this.maxExpansionRadius < next.expansionRadiusMax()) {
-            this.maxExpansionRadius = Math.max(this.minExpansionRadius, clampRadius(next.expansionRadiusMax()));
+        int targetRadius = Math.max(MIN_CONFIGURABLE_RADIUS, next.expansionRadiusMax());
+        if (this.maxExpansionRadius == previousDefaultMax || this.maxExpansionRadius < targetRadius) {
+            this.maxExpansionRadius = Math.max(this.minExpansionRadius, targetRadius);
+        }
+        if (bus.hasListeners(PartnershipLifecycleEvent.Post.class)) {
+            bus.post(new PartnershipLifecycleEvent.Post(
+                    PartnershipLifecycleEvent.Phase.UPGRADE,
+                    villageId, ownerPlayerUuid, companyAccountId, sink, fromLv, this.level,
+                    new LinkedHashMap<>(extensions), 0L));
         }
         return sink;
     }
@@ -705,17 +792,47 @@ public final class VillageRecord {
                     TradeFailureCode.INSUFFICIENT_VILLAGE_FUNDS);
         }
         int qty = Math.min(requestedQty, Math.min(order.remainingQty(), Math.min(availableInbound, affordableQty)));
+        long effectiveUnitPrice = order.unitPrice();
+        List<com.monetera.mnera.api.ledger.LedgerLeg> extraLegs = List.of();
+        AccountId counterparty = companyAccountId != null
+                ? AccountId.company(companyAccountId)
+                : (ownerPlayerUuid != null ? AccountId.personal(ownerPlayerUuid) : null);
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(TradeSettlementEvent.Pre.class)) {
+            TradeSettlementEvent.Pre pre = bus.post(new TradeSettlementEvent.Pre(
+                    villageId, order.orderId(), OrderSide.VILLAGE_BUYS, order.itemId(),
+                    qty, effectiveUnitPrice, counterparty, 0L));
+            if (pre.isCancelled()) {
+                return new TradeExecutionResult(
+                        false, 0, 0L, order, pre.cancelReason(), TradeFailureCode.INVALID_QTY);
+            }
+            effectiveUnitPrice = pre.unitPriceUc();
+            int maxByBalance = (int) Math.min(Integer.MAX_VALUE, villageBalance / effectiveUnitPrice);
+            if (maxByBalance <= 0) {
+                return new TradeExecutionResult(
+                        false, 0, 0L, order,
+                        "Village treasury balance insufficient",
+                        TradeFailureCode.INSUFFICIENT_VILLAGE_FUNDS);
+            }
+            qty = Math.min(pre.quantity(), Math.min(order.remainingQty(), Math.min(availableInbound, maxByBalance)));
+            extraLegs = pre.extraLegs();
+        }
         if (!storage.consumeFromInboundMatching(matcher, qty)) {
             return new TradeExecutionResult(
                     false, 0, 0L, order,
                     "Failed to consume Inbound items",
                     TradeFailureCode.INSUFFICIENT_INBOUND_ITEMS);
         }
-        long totalPayout = order.totalPriceFor(qty);
+        long totalPayout = Math.multiplyExact(effectiveUnitPrice, (long) qty);
         this.villageBalance -= totalPayout;
         this.cumulativeTradeVolume += totalPayout;
         VillageTradeOrder updated = order.withAddedFulfillment(qty);
         activeOrders.set(idx, updated);
+        if (bus.hasListeners(TradeSettlementEvent.Post.class)) {
+            bus.post(new TradeSettlementEvent.Post(
+                    villageId, order.orderId(), OrderSide.VILLAGE_BUYS, order.itemId(),
+                    qty, effectiveUnitPrice, totalPayout, extraLegs, counterparty, 0L));
+        }
         return new TradeExecutionResult(true, qty, totalPayout, updated, "", TradeFailureCode.NONE);
     }
 
@@ -732,6 +849,23 @@ public final class VillageRecord {
      */
     public TradeExecutionResult executeSellOrderToOutbound(
             String orderId, int requestedQty, String nbtJson, int maxStackSize) {
+        return executeSellOrderToOutbound(orderId, requestedQty, nbtJson, maxStackSize, Long.MAX_VALUE);
+    }
+
+    /**
+     * Budget-bounded variant of {@link #executeSellOrderToOutbound(String, int, String, int)} that
+     * guarantees total currency cost (even after {@link TradeSettlementEvent.Pre} price overrides)
+     * never exceeds {@code maxTotalBudgetUc} before mutating Hub Outbound storage or treasury.
+     *
+     * @param orderId target order ID
+     * @param requestedQty quantity to buy ({@code >= 1})
+     * @param nbtJson optional NBT payload
+     * @param maxStackSize item stack limit ({@code >= 1})
+     * @param maxTotalBudgetUc maximum UC the buyer can pay ({@code Long.MAX_VALUE} if uncapped)
+     * @return trade execution outcome
+     */
+    public TradeExecutionResult executeSellOrderToOutbound(
+            String orderId, int requestedQty, String nbtJson, int maxStackSize, long maxTotalBudgetUc) {
         if (requestedQty < 1) {
             return new TradeExecutionResult(
                     false, 0, 0L, null, "Quantity must be >= 1", TradeFailureCode.INVALID_QTY);
@@ -751,6 +885,35 @@ public final class VillageRecord {
                     false, 0, 0L, order, "Order already completed", TradeFailureCode.ALREADY_COMPLETED);
         }
         int qty = Math.min(requestedQty, order.remainingQty());
+        long effectiveUnitPrice = order.unitPrice();
+        List<com.monetera.mnera.api.ledger.LedgerLeg> extraLegs = List.of();
+        AccountId counterparty = companyAccountId != null
+                ? AccountId.company(companyAccountId)
+                : (ownerPlayerUuid != null ? AccountId.personal(ownerPlayerUuid) : null);
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(TradeSettlementEvent.Pre.class)) {
+            TradeSettlementEvent.Pre pre = bus.post(new TradeSettlementEvent.Pre(
+                    villageId, order.orderId(), OrderSide.VILLAGE_SELLS, order.itemId(),
+                    qty, effectiveUnitPrice, counterparty, 0L));
+            if (pre.isCancelled()) {
+                return new TradeExecutionResult(
+                        false, 0, 0L, order, pre.cancelReason(), TradeFailureCode.INVALID_QTY);
+            }
+            qty = Math.min(pre.quantity(), order.remainingQty());
+            effectiveUnitPrice = pre.unitPriceUc();
+            extraLegs = pre.extraLegs();
+        }
+        long totalCost;
+        try {
+            totalCost = Math.multiplyExact(effectiveUnitPrice, (long) qty);
+        } catch (ArithmeticException ex) {
+            return new TradeExecutionResult(
+                    false, 0, 0L, order, "Trade cost overflow", TradeFailureCode.INVALID_QTY);
+        }
+        if (maxTotalBudgetUc < Long.MAX_VALUE && totalCost > maxTotalBudgetUc) {
+            return new TradeExecutionResult(
+                    false, 0, 0L, order, "Insufficient buyer balance", TradeFailureCode.INSUFFICIENT_VILLAGE_FUNDS);
+        }
         if (!storage.canFitInOutbound(order.itemId(), qty, nbtJson, maxStackSize)) {
             return new TradeExecutionResult(
                     false, 0, 0L, order, "Outbound zone is full", TradeFailureCode.OUTBOUND_FULL);
@@ -760,11 +923,15 @@ public final class VillageRecord {
             return new TradeExecutionResult(
                     false, 0, 0L, order, "Failed to deposit into Outbound zone", TradeFailureCode.OUTBOUND_FULL);
         }
-        long totalCost = order.totalPriceFor(qty);
         this.villageBalance += totalCost;
         this.cumulativeTradeVolume += totalCost;
         VillageTradeOrder updated = order.withAddedFulfillment(qty);
         activeOrders.set(idx, updated);
+        if (bus.hasListeners(TradeSettlementEvent.Post.class)) {
+            bus.post(new TradeSettlementEvent.Post(
+                    villageId, order.orderId(), OrderSide.VILLAGE_SELLS, order.itemId(),
+                    qty, effectiveUnitPrice, totalCost, extraLegs, counterparty, 0L));
+        }
         return new TradeExecutionResult(true, qty, totalCost, updated, "", TradeFailureCode.NONE);
     }
 
@@ -913,12 +1080,23 @@ public final class VillageRecord {
     }
 
     /**
-     * Sets the village level (clamped to {@code 1..10}).
+     * Sets the village level (clamped to {@code 1..VillageLevelTable.active().maxLevel()}).
      *
      * @param level village level
      */
     public void setLevel(int level) {
-        this.level = Math.max(VillageLevelTable.MIN_LEVEL, Math.min(VillageLevelTable.MAX_LEVEL, level));
+        setLevel(level, VillageLevelTable.active());
+    }
+
+    /**
+     * Sets the village level clamped to {@code table}'s valid bounds.
+     *
+     * @param level village level
+     * @param table active progression table
+     */
+    public void setLevel(int level, VillageLevelTable table) {
+        VillageLevelTable effective = table == null ? VillageLevelTable.active() : table;
+        this.level = effective.clampLevel(level);
     }
 
     /**
@@ -1754,6 +1932,103 @@ public final class VillageRecord {
         this.nextAutoExpansionRetryTick = Math.max(0L, nextAutoExpansionRetryTick);
     }
 
+    /**
+     * Returns an unmodifiable view of persisted namespaced extension attachments on this village
+     * (e.g. tax registry, charter licenses, trade treaties, loan bindings).
+     *
+     * @return extension attachment map
+     */
+    public Map<String, Object> getExtensions() {
+        return Collections.unmodifiableMap(extensions);
+    }
+
+    /**
+     * Reads a persisted extension attachment by namespaced key.
+     *
+     * @param key namespaced key (e.g. {@code "taxmod:tax_rate"})
+     * @return JSON-compatible value, or {@code null}
+     */
+    public Object getExtension(String key) {
+        return key == null ? null : extensions.get(key.trim());
+    }
+
+    /**
+     * Stores or removes (when {@code value == null}) a JSON-compatible namespaced extension attachment.
+     *
+     * @param key non-blank namespaced key
+     * @param value JSON-compatible value (String, Number, Boolean, List, Map, or null to remove)
+     */
+    public void putExtension(String key, Object value) {
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("Extension key must not be blank");
+        }
+        String trimmed = key.trim();
+        if (value == null) {
+            extensions.remove(trimmed);
+        } else {
+            extensions.put(trimmed, deepCopyJsonValue(value));
+        }
+    }
+
+    /** Removes an extension attachment by key. */
+    public Object removeExtension(String key) {
+        return key == null ? null : extensions.remove(key.trim());
+    }
+
+    /** Clears all persisted extension attachments on this village. */
+    public void clearExtensions() {
+        extensions.clear();
+    }
+
+    /** Replaces all extension attachments (for SavedData deserialization). */
+    public void setExtensions(Map<String, Object> map) {
+        extensions.clear();
+        if (map != null) {
+            for (Map.Entry<String, Object> entry : map.entrySet()) {
+                if (entry.getKey() != null && !entry.getKey().isBlank() && entry.getValue() != null) {
+                    extensions.put(entry.getKey().trim(), deepCopyJsonValue(entry.getValue()));
+                }
+            }
+        }
+    }
+
+    /** Serializes persisted {@code extensions} to compact JSON (or {@code "{}"} if empty). */
+    public String extensionsToJson() {
+        return extensions.isEmpty() ? "{}" : JsonLite.toJson(extensions);
+    }
+
+    /** Restores persisted {@code extensions} from JSON text (null/blank clears). */
+    public void loadExtensionsFromJson(String json) {
+        if (json == null || json.isBlank()) {
+            extensions.clear();
+            return;
+        }
+        setExtensions(JsonLite.parseObject(json));
+    }
+
+    private static Object deepCopyJsonValue(Object value) {
+        if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean) {
+            return value;
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>(map.size());
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() != null) {
+                    copy.put(entry.getKey().toString(), deepCopyJsonValue(entry.getValue()));
+                }
+            }
+            return copy;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> copy = new ArrayList<>(list.size());
+            for (Object elem : list) {
+                copy.add(deepCopyJsonValue(elem));
+            }
+            return copy;
+        }
+        return value.toString();
+    }
+
     private int findOrderIndex(String orderId) {
         if (orderId == null) {
             return -1;
@@ -1767,7 +2042,10 @@ public final class VillageRecord {
     }
 
     private static int clampRadius(int radius) {
-        return Math.max(MIN_CONFIGURABLE_RADIUS, Math.min(MAX_CONFIGURABLE_RADIUS, radius));
+        int maxAllowed = Math.max(
+                MAX_CONFIGURABLE_RADIUS,
+                VillageLevelTable.active().getSpecClamped(VillageLevelTable.active().maxLevel()).expansionRadiusMax());
+        return Math.max(MIN_CONFIGURABLE_RADIUS, Math.min(maxAllowed, radius));
     }
 
     private static String requireNonBlank(String value, String field) {

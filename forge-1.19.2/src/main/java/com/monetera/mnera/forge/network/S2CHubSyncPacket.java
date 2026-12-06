@@ -382,7 +382,9 @@ public final class S2CHubSyncPacket {
         }
 
         Optional<ConstructionJob> jobOpt = village.getActiveConstructionJob();
-        List<String> treraStations = TreraSoftBridge.scanNearbyStations(dimLevel, MneraIds.toMc(village.getHubPos()), 48);
+        List<String> treraStations = TreraSoftBridge.scanAllLogisticsStations(
+                dimLevel, village.getDimensionId(), MneraIds.toMc(village.getHubPos()), TreraSoftBridge.DEFAULT_SCAN_RADIUS
+        );
 
         data.bank().getOrCreatePersonal(player.getUUID(), player.getGameProfile().getName());
         long playerBankBal = data.bank().getActiveBalance(player.getUUID());

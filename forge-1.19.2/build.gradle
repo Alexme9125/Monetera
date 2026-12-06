@@ -49,8 +49,71 @@ minecraft {
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     compileOnly fg.deobf("com.machinera.mhera:mhera-forge-1.19.2:${mhera_version}")
-    compileOnly(fg.deobf("maven.modrinth:wthit:FuMynGus")) { transitive = false }
+    compileOnly(fg.deobf("maven.modrinth:jei:yr59GtS6")) { transitive = false }
     compileOnly(fg.deobf("maven.modrinth:emi:lvh62wOB")) { transitive = false }
+    compileOnly(fg.deobf("maven.modrinth:jade:kp0HjPre")) { transitive = false }
+    compileOnly(fg.deobf("maven.modrinth:wthit:FuMynGus")) { transitive = false }
+    compileOnly(fg.deobf("maven.modrinth:the-one-probe:KCnKC3d7")) { transitive = false }
+}
+
+// Optional sibling Wikiera SPI compileOnly dependency (never bundled in output JAR).
+def explicitWikieraJarPath = providers.gradleProperty('wikiera_common_jar')
+        .orElse(providers.environmentVariable('MNERA_WIKIERA_COMMON_JAR'))
+        .orNull
+def wikieraSrcDir = file('../../WikiEra/src/common/src/main/java').canonicalFile
+def wikieraLibsDir = file('../../WikiEra/src/common/build/libs').canonicalFile
+ext.hasWikieraCompat = false
+
+if (explicitWikieraJarPath != null && !explicitWikieraJarPath.trim().isEmpty()) {
+    def explicitWikieraJar = file(explicitWikieraJarPath.trim())
+    if (explicitWikieraJar.isFile()) {
+        ext.hasWikieraCompat = true
+        dependencies {
+            compileOnly files(explicitWikieraJar)
+        }
+    }
+} else if (new File(wikieraSrcDir, 'com/wikiera/core/api/EraRecipeProvider.java').isFile()) {
+    ext.hasWikieraCompat = true
+    def wikieraClassesDir = layout.buildDirectory.dir('wikiera-api/classes')
+    def compileWikieraSpiApi = tasks.register('compileWikieraSpiApi', JavaCompile) {
+        group = 'build'
+        description = 'Compiles sibling Wikiera SPI API interfaces/records into a compileOnly JAR (never bundled).'
+        source = fileTree(wikieraSrcDir) {
+            include 'com/wikiera/core/api/**/*.java'
+            include 'com/wikiera/core/model/**/*.java'
+        }
+        classpath = files()
+        destinationDirectory.set(wikieraClassesDir)
+        options.encoding = 'UTF-8'
+        options.release.set(17)
+    }
+    def wikieraSpiApiJar = tasks.register('wikieraSpiApiJar', Jar) {
+        group = 'build'
+        description = 'Packages compiled Wikiera SPI API classes into a compileOnly JAR (never bundled).'
+        dependsOn compileWikieraSpiApi
+        archiveFileName.set('wikiera-spi-api.jar')
+        destinationDirectory.set(layout.buildDirectory.dir('wikiera-api'))
+        from(wikieraClassesDir)
+    }
+    dependencies {
+        compileOnly files(wikieraSpiApiJar)
+    }
+} else if (wikieraLibsDir.isDirectory()) {
+    def prebuiltWikieraJars = wikieraLibsDir.listFiles()
+            ?.findAll { it.isFile() && it.name ==~ /common-.*\.jar/ }
+            ?.sort { it.name } ?: []
+    if (!prebuiltWikieraJars.isEmpty()) {
+        ext.hasWikieraCompat = true
+        dependencies {
+            compileOnly files(prebuiltWikieraJars.last())
+        }
+    }
+}
+
+tasks.named('compileJava') {
+    if (!project.ext.hasWikieraCompat) {
+        exclude 'com/monetera/mnera/forge/compat/wikiera/**'
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -96,12 +159,12 @@ tasks.named('processResources') {
         exclude '**/*.md', '**/*.csv', '**/.git*', '**/.DS_Store', '**/preview/**', '**/brand/**'
     }
     from(generatedMneraResources) { exclude '.mnera-generated-output' }
+    if (!project.ext.hasWikieraCompat) {
+        exclude 'META-INF/services/com.wikiera.core.api.EraRecipeProvider'
+    }
 }
 
 tasks.named('jar') {
-    manifest {
-        attributes 'MixinConfigs': 'mnera.mixins.json'
-    }
     from file('../LICENSE')
     finalizedBy 'reobfJar'
 }

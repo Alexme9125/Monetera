@@ -61,14 +61,18 @@ public final class JadeSoftBridge {
                 lines.add(Component.translatable("gui.mnera.primitive_mint.requires_industrial"));
             }
         } else if (be instanceof MintMachineBlockEntity mint) {
-            int eu = (int) Math.round(mint.getStoredEu());
-            int max = mint.getMaxCapacityEu();
-            lines.add(Component.translatable("hud.mnera.mint.power", eu, max, (long) eu * TriModePowerMath.EU_TO_FE_RATIO));
+            if (!(MheraBridge.isLoaded() && MheraBridge.isEuBuffer(be))) {
+                int eu = (int) Math.round(mint.getStoredEu());
+                int max = mint.getMaxCapacityEu();
+                lines.add(Component.translatable("hud.mnera.mint.power", eu, max, (long) eu * TriModePowerMath.EU_TO_FE_RATIO));
+            }
             lines.add(Component.translatable("hud.mnera.mint.progress", mint.getProgressPercent()));
         } else if (be instanceof AtmMachineBlockEntity atm) {
-            int eu = (int) Math.round(atm.getStoredEu());
             lines.add(Component.translatable("hud.mnera.atm.ready"));
-            lines.add(Component.translatable("hud.mnera.atm.power", eu, TriModePowerMath.ATM_BASE_CAPACITY_EU));
+            if (!(MheraBridge.isLoaded() && MheraBridge.isEuBuffer(be))) {
+                int eu = (int) Math.round(atm.getStoredEu());
+                lines.add(Component.translatable("hud.mnera.atm.power", eu, TriModePowerMath.ATM_BASE_CAPACITY_EU));
+            }
         } else if (be instanceof CooperationHubBlockEntity hub && level instanceof ServerLevel sl) {
             UUID vid = hub.resolveVillageId();
             MoneteraForgeSavedData data = MoneteraForgeSavedData.get(sl);
@@ -123,38 +127,43 @@ public final class JadeSoftBridge {
                 }
             }
         }
+        if (be != null && level instanceof ServerLevel sl) {
+            MneraTelemetryProvider.Registry.collectBlockTelemetry(sl, be, lines);
+        }
         return lines;
     }
 
-    /** Builds localized HUD lines for a Mnera Village Mayor entity. */
+    /** Builds localized HUD lines for a Mnera Village Mayor or external addon entity. */
     public static List<Component> buildEntityHudLines(Level level, Entity entity) {
         List<Component> lines = new ArrayList<>();
-        if (!(entity instanceof Villager villager) || !(level instanceof ServerLevel sl)) {
+        if (!(level instanceof ServerLevel sl) || entity == null) {
             return lines;
         }
-        CompoundTag pdata = villager.getPersistentData();
-        if (!pdata.getBoolean(MoneteraForgeWorldManager.TAG_MAYOR)
-                || !pdata.contains(MoneteraForgeWorldManager.TAG_VILLAGE_ID)) {
-            return lines;
-        }
-        try {
-            UUID vid = UUID.fromString(pdata.getString(MoneteraForgeWorldManager.TAG_VILLAGE_ID));
-            MoneteraForgeSavedData.get(sl).getVillage(vid).ifPresent(v -> {
-                if (v.isPartnered()) {
-                    lines.add(Component.translatable("hud.mnera.mayor.partnered", v.getLevel()));
-                    lines.add(Component.translatable("hud.mnera.hub.funds", v.getVillageBalance()));
-                } else {
-                    lines.add(Component.translatable("hud.mnera.mayor.unpartnered"));
+        if (entity instanceof Villager villager) {
+            CompoundTag pdata = villager.getPersistentData();
+            if (pdata.getBoolean(MoneteraForgeWorldManager.TAG_MAYOR)
+                    && pdata.contains(MoneteraForgeWorldManager.TAG_VILLAGE_ID)) {
+                try {
+                    UUID vid = UUID.fromString(pdata.getString(MoneteraForgeWorldManager.TAG_VILLAGE_ID));
+                    MoneteraForgeSavedData.get(sl).getVillage(vid).ifPresent(v -> {
+                        if (v.isPartnered()) {
+                            lines.add(Component.translatable("hud.mnera.mayor.partnered", v.getLevel()));
+                            lines.add(Component.translatable("hud.mnera.hub.funds", v.getVillageBalance()));
+                        } else {
+                            lines.add(Component.translatable("hud.mnera.mayor.unpartnered"));
+                        }
+                        VillageEmploymentStats emp = v.getEmploymentStats();
+                        int unempPct = emp.workforceCount() <= 0 ? 0 : (int) Math.round(emp.unemploymentRate() * 100.0);
+                        lines.add(Component.translatable(
+                                "hud.mnera.mayor.unemployment", unempPct, emp.unemployedCount(), emp.workforceCount()
+                        ));
+                    });
+                } catch (IllegalArgumentException ignored) {
+                    // Ignore invalid UUID
                 }
-                VillageEmploymentStats emp = v.getEmploymentStats();
-                int unempPct = emp.workforceCount() <= 0 ? 0 : (int) Math.round(emp.unemploymentRate() * 100.0);
-                lines.add(Component.translatable(
-                        "hud.mnera.mayor.unemployment", unempPct, emp.unemployedCount(), emp.workforceCount()
-                ));
-            });
-        } catch (IllegalArgumentException ignored) {
-            // Ignore invalid UUID
+            }
         }
+        MneraTelemetryProvider.Registry.collectEntityTelemetry(sl, entity, lines);
         return lines;
     }
 }

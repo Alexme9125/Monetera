@@ -40,14 +40,23 @@ final class AuditFixesRegressionTest {
             String longName = "Guild_" + i + "_" + "X".repeat(50);
             BankAccountManager.CompanyAccount co = bank.createCompany(owner, "Founder", longName);
             assertTrue(co.name().length() <= BankAccountManager.MAX_COMPANY_NAME_LENGTH);
-            assertEquals(10, co.inviteCode().length());
-            assertTrue(co.inviteCode().matches("TYC-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}"),
-                    "Invite code must use TYC- prefix + unambiguous alphabet: " + co.inviteCode());
+            assertEquals(12, co.inviteCode().length());
+            assertTrue(co.inviteCode().matches("MNERA-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}"),
+                    "Invite code must use MNERA- prefix + unambiguous alphabet: " + co.inviteCode());
             assertTrue(codes.add(co.inviteCode()), "Duplicate invite code generated");
         }
 
         assertFalse(bank.canJoinAnotherCompany(owner));
         assertThrows(IllegalStateException.class, () -> bank.createCompany(owner, "Founder", "OverflowGuild"));
+
+        // Verify backwards compatibility with legacy saved TYC-XXXXXX invite codes
+        UUID joiner = UUID.randomUUID();
+        String legacyJson = bank.toJson().replaceFirst(
+                "\"inviteCode\":\"MNERA-[A-Z0-9]{6}\"",
+                "\"inviteCode\":\"TYC-ABC234\"");
+        BankAccountManager restored = BankAccountManager.fromJson(legacyJson);
+        assertTrue(restored.joinCompanyByInviteCode(joiner, "LegacyJoiner", "TYC-ABC234").success(),
+                "Legacy TYC- invite codes persisted in existing saves must remain joinable");
     }
 
     @Test

@@ -193,8 +193,7 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
             }
             MintRecipeRegistry.MatchResult match = matchOpt.get();
             MintRecipe recipe = match.recipe();
-            boolean mheraLoaded = MheraSoftBridge.isMheraLoaded();
-            String outputId = recipe.outputItemId(mheraLoaded);
+            String outputId = recipe.outputItemId(MneraNative::isModLoaded);
             ItemStack expectedOut = MneraNative.stack(outputId, recipe.outputCount());
 
             if (!expectedOut.isEmpty() && canAcceptOutput(expectedOut)) {
@@ -247,7 +246,7 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
                         } else {
                             existingOut.grow(expectedOut.getCount());
                         }
-                        MneraWorldManager.recordCoinsMinted(level, recipe.totalFaceValue());
+                        MneraWorldManager.recordCoinsMinted(level, recipe, outputId, expectedOut.getCount(), true, null);
                     }
                 }
             }
@@ -276,7 +275,7 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
         if (stack == null || stack.isEmpty()) {
             return 0;
         }
-        int canonical = TriModePowerMath.primitiveBurnTicks(MneraNative.itemId(stack));
+        int canonical = TriModePowerMath.primitiveBurnTicks(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
         if (canonical > 0) {
             return canonical;
         }

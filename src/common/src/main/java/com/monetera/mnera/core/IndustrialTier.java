@@ -1,14 +1,20 @@
 package com.monetera.mnera.core;
 
+import com.monetera.mnera.api.commerce.MilestoneRegistry;
+
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Player and company industrial progression tier ({@code TIER_0} through {@code TIER_5}).
@@ -251,25 +257,31 @@ public enum IndustrialTier {
             String itemId,
             boolean mheraLoaded,
             MintIngredient.TagMatcher tagMatcher) {
+        return detectFromItemId(itemId, mod -> mheraLoaded && "mhera".equals(mod), tagMatcher);
+    }
+
+    /**
+     * Detects the industrial tier unlocked by owning/crafting/placing a single item or block ID
+     * using {@link MilestoneRegistry#global()} (supporting built-in Machinera/Vanilla tracks,
+     * SPI/datapack milestones for arbitrary mods, and {@link com.monetera.mnera.api.MneraRegistryApi}).
+     *
+     * @param itemId item or block registry ID
+     * @param modLoaded predicate checking whether a mod ID is loaded (nullable)
+     * @param tagMatcher optional platform tag matcher (nullable)
+     * @return detected tier ({@link #TIER_0} if not a milestone)
+     */
+    public static IndustrialTier detectFromItemId(
+            String itemId,
+            Predicate<String> modLoaded,
+            MintIngredient.TagMatcher tagMatcher) {
         if (itemId == null || itemId.isBlank()) {
             return TIER_0;
         }
         String normalized = itemId.trim().toLowerCase(Locale.ROOT);
-        IndustrialTier builtIn = (mheraLoaded ? IC2_LOOKUP : VANILLA_LOOKUP).getOrDefault(normalized, TIER_0);
-        if (tagMatcher != null) {
-            Map<String, IndustrialTier> tagMap = mheraLoaded ? IC2_TAG_MILESTONES : VANILLA_TAG_MILESTONES;
-            for (Map.Entry<String, IndustrialTier> e : tagMap.entrySet()) {
-                if (e.getValue().level > builtIn.level
-                        && CommonTagAliases.matchesTagSpec(normalized, e.getKey(), tagMatcher)) {
-                    builtIn = e.getValue();
-                    if (builtIn == TIER_5) {
-                        break;
-                    }
-                }
-            }
-        }
+        boolean mheraLoaded = modLoaded != null && modLoaded.test("mhera");
+        IndustrialTier fromMilestones = MilestoneRegistry.global().detectTier(normalized, modLoaded, tagMatcher);
         IndustrialTier custom = com.monetera.mnera.api.MneraRegistryApi.resolveIndustrialTier(normalized, mheraLoaded);
-        return max(builtIn, custom);
+        return max(fromMilestones, custom);
     }
 
     /**
@@ -364,6 +376,7 @@ public enum IndustrialTier {
      */
     public static final class Tracker {
         private final Map<UUID, IndustrialTier> playerTiers = new LinkedHashMap<>();
+        private final Map<UUID, Set<String>> playerMilestones = new LinkedHashMap<>();
 
         /**
          * Returns the tracked tier for a player (default {@link #TIER_0}).
@@ -373,6 +386,62 @@ public enum IndustrialTier {
          */
         public IndustrialTier getTier(UUID playerUuid) {
             return playerUuid == null ? TIER_0 : playerTiers.getOrDefault(playerUuid, TIER_0);
+        }
+
+        /**
+         * Returns all named milestone IDs unlocked by {@code playerUuid}.
+         *
+         * @param playerUuid player UUID
+         * @return unmodifiable set of unlocked milestone IDs
+         */
+        public Set<String> getUnlockedMilestones(UUID playerUuid) {
+            if (playerUuid == null) {
+                return Collections.emptySet();
+            }
+            Set<String> set = playerMilestones.get(playerUuid);
+            return set == null ? Collections.emptySet() : Collections.unmodifiableSet(set);
+        }
+
+        /**
+         * Checks whether {@code playerUuid} has unlocked a specific named milestone ID.
+         */
+        public boolean hasMilestone(UUID playerUuid, String milestoneId) {
+            if (playerUuid == null || milestoneId == null || milestoneId.isBlank()) {
+                return false;
+            }
+            Set<String> set = playerMilestones.get(playerUuid);
+            return set != null && set.contains(milestoneId.trim().toLowerCase(Locale.ROOT));
+        }
+
+        /**
+         * Records a named milestone ID for {@code playerUuid}.
+         *
+         * @return {@code true} if newly added
+         */
+        public boolean recordMilestone(UUID playerUuid, String milestoneId) {
+            if (playerUuid == null || milestoneId == null || milestoneId.isBlank()) {
+                return false;
+            }
+            return playerMilestones
+                    .computeIfAbsent(playerUuid, k -> new LinkedHashSet<>())
+                    .add(milestoneId.trim().toLowerCase(Locale.ROOT));
+        }
+
+        /**
+         * Computes the union of named milestones across a group of players (e.g. a Company).
+         */
+        public Set<String> getCombinedMilestones(Collection<UUID> memberUuids) {
+            if (memberUuids == null || memberUuids.isEmpty()) {
+                return Collections.emptySet();
+            }
+            Set<String> union = new LinkedHashSet<>();
+            for (UUID member : memberUuids) {
+                Set<String> set = playerMilestones.get(member);
+                if (set != null) {
+                    union.addAll(set);
+                }
+            }
+            return Collections.unmodifiableSet(union);
         }
 
         /**
@@ -421,7 +490,26 @@ public enum IndustrialTier {
                 String itemId,
                 boolean mheraLoaded,
                 MintIngredient.TagMatcher tagMatcher) {
-            return recordTier(playerUuid, detectFromItemId(itemId, mheraLoaded, tagMatcher));
+            return recordItemMilestone(playerUuid, itemId, mod -> mheraLoaded && "mhera".equals(mod), tagMatcher);
+        }
+
+        /**
+         * Inspects an item/block ID using a general {@code modLoaded} predicate, promoting both
+         * numeric {@link IndustrialTier} and any named milestones in {@link MilestoneRegistry#global()}.
+         */
+        public boolean recordItemMilestone(
+                UUID playerUuid,
+                String itemId,
+                Predicate<String> modLoaded,
+                MintIngredient.TagMatcher tagMatcher) {
+            boolean tierUp = recordTier(playerUuid, detectFromItemId(itemId, modLoaded, tagMatcher));
+            boolean milestoneAdded = false;
+            for (String mid : MilestoneRegistry.global().detectUnlockedMilestones(itemId, modLoaded, tagMatcher)) {
+                if (recordMilestone(playerUuid, mid)) {
+                    milestoneAdded = true;
+                }
+            }
+            return tierUp || milestoneAdded;
         }
 
         /**
@@ -451,6 +539,17 @@ public enum IndustrialTier {
             for (Map.Entry<UUID, IndustrialTier> entry : playerTiers.entrySet()) {
                 map.put(entry.getKey().toString(), entry.getValue().level());
             }
+            if (!playerMilestones.isEmpty()) {
+                Map<String, Object> msMap = new LinkedHashMap<>();
+                for (Map.Entry<UUID, Set<String>> entry : playerMilestones.entrySet()) {
+                    if (!entry.getValue().isEmpty()) {
+                        msMap.put(entry.getKey().toString(), new ArrayList<>(entry.getValue()));
+                    }
+                }
+                if (!msMap.isEmpty()) {
+                    map.put("_milestones", msMap);
+                }
+            }
             return map;
         }
 
@@ -466,6 +565,22 @@ public enum IndustrialTier {
                 return tracker;
             }
             for (Map.Entry<String, Object> entry : map.entrySet()) {
+                if ("_milestones".equals(entry.getKey())) {
+                    Map<String, Object> msMap = JsonLite.asObject(entry.getValue());
+                    if (msMap != null) {
+                        for (Map.Entry<String, Object> msEntry : msMap.entrySet()) {
+                            try {
+                                UUID uuid = UUID.fromString(msEntry.getKey());
+                                for (String mid : JsonLite.getStringList(msMap, msEntry.getKey())) {
+                                    tracker.recordMilestone(uuid, mid);
+                                }
+                            } catch (IllegalArgumentException ignored) {
+                                // Skip malformed UUID keys
+                            }
+                        }
+                    }
+                    continue;
+                }
                 try {
                     UUID uuid = UUID.fromString(entry.getKey());
                     if (entry.getValue() instanceof Number) {

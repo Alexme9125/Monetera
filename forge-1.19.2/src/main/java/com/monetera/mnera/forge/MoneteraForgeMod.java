@@ -1,13 +1,15 @@
 package com.monetera.mnera.forge;
 
+import com.monetera.mnera.api.MoneteraApi;
 import com.monetera.mnera.forge.client.MneraForgeClient;
 import com.monetera.mnera.forge.command.MneraForgeCommand;
 import com.monetera.mnera.forge.compat.MheraBridge;
-import com.monetera.mnera.forge.compat.TreraSoftBridge;
 import com.monetera.mnera.forge.compat.SeasonSoftBridge;
 import com.monetera.mnera.forge.compat.TopSoftBridge;
+import com.monetera.mnera.forge.compat.TreraSoftBridge;
 import com.monetera.mnera.forge.data.MneraRuntimeData;
 import com.monetera.mnera.forge.network.MneraForgeNetwork;
+import com.monetera.mnera.forge.network.S2CCatalogSyncPacket;
 import com.monetera.mnera.forge.util.MneraChunkTickets;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.forge.world.MoneteraForgeWorldManager;
@@ -26,9 +28,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Forge 1.19.2 entrypoint for Monetera ({@code mnera}).
- * Boots cleanly in pure Vanilla Minecraft while unlocking optional IC2, LC2,
- * Serene/Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery, TOP, Jade, and JEI bridges.
+ * Forge 1.19.2 entrypoint for Monetera ({@code mnera}) 3.0.0.
+ * Boots cleanly in pure Vanilla Minecraft while unlocking optional Machinera, Ecolera, Transitera,
+ * Serene/Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery, TOP, Jade, WTHIT, JEI, EMI,
+ * and Wikiera bridges without a single Mixin.
  */
 @Mod(MneraIds.MOD_ID)
 public final class MoneteraForgeMod {
@@ -36,6 +39,8 @@ public final class MoneteraForgeMod {
     public static final Logger LOGGER = LoggerFactory.getLogger(MneraIds.MOD_ID);
 
     public MoneteraForgeMod(FMLJavaModLoadingContext context) {
+        int extensionsLoaded = MoneteraApi.discoverExtensions((extId, err) ->
+                LOGGER.warn("Monetera SPI extension '{}' failed during discovery: {}", extId, err.getMessage()));
         MneraRuntimeData.bootstrapExternalConfig();
 
         IEventBus modBus = context.getModEventBus();
@@ -52,7 +57,8 @@ public final class MoneteraForgeMod {
         }
 
         LOGGER.info(
-                "Monetera (Forge 1.19.2) initialized [mhera={}, ecera={}, trera={}, seasons={}].",
+                "Monetera (Forge 1.19.2) initialized [spiExtensions={}, mhera={}, ecera={}, trera={}, seasons={}].",
+                extensionsLoaded,
                 MheraBridge.isLoaded(),
                 ModList.get().isLoaded("ecera"),
                 TreraSoftBridge.isLoaded(),
@@ -63,6 +69,9 @@ public final class MoneteraForgeMod {
     private void onCommonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
             MneraForgeNetwork.register();
+            MneraRuntimeData.setCatalogSyncBroadcaster(S2CCatalogSyncPacket::broadcastToAll);
+            MheraBridge.initCommonSetup();
+            TreraSoftBridge.registerProvider();
             MneraChunkTickets.registerValidationCallback();
             MneraRuntimeData.refreshModdedProfessions();
         });

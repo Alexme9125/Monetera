@@ -1,5 +1,14 @@
 package com.monetera.mnera.core;
 
+import com.monetera.mnera.api.currency.MintArbitrageRegistry;
+import com.monetera.mnera.api.event.CurrencyMintEvent;
+import com.monetera.mnera.api.event.EconomyEventBus;
+import com.monetera.mnera.api.event.MacroCycleEvent;
+import com.monetera.mnera.api.market.MacroEventRegistry;
+import com.monetera.mnera.api.market.PricingContext;
+import com.monetera.mnera.api.market.PricingPipeline;
+import com.monetera.mnera.village.VillageLevelTable;
+
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -12,12 +21,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Macro-economic simulation engine modeling global money supply, rolling goods
- * circulation (EMA), inflation/deflation Consumer Price Index (CPI), village
- * liquidity pricing, per-item supply-demand elasticity, seasonal arbitrage
- * pricing, biome specialty discounts, and a 48-entry CPI history ring buffer.
+ * Macro-economic simulation engine modeling global money supply ({@code M}), rolling goods
+ * circulation ({@code Q} EMA), inflation/deflation Consumer Price Index (CPI), composable
+ * {@link PricingPipeline} pricing, {@link MacroEventRegistry} market events, dynamic
+ * {@link MintArbitrageRegistry} sell floors backed by live {@link GoodsCatalog}, and a 48-entry
+ * CPI history ring buffer with event markers.
  */
 public final class MacroEconomyEngine {
 
@@ -36,61 +47,20 @@ public final class MacroEconomyEngine {
     /** Safety margin applied to gross minting face value when computing village sell arbitrage floors (+10%). */
     public static final double MINT_ARBITRAGE_FLOOR_MARGIN = 1.10;
 
-    private record PrecursorMapping(String targetItemId, int ratio) {
-    }
-
-    private record TagPrecursorMapping(String tagSpec, String targetItemId, int ratio) {
-    }
-
-    /** Smeltable or craftable precursors whose 1-step transformation produces a mintable metal/alloy. */
-    private static final Map<String, PrecursorMapping> MINT_PRECURSOR_ALIASES;
-
-    /** Common-tag precursors protecting modded raw ores and iridium ingots from mint arbitrage. */
-    private static final List<TagPrecursorMapping> TAG_PRECURSOR_ALIASES = List.of(
-            new TagPrecursorMapping("#raw_materials/iron", "minecraft:iron_ingot", 1),
-            new TagPrecursorMapping("#raw_materials/gold", "minecraft:gold_ingot", 1),
-            new TagPrecursorMapping("#raw_materials/copper", "minecraft:copper_ingot", 1),
-            new TagPrecursorMapping("#raw_materials/tin", "mhera:tin_ingot", 1),
-            new TagPrecursorMapping("#raw_materials/silver", "mhera:silver_ingot", 1),
-            new TagPrecursorMapping("#raw_materials/lead", "mhera:lead_ingot", 1),
-            new TagPrecursorMapping("#ingots/iridium", "mhera:iridium", 1)
-    );
-
-    /** Intrinsic per-unit reference values (IC) used to distinguish primary vs secondary ingredients in dual mint recipes. */
-    private static final Map<String, Double> DEFAULT_INTRINSIC_UNIT_VALUES;
-
-    static {
-        Map<String, PrecursorMapping> m = new LinkedHashMap<>();
-        m.put("minecraft:ancient_debris", new PrecursorMapping("minecraft:netherite_scrap", 1));
-        m.put("mhera:iridium_shard", new PrecursorMapping("mhera:iridium_ore", 9));
-        m.put("ecera:iridium_ingot", new PrecursorMapping("mhera:iridium", 1));
-        m.put("minecraft:raw_iron", new PrecursorMapping("minecraft:iron_ingot", 1));
-        m.put("minecraft:raw_gold", new PrecursorMapping("minecraft:gold_ingot", 1));
-        m.put("minecraft:raw_copper", new PrecursorMapping("minecraft:copper_ingot", 1));
-        m.put("mhera:raw_tin", new PrecursorMapping("mhera:tin_ingot", 1));
-        m.put("mhera:raw_silver", new PrecursorMapping("mhera:silver_ingot", 1));
-        m.put("mhera:raw_lead", new PrecursorMapping("mhera:lead_ingot", 1));
-        MINT_PRECURSOR_ALIASES = Collections.unmodifiableMap(m);
-
-        Map<String, Double> iv = new LinkedHashMap<>();
-        for (TradeGood g : GoodsCatalog.createDefault().allGoods()) {
-            iv.putIfAbsent(g.itemId().trim().toLowerCase(Locale.ROOT), (double) g.basePrice());
-        }
-        iv.putIfAbsent("minecraft:emerald", 100.0);
-        iv.putIfAbsent("mhera:iridium", 1_000.0);
-        iv.putIfAbsent("mhera:iridium_ore", 1_000.0);
-        iv.putIfAbsent("mhera:mixed_metal_ingot", 100.0);
-        iv.putIfAbsent("minecraft:netherite_ingot", 1_000.0);
-        iv.putIfAbsent("mhera:refined_iron_ingot", 20.0);
-        DEFAULT_INTRINSIC_UNIT_VALUES = Collections.unmodifiableMap(iv);
-    }
-
     private static final MintRecipeRegistry DEFAULT_MINT_REGISTRY = MintRecipeRegistry.createDefault();
     private static volatile MintRecipeRegistry activeMintRecipeRegistry;
     private static volatile MintIngredient.TagMatcher activeMintTagMatcher;
+    private static volatile GoodsCatalog activeGoodsCatalog;
+    private static volatile MintArbitrageRegistry activeMintArbitrageRegistry;
 
     private MintRecipeRegistry instanceMintRecipeRegistry;
     private MintIngredient.TagMatcher instanceMintTagMatcher;
+    private GoodsCatalog instanceGoodsCatalog;
+    private MintArbitrageRegistry instanceMintArbitrageRegistry;
+    private PricingPipeline instancePricingPipeline;
+    private MacroEventRegistry instanceMacroEventRegistry;
+    private EconomyEventBus instanceEventBus;
+    private VillageLevelTable instanceLevelTable;
 
     /**
      * Qualitative macro-economic regime for GUI indicators and localization.
@@ -103,19 +73,36 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Historical point recorded once per demand cycle for rendering the CPI trend chart.
+     * Historical point recorded once per demand cycle for rendering the CPI trend chart,
+     * optionally carrying active {@link com.monetera.mnera.api.market.MacroMarketEvent} markers.
      *
      * @param timestamp world tick or epoch millis
      * @param cpiIndex computed global CPI index
      * @param moneySupply total active money supply M
      * @param goodsCirculation rolling goods circulation Q
+     * @param eventMarkers active macro market event IDs at this snapshot (empty if none)
      */
     public record PriceSnapshot(
             long timestamp,
             double cpiIndex,
             long moneySupply,
-            double goodsCirculation
+            double goodsCirculation,
+            List<String> eventMarkers
     ) {
+        /** Normalizes {@code eventMarkers} to an immutable list. */
+        public PriceSnapshot {
+            eventMarkers = (eventMarkers == null || eventMarkers.isEmpty())
+                    ? List.of()
+                    : Collections.unmodifiableList(new ArrayList<>(eventMarkers));
+        }
+
+        /**
+         * Backwards-compatible 4-argument constructor defaulting {@code eventMarkers} to empty.
+         */
+        public PriceSnapshot(long timestamp, double cpiIndex, long moneySupply, double goodsCirculation) {
+            this(timestamp, cpiIndex, moneySupply, goodsCirculation, List.of());
+        }
+
         /**
          * Exports this snapshot into a JSON-compatible map.
          *
@@ -127,6 +114,9 @@ public final class MacroEconomyEngine {
             map.put("cpiIndex", cpiIndex);
             map.put("moneySupply", moneySupply);
             map.put("goodsCirculation", goodsCirculation);
+            if (!eventMarkers.isEmpty()) {
+                map.put("eventMarkers", new ArrayList<>(eventMarkers));
+            }
             return map;
         }
 
@@ -139,20 +129,22 @@ public final class MacroEconomyEngine {
         public static PriceSnapshot fromDataMap(Map<String, Object> map) {
             double cpi = JsonLite.getDouble(map, "cpiIndex", 1.0);
             double goods = JsonLite.getDouble(map, "goodsCirculation", 0.0);
+            List<String> markers = JsonLite.getStringList(map, "eventMarkers");
             return new PriceSnapshot(
                     JsonLite.getLong(map, "timestamp", 0L),
                     Double.isFinite(cpi) && cpi > 0.0 ? cpi : 1.0,
                     Math.max(0L, JsonLite.getLong(map, "moneySupply", 0L)),
-                    Double.isFinite(goods) && goods >= 0.0 ? goods : 0.0
+                    Double.isFinite(goods) && goods >= 0.0 ? goods : 0.0,
+                    markers
             );
         }
     }
 
     /**
-     * Detailed breakdown of a quoted unit price including every economic factor.
+     * Detailed breakdown of a quoted unit price including every core economic factor.
      *
-     * @param finalUnitPrice final clamped unit price in IC (>= 1)
-     * @param baseUnitPrice catalog base unit price in IC
+     * @param finalUnitPrice final clamped unit price in UC (>= 1)
+     * @param baseUnitPrice catalog base unit price in UC
      * @param combinedMultiplier final clamped combined multiplier
      * @param cpiIndex global CPI factor
      * @param villageFactor village liquidity factor
@@ -178,6 +170,8 @@ public final class MacroEconomyEngine {
     private long villageBankTotal;
     private long cumulativeMinted;
     private long cumulativeSinks;
+    private long cumulativeExternalIssuance;
+    private long cumulativeExternalSinks;
     private double rollingGoodsCirculation;
     private int partneredVillageCount = 1;
     private long lastDemandCycleTick = Long.MIN_VALUE;
@@ -215,26 +209,250 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Records newly minted coins entering circulation from a Minting Machine.
-     * Increases {@code totalMintedNet} and global money supply {@code M}, applying inflationary pressure.
+     * Overrides the {@link PricingPipeline} for this engine instance
+     * (null delegates to {@link PricingPipeline#global()}).
+     */
+    public MacroEconomyEngine setPricingPipeline(PricingPipeline pipeline) {
+        this.instancePricingPipeline = pipeline;
+        return this;
+    }
+
+    /** @return active pricing pipeline for this engine */
+    public PricingPipeline pricingPipeline() {
+        return instancePricingPipeline != null ? instancePricingPipeline : PricingPipeline.global();
+    }
+
+    /**
+     * Overrides the {@link MacroEventRegistry} for this engine instance
+     * (null delegates to {@link MacroEventRegistry#global()}).
+     */
+    public MacroEconomyEngine setMacroEventRegistry(MacroEventRegistry registry) {
+        this.instanceMacroEventRegistry = registry;
+        return this;
+    }
+
+    /** @return active macro market event registry for this engine */
+    public MacroEventRegistry macroEventRegistry() {
+        return instanceMacroEventRegistry != null ? instanceMacroEventRegistry : MacroEventRegistry.global();
+    }
+
+    /**
+     * Overrides the {@link EconomyEventBus} for this engine instance
+     * (null delegates to {@link EconomyEventBus#global()}).
+     */
+    public MacroEconomyEngine setEventBus(EconomyEventBus eventBus) {
+        this.instanceEventBus = eventBus;
+        return this;
+    }
+
+    /** @return active event bus for this engine */
+    public EconomyEventBus eventBus() {
+        return instanceEventBus != null ? instanceEventBus : EconomyEventBus.global();
+    }
+
+    /**
+     * Overrides the {@link VillageLevelTable} for this engine instance
+     * (null delegates to {@link VillageLevelTable#active()}).
+     */
+    public MacroEconomyEngine setLevelTable(VillageLevelTable table) {
+        this.instanceLevelTable = table;
+        return this;
+    }
+
+    private VillageLevelTable effectiveLevelTable() {
+        return instanceLevelTable != null ? instanceLevelTable : VillageLevelTable.active();
+    }
+
+    /**
+     * Records newly minted coins entering circulation from a Minting Machine, dispatching
+     * two-phase {@link CurrencyMintEvent} hooks.
      *
-     * @param faceValueTotal total face value minted in IC (ignored if {@code <= 0})
+     * @param faceValueTotal total face value minted in UC (ignored if {@code <= 0})
      */
     public void recordMinting(long faceValueTotal) {
+        recordMinting(null, "", 0, faceValueTotal, false, null, 0L);
+    }
+
+    /**
+     * Records newly minted coins entering circulation with full recipe/actor context, dispatching
+     * {@link CurrencyMintEvent.Pre} (cancellable/adjustable) and {@link CurrencyMintEvent.Post}.
+     *
+     * @param recipe optional mint recipe
+     * @param mintedItemId minted output item ID
+     * @param outputCount minted item count
+     * @param faceValueTotal gross face value minted in UC
+     * @param primitiveMachine {@code true} if minted on a Primitive Minting Machine
+     * @param actorUuid optional player UUID
+     * @param timestamp world tick
+     * @return final UC face value recorded into {@code M} ({@code 0} if ignored or cancelled)
+     */
+    public synchronized long recordMinting(
+            MintRecipe recipe,
+            String mintedItemId,
+            int outputCount,
+            long faceValueTotal,
+            boolean primitiveMachine,
+            UUID actorUuid,
+            long timestamp) {
         if (faceValueTotal <= 0L) {
+            return 0L;
+        }
+        long effectiveValue = faceValueTotal;
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(CurrencyMintEvent.Pre.class)) {
+            CurrencyMintEvent.Pre pre = bus.post(new CurrencyMintEvent.Pre(
+                    recipe, mintedItemId, outputCount, faceValueTotal, primitiveMachine, actorUuid, timestamp));
+            if (pre.isCancelled() || pre.faceValueTotal() <= 0L) {
+                return 0L;
+            }
+            effectiveValue = pre.faceValueTotal();
+        }
+        totalMintedNet = saturatedAdd(totalMintedNet, effectiveValue);
+        cumulativeMinted = saturatedAdd(cumulativeMinted, effectiveValue);
+        if (bus.hasListeners(CurrencyMintEvent.Post.class)) {
+            bus.post(new CurrencyMintEvent.Post(
+                    recipe, mintedItemId, outputCount, effectiveValue, primitiveMachine, actorUuid, timestamp));
+        }
+        return effectiveValue;
+    }
+
+    /**
+     * Records external monetary issuance (new UC entering circulation outside standard minting,
+     * such as loan disbursement, municipal stipend, or external currency exchange-in),
+     * increasing unbanked circulation and global {@code M} by {@code amount}.
+     *
+     * @param amount positive UC issued (ignored if {@code <= 0})
+     * @param reason audit reason
+     */
+    public synchronized void recordExternalIssuance(long amount, String reason) {
+        recordExternalIssuance(amount, 0L, 0L, reason);
+    }
+
+    /**
+     * Records external monetary issuance targeted at specific balance pools (bank/custom accounts,
+     * village treasuries, and/or unbanked cash), keeping {@code M} strictly synchronized even
+     * across subsequent {@link #syncAccountTotals(long, long, int)} calls.
+     *
+     * @param amount total positive UC issued
+     * @param bankCredit portion credited directly into bank/custom accounts ({@code >= 0})
+     * @param villageCredit portion credited directly into village treasuries ({@code >= 0})
+     * @param reason audit reason
+     */
+    public synchronized void recordExternalIssuance(
+            long amount, long bankCredit, long villageCredit, String reason) {
+        if (amount <= 0L) {
             return;
         }
-        totalMintedNet = saturatedAdd(totalMintedNet, faceValueTotal);
-        cumulativeMinted = saturatedAdd(cumulativeMinted, faceValueTotal);
+        cumulativeExternalIssuance = saturatedAdd(cumulativeExternalIssuance, amount);
+        long safeBank = Math.max(0L, bankCredit);
+        long safeVillage = Math.max(0L, villageCredit);
+        long allocated = saturatedAdd(safeBank, safeVillage);
+        long cashRemainder = amount > allocated ? (amount - allocated) : 0L;
+        if (safeBank > 0L) {
+            playerAndGuildBankTotal = saturatedAdd(playerAndGuildBankTotal, safeBank);
+        }
+        if (safeVillage > 0L) {
+            villageBankTotal = saturatedAdd(villageBankTotal, safeVillage);
+        }
+        if (cashRemainder > 0L) {
+            totalMintedNet = saturatedAdd(totalMintedNet, cashRemainder);
+        }
+    }
+
+    /**
+     * Records an external deflationary monetary sink (e.g. loan repayment principal burn,
+     * external currency redemption, or custom commercial tax sink), reducing global {@code M}.
+     *
+     * @param amount positive UC burned (ignored if {@code <= 0})
+     * @param reason audit reason
+     */
+    public synchronized void recordExternalSink(long amount, String reason) {
+        if (amount <= 0L) {
+            return;
+        }
+        cumulativeExternalSinks = saturatedAdd(cumulativeExternalSinks, amount);
+        cumulativeSinks = saturatedAdd(cumulativeSinks, amount);
+        long remaining = amount;
+        if (totalMintedNet > 0L) {
+            long fromCash = Math.min(totalMintedNet, remaining);
+            totalMintedNet -= fromCash;
+            remaining -= fromCash;
+        }
+        if (remaining > 0L && playerAndGuildBankTotal > 0L) {
+            long fromBank = Math.min(playerAndGuildBankTotal, remaining);
+            playerAndGuildBankTotal -= fromBank;
+            remaining -= fromBank;
+        }
+        if (remaining > 0L && villageBankTotal > 0L) {
+            long fromVillage = Math.min(villageBankTotal, remaining);
+            villageBankTotal -= fromVillage;
+        }
+    }
+
+    /**
+     * Records an external monetary sink debited from explicit balance pools (bank/custom accounts,
+     * village treasuries, and/or unbanked cash), keeping {@code M} exact across subsequent
+     * {@link #syncAccountTotals(long, long, int)} calls.
+     *
+     * @param amount total positive UC burned
+     * @param bankDebit portion debited from bank/custom accounts ({@code >= 0})
+     * @param villageDebit portion debited from village treasuries ({@code >= 0})
+     * @param reason audit reason
+     */
+    public synchronized void recordExternalSink(
+            long amount, long bankDebit, long villageDebit, String reason) {
+        if (amount <= 0L) {
+            return;
+        }
+        cumulativeExternalSinks = saturatedAdd(cumulativeExternalSinks, amount);
+        cumulativeSinks = saturatedAdd(cumulativeSinks, amount);
+        long safeBank = Math.max(0L, bankDebit);
+        long safeVillage = Math.max(0L, villageDebit);
+        long allocated = saturatedAdd(safeBank, safeVillage);
+        long cashRemainder = amount > allocated ? (amount - allocated) : 0L;
+        if (safeBank > 0L) {
+            playerAndGuildBankTotal = Math.max(0L, playerAndGuildBankTotal - safeBank);
+        }
+        if (safeVillage > 0L) {
+            villageBankTotal = Math.max(0L, villageBankTotal - safeVillage);
+        }
+        if (cashRemainder > 0L) {
+            totalMintedNet = Math.max(0L, totalMintedNet - cashRemainder);
+        }
+    }
+
+    /**
+     * Rebalances tracked bank and village totals for a zero-sum internal transfer executed by
+     * {@link com.monetera.mnera.api.ledger.LedgerService} ({@code bankDelta + villageDelta == 0}),
+     * keeping {@code M} strictly invariant.
+     *
+     * @param bankDelta signed change in bank/custom accounts
+     * @param villageDelta signed change in village treasuries
+     */
+    public synchronized void recordInternalTransferRebalance(long bankDelta, long villageDelta) {
+        if (Math.addExact(bankDelta, villageDelta) != 0L) {
+            throw new IllegalArgumentException(
+                    "Internal transfer rebalance must be zero-sum: bankDelta=" + bankDelta + ", villageDelta=" + villageDelta);
+        }
+        if (bankDelta >= 0L) {
+            playerAndGuildBankTotal = saturatedAdd(playerAndGuildBankTotal, bankDelta);
+        } else {
+            playerAndGuildBankTotal = Math.max(0L, playerAndGuildBankTotal + bankDelta);
+        }
+        if (villageDelta >= 0L) {
+            villageBankTotal = saturatedAdd(villageBankTotal, villageDelta);
+        } else {
+            villageBankTotal = Math.max(0L, villageBankTotal + villageDelta);
+        }
     }
 
     /**
      * Shifts physical cash deposited into an ATM from unbanked circulation into bank balances
      * without changing total active money supply {@code M}.
      *
-     * @param amount positive IC amount deposited
+     * @param amount positive UC amount deposited
      */
-    public void recordCashDepositedToBank(long amount) {
+    public synchronized void recordCashDepositedToBank(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -246,9 +464,9 @@ public final class MacroEconomyEngine {
      * Shifts bank balance withdrawn as cash at an ATM back into unbanked circulation
      * without changing total active money supply {@code M}.
      *
-     * @param amount positive IC amount withdrawn
+     * @param amount positive UC amount withdrawn
      */
-    public void recordCashWithdrawnFromBank(long amount) {
+    public synchronized void recordCashWithdrawnFromBank(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -257,13 +475,12 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Shifts physical cash paid by a player into a village treasury (e.g. cash partnership signup
-     * or cash sell-order purchase) from {@code totalMintedNet} into {@code villageBankTotal}
-     * without distorting total active money supply {@code M}.
+     * Shifts physical cash paid by a player into a village treasury from {@code totalMintedNet}
+     * into {@code villageBankTotal} without distorting total active money supply {@code M}.
      *
-     * @param amount positive IC amount paid in cash to a village
+     * @param amount positive UC amount paid in cash to a village
      */
-    public void recordCashPaidToVillage(long amount) {
+    public synchronized void recordCashPaidToVillage(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -272,12 +489,12 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Shifts currency paid in physical cash by a village to a player (e.g. cash buy-order payout)
-     * from {@code villageBankTotal} back into {@code totalMintedNet} without distorting {@code M}.
+     * Shifts currency paid in physical cash by a village to a player from {@code villageBankTotal}
+     * back into {@code totalMintedNet} without distorting {@code M}.
      *
-     * @param amount positive IC amount paid in cash by a village
+     * @param amount positive UC amount paid in cash by a village
      */
-    public void recordVillagePaidCash(long amount) {
+    public synchronized void recordVillagePaidCash(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -286,13 +503,14 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Synchronizes tracked bank and village account totals from live SavedData state.
+     * Synchronizes tracked bank (personal + company + custom accounts) and village account totals
+     * from live SavedData state.
      *
-     * @param playerAndGuildTotal combined balances of all personal and company bank accounts
+     * @param playerAndGuildTotal combined balances of all personal, company, and custom-scope accounts
      * @param villageTotal combined balances of all partnered villages
      * @param partneredVillages count of currently partnered villages
      */
-    public void syncAccountTotals(long playerAndGuildTotal, long villageTotal, int partneredVillages) {
+    public synchronized void syncAccountTotals(long playerAndGuildTotal, long villageTotal, int partneredVillages) {
         this.playerAndGuildBankTotal = Math.max(0L, playerAndGuildTotal);
         this.villageBankTotal = Math.max(0L, villageTotal);
         this.partneredVillageCount = Math.max(1, partneredVillages);
@@ -303,20 +521,16 @@ public final class MacroEconomyEngine {
      *
      * @param partneredVillages partnered village count (clamped >= 1)
      */
-    public void setPartneredVillageCount(int partneredVillages) {
+    public synchronized void setPartneredVillageCount(int partneredVillages) {
         this.partneredVillageCount = Math.max(1, partneredVillages);
     }
 
     /**
-     * Records a deflationary money sink burning currency from circulation
-     * (such as village level-up capital expenditure, expansion construction cost, or municipal upkeep).
+     * Records a deflationary money sink burning currency from circulation.
      *
-     * <p>Reduces {@code totalMintedNet} first, then {@code villageBankTotal} if needed, so
-     * both standalone cash sinks and village-reserve sinks visibly reduce {@code M}.
-     *
-     * @param amount positive IC burned
+     * @param amount positive UC burned
      */
-    public void recordMoneySink(long amount) {
+    public synchronized void recordMoneySink(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -336,9 +550,9 @@ public final class MacroEconomyEngine {
     /**
      * Records a deflationary burn explicitly paid out of a village's balance.
      *
-     * @param amount positive IC burned from village treasury
+     * @param amount positive UC burned from village treasury
      */
-    public void recordVillageMoneySink(long amount) {
+    public synchronized void recordVillageMoneySink(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -347,12 +561,11 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Records a deflationary burn explicitly paid out of a player or guild bank account
-     * (such as bank-funded village aid construction) without altering unbanked cash {@code totalMintedNet}.
+     * Records a deflationary burn explicitly paid out of a player or guild bank account.
      *
-     * @param amount positive IC burned from player/company bank balance
+     * @param amount positive UC burned from player/company bank balance
      */
-    public void recordBankMoneySink(long amount) {
+    public synchronized void recordBankMoneySink(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -361,14 +574,11 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Reverses a previously recorded deflationary cash money sink (e.g. when a player cancels
-     * an aid construction project prior to block placement and receives a full refund),
-     * decrementing {@code cumulativeSinks} and restoring {@code totalMintedNet} so global money
-     * supply {@code M} remains conserved and never drops below 0.
+     * Reverses a previously recorded deflationary cash money sink.
      *
-     * @param amount positive IC amount refunded (ignored if {@code <= 0})
+     * @param amount positive UC amount refunded (ignored if {@code <= 0})
      */
-    public void refundMoneySink(long amount) {
+    public synchronized void refundMoneySink(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -378,13 +588,11 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Reverses a previously recorded bank-funded deflationary money sink, restoring
-     * {@code playerAndGuildBankTotal} and decrementing {@code cumulativeSinks} without inflating
-     * unbanked cash {@code totalMintedNet}.
+     * Reverses a previously recorded bank-funded deflationary money sink.
      *
-     * @param amount positive IC amount refunded to a bank account (ignored if {@code <= 0})
+     * @param amount positive UC amount refunded to a bank account (ignored if {@code <= 0})
      */
-    public void refundBankMoneySink(long amount) {
+    public synchronized void refundBankMoneySink(long amount) {
         if (amount <= 0L) {
             return;
         }
@@ -394,10 +602,9 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Reverses a previously recorded aid money sink into either unbanked cash ({@code refundedToCash = true})
-     * or tracked player/company bank balances ({@code refundedToCash = false}).
+     * Reverses a previously recorded aid money sink into either unbanked cash or tracked bank balances.
      *
-     * @param amount positive IC amount refunded
+     * @param amount positive UC amount refunded
      * @param refundedToCash {@code true} for cash coin refund, {@code false} for bank deposit refund
      */
     public void refundMoneySink(long amount, boolean refundedToCash) {
@@ -414,11 +621,10 @@ public final class MacroEconomyEngine {
      *
      * @param itemId traded item ID
      * @param quantity item count traded (>= 1)
-     * @param baseUnitPrice catalog base unit price in IC (>= 1)
-     * @param playerSoldToVillage {@code true} if player sold into village (increases supply -> lowers price);
-     *                            {@code false} if player bought from village (increases scarcity -> raises price)
+     * @param baseUnitPrice catalog base unit price in UC (>= 1)
+     * @param playerSoldToVillage {@code true} if player sold into village; {@code false} if player bought from village
      */
-    public void recordTrade(String itemId, int quantity, long baseUnitPrice, boolean playerSoldToVillage) {
+    public synchronized void recordTrade(String itemId, int quantity, long baseUnitPrice, boolean playerSoldToVillage) {
         if (quantity <= 0 || baseUnitPrice <= 0L) {
             return;
         }
@@ -441,14 +647,13 @@ public final class MacroEconomyEngine {
 
     /**
      * Executes end-of-cycle economic decay only when at least {@code minIntervalTicks} have elapsed
-     * since the last global demand cycle, preventing N staggered partnered villages from decaying
-     * global {@code Q} N times per cycle.
+     * since the last global demand cycle.
      *
      * @param timestamp current world game tick
-     * @param minIntervalTicks minimum tick interval between global decays (e.g. {@code config.demandRefreshTicks()})
+     * @param minIntervalTicks minimum tick interval between global decays
      * @return recorded snapshot if decay ran, otherwise empty
      */
-    public Optional<PriceSnapshot> advanceDemandCycleIfDue(long timestamp, long minIntervalTicks) {
+    public synchronized Optional<PriceSnapshot> advanceDemandCycleIfDue(long timestamp, long minIntervalTicks) {
         long interval = Math.max(1L, minIntervalTicks);
         if (lastDemandCycleTick != Long.MIN_VALUE
                 && timestamp >= lastDemandCycleTick
@@ -459,23 +664,40 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Executes end-of-cycle economic decay (EMA decay on {@code Q}, 10% mean reversion on per-item
-     * {@code netSupplyFlow}) and appends a new {@link PriceSnapshot} to the 48-entry ring buffer.
+     * Executes end-of-cycle economic decay (EMA decay on {@code Q}, mean reversion on per-item
+     * {@code netSupplyFlow}), prunes expired {@link com.monetera.mnera.api.market.MacroMarketEvent}s,
+     * dispatches two-phase {@link MacroCycleEvent} hooks, and appends a new {@link PriceSnapshot}
+     * with active event markers to the 48-entry ring buffer.
      *
      * @param timestamp world tick or epoch millis
      * @return newly recorded snapshot
      */
-    public PriceSnapshot advanceDemandCycle(long timestamp) {
+    public synchronized PriceSnapshot advanceDemandCycle(long timestamp) {
+        double qDecay = config.goodsCirculationDecay();
+        double flowDecay = config.itemSupplyFlowDecay();
+        EconomyEventBus bus = eventBus();
+        if (bus.hasListeners(MacroCycleEvent.Pre.class)) {
+            MacroCycleEvent.Pre pre = bus.post(new MacroCycleEvent.Pre(
+                    timestamp, rollingGoodsCirculation, qDecay, flowDecay));
+            if (pre.isCancelled()) {
+                return history.isEmpty() ? recordSnapshot(timestamp) : history.peekLast();
+            }
+            qDecay = pre.goodsCirculationDecay();
+            flowDecay = pre.itemSupplyFlowDecay();
+        }
+
         lastDemandCycleTick = timestamp;
+        macroEventRegistry().pruneExpired(timestamp);
+
         if (!Double.isFinite(rollingGoodsCirculation) || rollingGoodsCirculation < 0.0) {
             rollingGoodsCirculation = 0.0;
         }
-        rollingGoodsCirculation *= (1.0 - config.goodsCirculationDecay());
+        rollingGoodsCirculation *= (1.0 - qDecay);
         if (!Double.isFinite(rollingGoodsCirculation) || rollingGoodsCirculation < 1e-4) {
             rollingGoodsCirculation = 0.0;
         }
 
-        double retain = 1.0 - config.itemSupplyFlowDecay();
+        double retain = 1.0 - flowDecay;
         Iterator<Map.Entry<String, Double>> it = netSupplyFlow.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, Double> entry = it.next();
@@ -487,21 +709,29 @@ public final class MacroEconomyEngine {
                 entry.setValue(decayed);
             }
         }
-        return recordSnapshot(timestamp);
+        PriceSnapshot snap = recordSnapshot(timestamp);
+        if (bus.hasListeners(MacroCycleEvent.Post.class)) {
+            bus.post(new MacroCycleEvent.Post(
+                    timestamp, snap, getInflationState(), snap.eventMarkers()));
+        }
+        return snap;
     }
 
     /**
-     * Appends the current macro-economic state into the 48-entry history ring buffer.
+     * Appends the current macro-economic state (including active market event markers) into the
+     * 48-entry history ring buffer.
      *
      * @param timestamp world tick or epoch millis
      * @return recorded snapshot
      */
-    public PriceSnapshot recordSnapshot(long timestamp) {
+    public synchronized PriceSnapshot recordSnapshot(long timestamp) {
+        List<String> eventMarkers = macroEventRegistry().activeEventIdsAt(timestamp);
         PriceSnapshot snap = new PriceSnapshot(
                 timestamp,
                 computeCpi(),
                 totalMoneySupply(),
-                rollingGoodsCirculation
+                rollingGoodsCirculation,
+                eventMarkers
         );
         while (history.size() >= MAX_HISTORY_SNAPSHOTS) {
             history.removeFirst();
@@ -513,9 +743,9 @@ public final class MacroEconomyEngine {
     /**
      * Returns total active money supply {@code M = totalMintedNet + playerAndGuildBankTotal + villageBankTotal}.
      *
-     * @return total active money supply in IC
+     * @return total active money supply in UC
      */
-    public long totalMoneySupply() {
+    public synchronized long totalMoneySupply() {
         long sum = Math.max(0L, totalMintedNet);
         sum = saturatedAdd(sum, Math.max(0L, playerAndGuildBankTotal));
         sum = saturatedAdd(sum, Math.max(0L, villageBankTotal));
@@ -527,7 +757,7 @@ public final class MacroEconomyEngine {
      *
      * @return reference money supply
      */
-    public double baselineMoneySupply() {
+    public synchronized double baselineMoneySupply() {
         return config.baselineMoneyPerVillage() * Math.max(1, partneredVillageCount);
     }
 
@@ -537,7 +767,7 @@ public final class MacroEconomyEngine {
      *
      * @return clamped global CPI index
      */
-    public double computeCpi() {
+    public synchronized double computeCpi() {
         double m = totalMoneySupply();
         double q = Double.isFinite(rollingGoodsCirculation) ? Math.max(0.0, rollingGoodsCirculation) : 0.0;
         double damper = Math.max(1.0, 0.5 * baselineMoneySupply());
@@ -569,30 +799,26 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Computes target municipal reserve {@code R_target(level) = 350 * clamped(level)^1.8}.
+     * Computes target municipal reserve by delegating to the single-source-of-truth formula in
+     * {@link VillageLevelTable#targetReserve(int)}.
      *
-     * @param villageLevel village level (1..10)
-     * @return target reserve in IC
+     * @param villageLevel village level
+     * @return target reserve in UC
      */
     public static double targetVillageReserve(int villageLevel) {
-        int clamped = Math.max(1, Math.min(10, villageLevel));
-        return 350.0 * Math.pow(clamped, 1.8);
+        return VillageLevelTable.targetReserve(villageLevel);
     }
 
     /**
-     * Computes the village liquidity pricing factor {@code F_village(v)}:
-     * <ul>
-     *   <li>Village Buy Orders: {@code [0.75, 1.25]} anchored at {@code 1.00} when {@code balance == R_target}.</li>
-     *   <li>Village Sell Orders: {@code [0.80, 1.20]} anchored at {@code 1.00} when {@code balance == R_target}.</li>
-     * </ul>
+     * Computes the village liquidity pricing factor {@code F_village(v)}.
      *
-     * @param villageLevel village level (1..10)
-     * @param villageBalance current village balance in IC
+     * @param villageLevel village level
+     * @param villageBalance current village balance in UC
      * @param isVillageBuying {@code true} for Village Buy Orders, {@code false} for Village Sell Orders
      * @return liquidity multiplier
      */
     public double computeVillageLiquidityFactor(int villageLevel, long villageBalance, boolean isVillageBuying) {
-        double ratio = Math.max(0L, villageBalance) / targetVillageReserve(villageLevel);
+        double ratio = Math.max(0L, villageBalance) / effectiveLevelTable().targetReserveFor(villageLevel);
         if (isVillageBuying) {
             return clamp(0.75 + 0.25 * ratio, 0.75, 1.25);
         }
@@ -605,7 +831,7 @@ public final class MacroEconomyEngine {
      * @param itemId item identifier
      * @return elasticity multiplier
      */
-    public double computeSupplyElasticityFactor(String itemId) {
+    public synchronized double computeSupplyElasticityFactor(String itemId) {
         if (itemId == null || itemId.isBlank()) {
             return 1.0;
         }
@@ -614,16 +840,7 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Computes seasonal arbitrage and seasonal demand pricing factor {@code F_season(i, s)}:
-     * <ul>
-     *   <li>In-season seasonal crop sell by village: {@code 0.75x} harvest glut discount.</li>
-     *   <li>In-season seasonal crop buy by village: {@code 0.90x} normal fresh demand.</li>
-     *   <li>Off-season seasonal crop buy by village: {@code 1.40x..1.65x} scarcity premium ({@code 1.65x} in Winter,
-     *       {@code 1.55x} for single-season specialty crops, {@code 1.40x} otherwise).</li>
-     *   <li>Non-crop goods with {@link TradeGood#hasDemandSeason(Season)} when village is buying:
-     *       {@code 1.20x} seasonal demand bonus (e.g., winter fuel and hearty warm food).</li>
-     *   <li>Season {@link Season#NONE} or seasonal arbitrage disabled: {@code 1.00x}.</li>
-     * </ul>
+     * Computes seasonal arbitrage and seasonal demand pricing factor {@code F_season(i, s)}.
      *
      * @param good trade good
      * @param currentSeason active season
@@ -643,7 +860,6 @@ public final class MacroEconomyEngine {
         if (good.isInSeason(currentSeason)) {
             return isVillageBuying ? 0.90 : 0.75;
         }
-        // Off-season scarcity premium (1.40x..1.65x)
         if (isVillageBuying) {
             if (currentSeason == Season.WINTER) {
                 return 1.65;
@@ -657,12 +873,7 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Computes biome specialty pricing factor {@code F_biome(i, v)}:
-     * <ul>
-     *   <li>Village Sell Orders matching {@link TradeGood#hasBiomeAffinity(String)}: {@code 0.88x} (-12% local specialty discount).</li>
-     *   <li>Village Buy Orders matching {@link TradeGood#hasDemandBiome(String)}: {@code 1.15x} (+15% local shortage bonus).</li>
-     *   <li>Otherwise: {@code 1.00x}.</li>
-     * </ul>
+     * Computes biome specialty pricing factor {@code F_biome(i, v)}.
      *
      * @param good trade good
      * @param biomeId village biome ID or style key
@@ -680,13 +891,13 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Quotes the complete dynamic unit price for {@code good} at a specific village and season,
-     * clamping the combined multiplier to {@code [config.minPriceMultiplier, config.maxPriceMultiplier]}
-     * and ensuring a minimum unit price of {@code 1 IC}.
+     * Quotes the complete dynamic unit price for {@code good} via the composable
+     * {@link PricingPipeline}. With zero external factors and zero active market events,
+     * produces identical output to the built-in 6-factor formula.
      *
      * @param good trade good
-     * @param villageLevel village level (1..10)
-     * @param villageBalance village balance in IC
+     * @param villageLevel village level
+     * @param villageBalance village balance in UC
      * @param biomeId village biome ID or style key
      * @param currentSeason current season
      * @param isVillageBuying {@code true} for Village Buy Order, {@code false} for Village Sell Order
@@ -700,34 +911,32 @@ public final class MacroEconomyEngine {
             Season currentSeason,
             boolean isVillageBuying
     ) {
-        Objects.requireNonNull(good, "good must not be null");
-        double cpi = computeCpi();
-        double fVillage = computeVillageLiquidityFactor(villageLevel, villageBalance, isVillageBuying);
-        double fSupply = computeSupplyElasticityFactor(good.itemId());
-        double fSeason = computeSeasonFactor(good, currentSeason, isVillageBuying);
-        double fBiome = computeBiomeFactor(good, biomeId, isVillageBuying);
+        return quotePriceDetailed(new PricingContext(
+                good, villageLevel, villageBalance, biomeId, currentSeason, isVillageBuying, this
+        )).quote();
+    }
 
-        double rawCombined = cpi * fVillage * fSupply * fSeason * fBiome;
-        double clamped = clamp(rawCombined, config.minPriceMultiplier(), config.maxPriceMultiplier());
-        long finalPrice = Math.max(1L, Math.round(good.basePrice() * clamped));
-        if (!isVillageBuying) {
-            long mintFloor = computeMintingArbitrageFloor(good.itemId());
-            if (mintFloor > finalPrice) {
-                finalPrice = mintFloor;
-            }
-        }
-        return new PriceQuote(finalPrice, good.basePrice(), clamped, cpi, fVillage, fSupply, fSeason, fBiome);
+    /**
+     * Evaluates the full {@link PricingPipeline} for an explicit {@link PricingContext}, returning
+     * per-factor contributions, active macro market event multiplier, and arbitrage floor details.
+     *
+     * @param context full pricing context
+     * @return detailed {@link PricingPipeline.PricingResult}
+     */
+    public PricingPipeline.PricingResult quotePriceDetailed(PricingContext context) {
+        Objects.requireNonNull(context, "context must not be null");
+        return pricingPipeline().evaluate(context);
     }
 
     /**
      * Computes periodic municipal upkeep (deflationary burn) on excess village reserves above {@code R_target}.
      *
-     * @param villageLevel village level (1..10)
-     * @param villageBalance current village balance in IC
-     * @return upkeep amount to burn in IC (>= 0)
+     * @param villageLevel village level
+     * @param villageBalance current village balance in UC
+     * @return upkeep amount to burn in UC (>= 0)
      */
     public long computeMunicipalUpkeep(int villageLevel, long villageBalance) {
-        long target = Math.round(targetVillageReserve(villageLevel));
+        long target = Math.round(effectiveLevelTable().targetReserveFor(villageLevel));
         if (villageBalance <= target || config.municipalUpkeepRate() <= 0.0) {
             return 0L;
         }
@@ -735,37 +944,47 @@ public final class MacroEconomyEngine {
     }
 
     /** @return net unbanked minted cash in circulation */
-    public long totalMintedNet() {
+    public synchronized long totalMintedNet() {
         return totalMintedNet;
     }
 
-    /** @return tracked combined player and guild bank balances */
-    public long playerAndGuildBankTotal() {
+    /** @return tracked combined personal, company, and custom-scope bank balances */
+    public synchronized long playerAndGuildBankTotal() {
         return playerAndGuildBankTotal;
     }
 
     /** @return tracked combined village balances */
-    public long villageBankTotal() {
+    public synchronized long villageBankTotal() {
         return villageBankTotal;
     }
 
     /** @return cumulative coins ever minted */
-    public long cumulativeMinted() {
+    public synchronized long cumulativeMinted() {
         return cumulativeMinted;
     }
 
     /** @return cumulative currency burned in deflationary sinks */
-    public long cumulativeSinks() {
+    public synchronized long cumulativeSinks() {
         return cumulativeSinks;
     }
 
+    /** @return cumulative external UC issued via {@link #recordExternalIssuance} */
+    public synchronized long cumulativeExternalIssuance() {
+        return cumulativeExternalIssuance;
+    }
+
+    /** @return cumulative external UC burned via {@link #recordExternalSink} */
+    public synchronized long cumulativeExternalSinks() {
+        return cumulativeExternalSinks;
+    }
+
     /** @return rolling goods circulation EMA Q */
-    public double rollingGoodsCirculation() {
+    public synchronized double rollingGoodsCirculation() {
         return rollingGoodsCirculation;
     }
 
     /** @return tracked partnered village count (>= 1) */
-    public int partneredVillageCount() {
+    public synchronized int partneredVillageCount() {
         return partneredVillageCount;
     }
 
@@ -775,7 +994,7 @@ public final class MacroEconomyEngine {
      * @param itemId item ID
      * @return net supply flow (0.0 if unseen)
      */
-    public double getNetSupplyFlow(String itemId) {
+    public synchronized double getNetSupplyFlow(String itemId) {
         if (itemId == null) {
             return 0.0;
         }
@@ -783,12 +1002,12 @@ public final class MacroEconomyEngine {
     }
 
     /** @return unmodifiable view of per-item supply flows */
-    public Map<String, Double> allNetSupplyFlows() {
-        return Collections.unmodifiableMap(netSupplyFlow);
+    public synchronized Map<String, Double> allNetSupplyFlows() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(netSupplyFlow));
     }
 
     /** @return unmodifiable chronological list of up to 48 historical CPI snapshots */
-    public List<PriceSnapshot> history() {
+    public synchronized List<PriceSnapshot> history() {
         return Collections.unmodifiableList(new ArrayList<>(history));
     }
 
@@ -797,13 +1016,19 @@ public final class MacroEconomyEngine {
      *
      * @return structured data map
      */
-    public Map<String, Object> toDataMap() {
+    public synchronized Map<String, Object> toDataMap() {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("totalMintedNet", totalMintedNet);
         map.put("playerAndGuildBankTotal", playerAndGuildBankTotal);
         map.put("villageBankTotal", villageBankTotal);
         map.put("cumulativeMinted", cumulativeMinted);
         map.put("cumulativeSinks", cumulativeSinks);
+        if (cumulativeExternalIssuance > 0L) {
+            map.put("cumulativeExternalIssuance", cumulativeExternalIssuance);
+        }
+        if (cumulativeExternalSinks > 0L) {
+            map.put("cumulativeExternalSinks", cumulativeExternalSinks);
+        }
         map.put("rollingGoodsCirculation", Double.isFinite(rollingGoodsCirculation) ? rollingGoodsCirculation : 0.0);
         map.put("partneredVillageCount", partneredVillageCount);
         if (lastDemandCycleTick != Long.MIN_VALUE) {
@@ -845,6 +1070,8 @@ public final class MacroEconomyEngine {
         engine.villageBankTotal = Math.max(0L, JsonLite.getLong(map, "villageBankTotal", 0L));
         engine.cumulativeMinted = Math.max(0L, JsonLite.getLong(map, "cumulativeMinted", 0L));
         engine.cumulativeSinks = Math.max(0L, JsonLite.getLong(map, "cumulativeSinks", 0L));
+        engine.cumulativeExternalIssuance = Math.max(0L, JsonLite.getLong(map, "cumulativeExternalIssuance", 0L));
+        engine.cumulativeExternalSinks = Math.max(0L, JsonLite.getLong(map, "cumulativeExternalSinks", 0L));
         double loadedQ = JsonLite.getDouble(map, "rollingGoodsCirculation", 0.0);
         engine.rollingGoodsCirculation = (Double.isFinite(loadedQ) && loadedQ >= 0.0) ? loadedQ : 0.0;
         engine.partneredVillageCount = Math.max(1, JsonLite.getInt(map, "partneredVillageCount", 1));
@@ -908,8 +1135,7 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Binds the active runtime {@link MintRecipeRegistry} and optional platform {@link MintIngredient.TagMatcher}
-     * so dynamic village sell-price arbitrage floors stay synchronized with datapacks and external configs.
+     * Binds the active runtime {@link MintRecipeRegistry} and optional platform {@link MintIngredient.TagMatcher}.
      *
      * @param registry active mint recipe registry (null resets to built-in default fallback)
      * @param tagMatcher optional platform tag matcher (nullable)
@@ -922,12 +1148,27 @@ public final class MacroEconomyEngine {
     }
 
     /**
-     * Overrides the {@link MintRecipeRegistry} and optional {@link MintIngredient.TagMatcher} for this
-     * engine instance (primarily for isolated testing and custom environments).
+     * Binds the active runtime {@link GoodsCatalog} used dynamically when estimating intrinsic
+     * ingredient reference values in {@link #computeMintingArbitrageFloor(String)}.
      *
-     * @param registry per-instance mint recipe registry (null delegates to active/default registry)
-     * @param tagMatcher optional tag matcher (nullable)
-     * @return this engine
+     * @param catalog active goods catalog (null falls back to live default + API goods)
+     */
+    public static void setActiveGoodsCatalog(GoodsCatalog catalog) {
+        activeGoodsCatalog = catalog;
+    }
+
+    /**
+     * Binds the active runtime {@link MintArbitrageRegistry} for precursor & valuation lookups.
+     *
+     * @param registry active arbitrage registry (null delegates to {@link MintArbitrageRegistry#global()})
+     */
+    public static void setActiveMintArbitrageRegistry(MintArbitrageRegistry registry) {
+        activeMintArbitrageRegistry = registry;
+    }
+
+    /**
+     * Overrides the {@link MintRecipeRegistry} and optional {@link MintIngredient.TagMatcher} for this
+     * engine instance.
      */
     public MacroEconomyEngine setMintRecipeRegistry(
             MintRecipeRegistry registry,
@@ -938,25 +1179,47 @@ public final class MacroEconomyEngine {
     }
 
     /**
+     * Overrides the live {@link GoodsCatalog} for this engine instance.
+     */
+    public MacroEconomyEngine setGoodsCatalog(GoodsCatalog catalog) {
+        this.instanceGoodsCatalog = catalog;
+        return this;
+    }
+
+    /**
+     * Overrides the {@link MintArbitrageRegistry} for this engine instance.
+     */
+    public MacroEconomyEngine setMintArbitrageRegistry(MintArbitrageRegistry registry) {
+        this.instanceMintArbitrageRegistry = registry;
+        return this;
+    }
+
+    private GoodsCatalog resolveLiveGoodsCatalog() {
+        if (instanceGoodsCatalog != null) {
+            return instanceGoodsCatalog;
+        }
+        GoodsCatalog active = activeGoodsCatalog;
+        return active != null ? active : GoodsCatalog.createDefault();
+    }
+
+    private MintArbitrageRegistry resolveArbitrageRegistry() {
+        if (instanceMintArbitrageRegistry != null) {
+            return instanceMintArbitrageRegistry;
+        }
+        MintArbitrageRegistry active = activeMintArbitrageRegistry;
+        return active != null ? active : MintArbitrageRegistry.global();
+    }
+
+    /**
      * Computes a dynamic hard minimum village sell price for any mintable metal, alloy, or precursor
-     * from the active {@link MintRecipeRegistry} using exact integer ceiling arithmetic:
-     * {@code ceil((grossValue * 11) / (denom * 10))} (a +10% safety margin with zero IEEE-754
-     * rounding distortion).
+     * from the live {@link MintRecipeRegistry}, live {@link GoodsCatalog}, and open
+     * {@link MintArbitrageRegistry} using exact integer ceiling arithmetic:
+     * {@code ceil((grossValue * 11) / (denom * 10))} (+10% safety margin, zero IEEE-754 distortion).
      *
-     * <p>All 1-ingredient recipes apply their gross floor directly. Dual-ingredient recipes sum both
-     * slot counts when the same item fills both slots (e.g. 2x Iron), and otherwise apply the gross
-     * floor to the primary (higher intrinsic value) ingredient — or to both ingredients when their
-     * per-unit intrinsic values are within 2x of each other (so cheap co-ingredients such as
-     * {@code ic2:alloy} alongside {@code ic2:iridium}, or {@code minecraft:gold_ingot} alongside
-     * {@code minecraft:netherite_scrap}, are not artificially inflated to the rare metal's floor).
-     *
-     * <p>Covers all built-in recipes, smeltable/craftable precursors (e.g., {@code ancient_debris},
-     * {@code ic2:iridium_shard}, {@code ecc2:iridium_ingot}), {@link com.monetera.mnera.api.MneraRegistryApi}
-     * recipes, and datapack/custom mint recipes, falling back safely to built-in defaults when no
-     * runtime registry has been bound.
+     * <p>Generalizes across {@code 1..N} ingredient mint recipes and eliminates static catalog snapshots.
      *
      * @param itemId candidate village-sold item ID
-     * @return minimum safe unit sell price in IC ({@code >= 1})
+     * @return minimum safe unit sell price in UC ({@code >= 1})
      */
     public long computeMintingArbitrageFloor(String itemId) {
         if (itemId == null || itemId.isBlank()) {
@@ -969,22 +1232,25 @@ public final class MacroEconomyEngine {
         MintIngredient.TagMatcher matcher = this.instanceMintTagMatcher != null
                 ? this.instanceMintTagMatcher
                 : activeMintTagMatcher;
+        GoodsCatalog liveCatalog = resolveLiveGoodsCatalog();
+        MintArbitrageRegistry arbReg = resolveArbitrageRegistry();
 
-        long floor = computeDynamicGrossFloor(registry, norm, 1, matcher);
-        PrecursorMapping precursor = MINT_PRECURSOR_ALIASES.get(norm);
-        if (precursor != null) {
+        long floor = computeDynamicGrossFloor(registry, liveCatalog, arbReg, norm, 1, matcher);
+        Optional<MintArbitrageRegistry.PrecursorSpec> precursor = arbReg.findPrecursor(norm);
+        if (precursor.isPresent()) {
             long precursorFloor = computeDynamicGrossFloor(
-                    registry, precursor.targetItemId(), precursor.ratio(), matcher
+                    registry, liveCatalog, arbReg,
+                    precursor.get().targetItemId(), precursor.get().ratio(), matcher
             );
             if (precursorFloor > floor) {
                 floor = precursorFloor;
             }
         }
         if (matcher != null) {
-            for (TagPrecursorMapping tp : TAG_PRECURSOR_ALIASES) {
+            for (MintArbitrageRegistry.TagPrecursorSpec tp : arbReg.allTagPrecursors()) {
                 if (CommonTagAliases.matchesTagSpec(norm, tp.tagSpec(), matcher)) {
                     long tagFloor = computeDynamicGrossFloor(
-                            registry, tp.targetItemId(), tp.ratio(), matcher
+                            registry, liveCatalog, arbReg, tp.targetItemId(), tp.ratio(), matcher
                     );
                     if (tagFloor > floor) {
                         floor = tagFloor;
@@ -997,6 +1263,8 @@ public final class MacroEconomyEngine {
 
     private static long computeDynamicGrossFloor(
             MintRecipeRegistry registry,
+            GoodsCatalog liveCatalog,
+            MintArbitrageRegistry arbReg,
             String itemId,
             int precursorRatio,
             MintIngredient.TagMatcher matcher) {
@@ -1019,41 +1287,34 @@ public final class MacroEconomyEngine {
                         best = candidate;
                     }
                 }
-            } else if (ings.size() == 2) {
-                MintIngredient a = ings.get(0);
-                MintIngredient b = ings.get(1);
-                boolean mA = a.matchesItem(itemId, matcher);
-                boolean mB = b.matchesItem(itemId, matcher);
-                if (!mA && !mB) {
+            } else {
+                List<MintIngredient> matched = new ArrayList<>();
+                List<MintIngredient> others = new ArrayList<>();
+                long matchedCountSum = 0L;
+                for (MintIngredient ing : ings) {
+                    if (ing.matchesItem(itemId, matcher)) {
+                        matched.add(ing);
+                        matchedCountSum += ing.count();
+                    } else {
+                        others.add(ing);
+                    }
+                }
+                if (matched.isEmpty()) {
                     continue;
                 }
-                if (mA && mB) {
-                    long totalCount = (long) a.count() + (long) b.count();
-                    long candidate = ceilGrossWithTenPercentMargin(grossValue, totalCount * safeRatio);
+                if (others.isEmpty()) {
+                    long candidate = ceilGrossWithTenPercentMargin(grossValue, matchedCountSum * safeRatio);
                     if (candidate > best) {
                         best = candidate;
                     }
                 } else {
-                    MintIngredient matched = mA ? a : b;
-                    MintIngredient other = mA ? b : a;
-                    if (shouldApplyDualGrossFloor(matched, other, grossValue, soloUnitValues, allRecipes, matcher)) {
-                        long candidate = ceilGrossWithTenPercentMargin(grossValue, (long) matched.count() * safeRatio);
+                    if (shouldApplyMultiIngredientGrossFloor(
+                            matched.get(0), matchedCountSum, others, grossValue,
+                            soloUnitValues, allRecipes, liveCatalog, arbReg, matcher)) {
+                        long candidate = ceilGrossWithTenPercentMargin(grossValue, matchedCountSum * safeRatio);
                         if (candidate > best) {
                             best = candidate;
                         }
-                    }
-                }
-            } else {
-                long totalCount = 0L;
-                for (MintIngredient ing : ings) {
-                    if (ing.matchesItem(itemId, matcher)) {
-                        totalCount += ing.count();
-                    }
-                }
-                if (totalCount > 0L) {
-                    long candidate = ceilGrossWithTenPercentMargin(grossValue, totalCount * safeRatio);
-                    if (candidate > best) {
-                        best = candidate;
                     }
                 }
             }
@@ -1079,12 +1340,25 @@ public final class MacroEconomyEngine {
             MintIngredient ing,
             Map<String, Double> soloUnitValues,
             List<MintRecipe> allRecipes,
+            GoodsCatalog liveCatalog,
+            MintArbitrageRegistry arbReg,
             MintIngredient.TagMatcher matcher) {
+        // 1. Explicit SPI/datapack/config intrinsic valuation override takes top priority
+        Optional<Double> overrideSpec = arbReg.findOverrideIntrinsicValue(ing.spec());
+        if (overrideSpec.isPresent()) {
+            return overrideSpec.get();
+        }
+        String rep = ing.representativeItemId();
+        Optional<Double> overrideRep = arbReg.findOverrideIntrinsicValue(rep);
+        if (overrideRep.isPresent()) {
+            return overrideRep.get();
+        }
+
+        // 2. Solo mint recipe value in active MintRecipeRegistry
         Double fromSpec = soloUnitValues.get(ing.spec());
         if (fromSpec != null && fromSpec > 0.0) {
             return fromSpec;
         }
-        String rep = ing.representativeItemId();
         Double fromRep = soloUnitValues.get(rep);
         if (fromRep != null && fromRep > 0.0) {
             return fromRep;
@@ -1106,36 +1380,71 @@ public final class MacroEconomyEngine {
                 return matchedSolo;
             }
         }
-        Double defaultSpec = DEFAULT_INTRINSIC_UNIT_VALUES.get(ing.spec());
-        if (defaultSpec != null && defaultSpec > 0.0) {
-            return defaultSpec;
+
+        // 3. Live GoodsCatalog base price (dynamic — honors API/SPI/datapack/config catalog changes!)
+        if (liveCatalog != null) {
+            Optional<TradeGood> bySpec = liveCatalog.findByItemId(ing.spec());
+            if (bySpec.isPresent()) {
+                return (double) bySpec.get().basePrice();
+            }
+            Optional<TradeGood> byRep = liveCatalog.findByItemId(rep);
+            if (byRep.isPresent()) {
+                return (double) byRep.get().basePrice();
+            }
         }
-        Double defaultRep = DEFAULT_INTRINSIC_UNIT_VALUES.get(rep);
-        if (defaultRep != null && defaultRep > 0.0) {
-            return defaultRep;
+
+        // 4. Built-in MintArbitrageRegistry fallback intrinsic values
+        Optional<Double> builtInSpec = arbReg.findIntrinsicValue(ing.spec());
+        if (builtInSpec.isPresent()) {
+            return builtInSpec.get();
+        }
+        Optional<Double> builtInRep = arbReg.findIntrinsicValue(rep);
+        if (builtInRep.isPresent()) {
+            return builtInRep.get();
         }
         return -1.0;
     }
 
-    private static boolean shouldApplyDualGrossFloor(
-            MintIngredient matched,
-            MintIngredient other,
+    private static boolean shouldApplyMultiIngredientGrossFloor(
+            MintIngredient matchedSample,
+            long matchedCountSum,
+            List<MintIngredient> others,
             long grossValue,
             Map<String, Double> soloUnitValues,
             List<MintRecipe> allRecipes,
+            GoodsCatalog liveCatalog,
+            MintArbitrageRegistry arbReg,
             MintIngredient.TagMatcher matcher) {
-        double vMatched = estimateIngredientIntrinsicUnitValue(matched, soloUnitValues, allRecipes, matcher);
-        double vOther = estimateIngredientIntrinsicUnitValue(other, soloUnitValues, allRecipes, matcher);
-        if (vMatched <= 0.0 && vOther <= 0.0) {
+        double vMatched = estimateIngredientIntrinsicUnitValue(
+                matchedSample, soloUnitValues, allRecipes, liveCatalog, arbReg, matcher);
+        double maxOther = -1.0;
+        boolean anyOtherKnown = false;
+        for (MintIngredient other : others) {
+            double v = estimateIngredientIntrinsicUnitValue(
+                    other, soloUnitValues, allRecipes, liveCatalog, arbReg, matcher);
+            if (v > 0.0) {
+                anyOtherKnown = true;
+                if (v > maxOther) {
+                    maxOther = v;
+                }
+            }
+        }
+        if (vMatched <= 0.0 && !anyOtherKnown) {
             return true;
         }
         if (vMatched <= 0.0) {
-            vMatched = grossValue / (double) matched.count();
+            vMatched = grossValue / (double) Math.max(1L, matchedCountSum);
         }
-        if (vOther <= 0.0) {
-            vOther = grossValue / (double) other.count();
+        if (!anyOtherKnown) {
+            long minOtherCount = Long.MAX_VALUE;
+            for (MintIngredient o : others) {
+                if (o.count() < minOtherCount) {
+                    minOtherCount = o.count();
+                }
+            }
+            maxOther = grossValue / (double) Math.max(1L, minOtherCount);
         }
-        return vMatched > 0.0 && vOther < vMatched * 2.0;
+        return vMatched > 0.0 && maxOther < vMatched * 2.0;
     }
 
     private static long ceilGrossWithTenPercentMargin(long grossValue, long denom) {

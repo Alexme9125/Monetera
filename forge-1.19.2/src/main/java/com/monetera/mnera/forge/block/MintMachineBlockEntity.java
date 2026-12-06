@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.block;
 
+import com.monetera.mnera.api.commerce.HubUpgradeRegistry;
 import com.monetera.mnera.core.MintRecipe;
 import com.monetera.mnera.core.MintRecipeRegistry;
 import com.monetera.mnera.core.TriModePowerMath;
@@ -375,9 +376,17 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
             } else {
                 existingOut.grow(outputSample.getCount());
             }
-            // Inject newly minted currency face value into Global Money Supply!
+            // Inject newly minted currency face value into Global Money Supply (with CurrencyMintEvent hooks)
             MoneteraForgeSavedData data = MoneteraForgeSavedData.get(level);
-            data.economy().recordMinting(recipe.totalFaceValue());
+            data.economy().recordMinting(
+                    recipe,
+                    MneraIds.itemId(outputSample),
+                    outputSample.getCount(),
+                    recipe.totalFaceValue(),
+                    false,
+                    null,
+                    level.getGameTime()
+            );
             data.setDirty();
         }
         setChanged();
@@ -385,9 +394,12 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
     }
 
     private ItemStack resolveOutputStack(MintRecipe recipe) {
-        String id = recipe.outputItemId(MheraBridge.isLoaded());
+        String id = recipe.outputItemId(mod -> ModList.get() != null && ModList.get().isLoaded(mod));
         Item item = MneraIds.getItem(id);
         if (item == null) {
+            item = MneraIds.getItem(recipe.outputTender().primaryItemId());
+        }
+        if (item == null && recipe.outputDenomination() != null) {
             item = MneraIds.getItem(recipe.outputDenomination().mneraItemId());
         }
         return item == null ? ItemStack.EMPTY : new ItemStack(item, recipe.outputCount());
@@ -415,8 +427,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         if (out.isEmpty()) {
             return;
         }
-        if (!MheraBridge.matchesUpgradeFilter(
-                upgradeList(), "mhera:ejector_upgrade", "mhera:advanced_ejector_upgrade", out)) {
+        if (!MheraBridge.matchesEjectorFilter(upgradeList(), out)) {
             return;
         }
         List<Direction> faces = collectUpgradeFaces(true);
@@ -449,9 +460,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
                 16,
                 s -> MneraRuntimeData.mintRecipes().isValidInputItem(
                         MneraIds.itemId(s), MneraIds.ITEM_TAG_MATCHER, ModList.get()::isLoaded
-                ) && MheraBridge.matchesUpgradeFilter(
-                        upgs, "mhera:pulling_upgrade", "mhera:advanced_pulling_upgrade", s
-                ),
+                ) && MheraBridge.matchesPullingFilter(upgs, s),
                 be -> be != this,
                 this::freeInputCapacity,
                 this::insertIntoMintInputs
@@ -500,12 +509,15 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
 
     private List<Direction> collectUpgradeFaces(boolean ejector) {
         EnumSet<Direction> faces = EnumSet.noneOf(Direction.class);
+        HubUpgradeRegistry upgReg = HubUpgradeRegistry.global();
         for (int i = 0; i < UPGRADE_COUNT; i++) {
             ItemStack st = items.get(SLOT_UPGRADE_START + i);
             String id = MneraIds.itemId(st);
             boolean match = ejector
-                    ? ("mhera:ejector_upgrade".equals(id) || "mhera:advanced_ejector_upgrade".equals(id))
-                    : ("mhera:pulling_upgrade".equals(id) || "mhera:advanced_pulling_upgrade".equals(id));
+                    ? (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.EJECTOR, id, MneraIds.ITEM_TAG_MATCHER)
+                    || upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.ADVANCED_EJECTOR, id, MneraIds.ITEM_TAG_MATCHER))
+                    : (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.PULLING, id, MneraIds.ITEM_TAG_MATCHER)
+                    || upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.ADVANCED_PULLING, id, MneraIds.ITEM_TAG_MATCHER));
             if (match) {
                 faces.addAll(MheraBridge.resolveUpgradeFaces(st));
             }
@@ -582,20 +594,25 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         int es = 0;
         boolean ej = false;
         boolean pu = false;
+        HubUpgradeRegistry upgReg = HubUpgradeRegistry.global();
         for (int i = 0; i < UPGRADE_COUNT; i++) {
             ItemStack st = items.get(SLOT_UPGRADE_START + i);
             if (st.isEmpty()) {
                 continue;
             }
             String id = MneraIds.itemId(st);
-            switch (id) {
-                case "mhera:overclocker_upgrade" -> oc += st.getCount();
-                case "mhera:transformer_upgrade" -> tf += st.getCount();
-                case "mhera:energy_storage_upgrade" -> es += st.getCount();
-                case "mhera:ejector_upgrade", "mhera:advanced_ejector_upgrade" -> ej = true;
-                case "mhera:pulling_upgrade", "mhera:advanced_pulling_upgrade" -> pu = true;
-                default -> {
-                }
+            if (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.OVERCLOCKER, id, MneraIds.ITEM_TAG_MATCHER)) {
+                oc += st.getCount();
+            } else if (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.TRANSFORMER, id, MneraIds.ITEM_TAG_MATCHER)) {
+                tf += st.getCount();
+            } else if (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.ENERGY_STORAGE, id, MneraIds.ITEM_TAG_MATCHER)) {
+                es += st.getCount();
+            } else if (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.EJECTOR, id, MneraIds.ITEM_TAG_MATCHER)
+                    || upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.ADVANCED_EJECTOR, id, MneraIds.ITEM_TAG_MATCHER)) {
+                ej = true;
+            } else if (upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.PULLING, id, MneraIds.ITEM_TAG_MATCHER)
+                    || upgReg.hasRole(HubUpgradeRegistry.MachineTarget.MINT_MACHINE, HubUpgradeRegistry.UpgradeRole.ADVANCED_PULLING, id, MneraIds.ITEM_TAG_MATCHER)) {
+                pu = true;
             }
         }
         this.upgradeStats = TriModePowerMath.computeMintUpgradeStats(oc, tf, es);
@@ -713,7 +730,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
             return stack.getItem() instanceof CommTerminalItem;
         }
         if (slot >= SLOT_UPGRADE_START && slot < TOTAL_SLOTS) {
-            return TriModePowerMath.isSupportedMintUpgrade(MneraIds.itemId(stack));
+            return TriModePowerMath.isSupportedMintUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
         }
         if (slot == SLOT_BATTERY) {
             return isValidBatteryItem(stack, getUpgradeStats().powerTier());
