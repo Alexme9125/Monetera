@@ -170,6 +170,11 @@ final class EceraAndCompatWiringTest {
                 "neoforge.mods.toml must declare optional ecera dependency");
         assertTrue(forgeToml.contains("modId=\"ecera\"") && forgeToml.contains("mandatory=false"),
                 "Forge mods.toml must declare optional ecera dependency");
+        // Avoid ModSorter cycle with Transitera (trera orders AFTER mnera to upgrade trera:maritime_and_drone)
+        assertTrue(neoToml.contains("modId=\"trera\"\ntype=\"optional\"\nversionRange=\"[2.0.0,)\"\nordering=\"NONE\""),
+                "neoforge.mods.toml must declare ordering=\"NONE\" on optional trera to avoid ModSorter cycle");
+        assertTrue(forgeToml.contains("modId=\"trera\"\nmandatory=false\nversionRange=\"[2.0.0,)\"\nordering=\"NONE\""),
+                "Forge mods.toml must declare ordering=\"NONE\" on optional trera to avoid ModSorter cycle");
 
         // 2. WTHIT plugin descriptors & Java classes exist for all 5 targets
         Map<String, Object> neoWthit = JsonLite.parseObject(

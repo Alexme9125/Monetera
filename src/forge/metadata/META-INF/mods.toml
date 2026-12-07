@@ -43,7 +43,7 @@ side="BOTH"
 modId="trera"
 mandatory=false
 versionRange="[2.0.0,)"
-ordering="AFTER"
+ordering="NONE"
 side="BOTH"
 
 [[dependencies.mnera]]
