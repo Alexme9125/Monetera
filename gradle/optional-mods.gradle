@@ -3,6 +3,7 @@
 // None of these third-party or sibling JARs are ever bundled in Monetera's distribution JARs.
 def optionalModVersions = [
         '1.19.2': [jei: 'yr59GtS6', emiSlug: 'emi', emi: 'lvh62wOB', jade: 'kp0HjPre', wthit: 'FuMynGus', top: 'KCnKC3d7'],
+        '1.20.1': [jei: '8v3RFqan', emiSlug: 'emi', emi: 'Axuu9I9R', jade: 'xJQHCmWJ', wthit: '1wSs1E4W', top: 'jmZqfVS9'],
         '1.21.1': [jei: 'lDv3cHMp', emiSlug: 'emi', emi: '5sIPA1To', jade: 'eYz2YBGT', wthit: 'xmRpwbgr', top: 'kxB9y8zd'],
         '26.1.2': [jei: 'dptdI3yM', emiSlug: 'TfSvU3a3', emi: 'N2tHzL14', jade: 'Pr1h4azo', wthit: '86roxNra', top: 'xD8Yvxod'],
         '26.2'  : [jei: 'lU7Sz0zI', emiSlug: 'TfSvU3a3', emi: 'jlaivqox', jade: 'GBES6etT', wthit: '6TB1L4QG', top: 'igbuHaA1']
@@ -28,31 +29,35 @@ if (repositories.findByName('Modrinth') == null && repositories.findByName('Modr
     }
 }
 
+def isLegacyForge = plugins.hasPlugin('net.neoforged.moddev.legacyforge')
 configurations {
     compatTestMods {
         canBeConsumed = false
         canBeResolved = true
         transitive = false
     }
-    compileOnly.extendsFrom(compatTestMods)
+    if (!isLegacyForge) {
+        compileOnly.extendsFrom(compatTestMods)
+    }
 }
 
 dependencies {
     if (optionalModVersions != null) {
+        def depCfg = isLegacyForge ? 'modCompileOnly' : 'compatTestMods'
         if (optionalModVersions.jei != null) {
-            compatTestMods "maven.modrinth:jei:${optionalModVersions.jei}"
+            add(depCfg, "maven.modrinth:jei:${optionalModVersions.jei}") { transitive = false }
         }
         if (optionalModVersions.emi != null) {
-            compatTestMods "maven.modrinth:${optionalModVersions.emiSlug}:${optionalModVersions.emi}"
+            add(depCfg, "maven.modrinth:${optionalModVersions.emiSlug}:${optionalModVersions.emi}") { transitive = false }
         }
         if (optionalModVersions.jade != null) {
-            compatTestMods "maven.modrinth:jade:${optionalModVersions.jade}"
+            add(depCfg, "maven.modrinth:jade:${optionalModVersions.jade}") { transitive = false }
         }
         if (optionalModVersions.wthit != null) {
-            compatTestMods "maven.modrinth:wthit:${optionalModVersions.wthit}"
+            add(depCfg, "maven.modrinth:wthit:${optionalModVersions.wthit}") { transitive = false }
         }
         if (optionalModVersions.top != null) {
-            compatTestMods "maven.modrinth:the-one-probe:${optionalModVersions.top}"
+            add(depCfg, "maven.modrinth:the-one-probe:${optionalModVersions.top}") { transitive = false }
         }
     }
 }

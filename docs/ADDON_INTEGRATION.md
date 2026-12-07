@@ -1,6 +1,6 @@
 # Monetera (`mnera`) 3.0.0 Addon & Datapack Integration Guide
 
-> **Target audience**: Modpack authors, datapack creators, and third-party Minecraft mod developers integrating with **Monetera (`mnera` >= 3.0.0)** across Forge 1.19.2 and NeoForge 1.21.1 / 26.1.2 / 26.2.
+> **Target audience**: Modpack authors, datapack creators, and third-party Minecraft mod developers integrating with **Monetera (`mnera` >= 3.0.0)** across Forge 1.19.2 / 1.20.1 and NeoForge 1.21.1 / 26.1.2 / 26.2.
 
 Monetera 3.0.0 is designed as an **extensible five-layer commercial operating system**:
 
@@ -153,7 +153,7 @@ Trigger or dismiss at runtime via `/mnera market events trigger myaddon:harvest_
 
 ### 1.3 Built-in Tags for Cross-Mod Interop
 
-- **Cooperation Hub Chunk-Loader Upgrades**: add your item to `#mnera:hub_chunk_loader_upgrades` (`data/mnera/tags/item/hub_chunk_loader_upgrades.json` on NeoForge 1.21+, `data/mnera/tags/items/hub_chunk_loader_upgrades.json` on Forge 1.19.2).
+- **Cooperation Hub Chunk-Loader Upgrades**: add your item to `#mnera:hub_chunk_loader_upgrades` (`data/mnera/tags/item/hub_chunk_loader_upgrades.json` on NeoForge 1.21+, `data/mnera/tags/items/hub_chunk_loader_upgrades.json` on Forge 1.19.2 / 1.20.1).
 - **Machinera Cable Connectivity**: Monetera ships `#mhera:cable_connectable` (`mnera:mint_machine`, `mnera:atm_machine`) with zero Mixins.
 
 ---
@@ -401,7 +401,7 @@ public final class MyRailLogisticsProvider implements LogisticsProvider {
 
 ## 6. Platform Hooks: Actions, Commands & HUD Telemetry
 
-On NeoForge (and mirrored on Forge 1.19.2), addon mods can extend platform surfaces directly:
+On NeoForge (and mirrored on Forge 1.19.2 / 1.20.1), addon mods can extend platform surfaces directly:
 
 - **Custom UI Actions**: `MneraActionRegistry.register(ScreenType.ATM, "MY_ACTION", (player, level, screen, pos, payload) -> ...)`
 - **Subcommands under `/mnera`**: `MneraCommandRegistry.register(root -> root.then(Commands.literal("myaddon")...))`

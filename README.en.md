@@ -17,6 +17,7 @@ Pick the JAR that matches your Minecraft version and mod loader, then drop it in
 | Minecraft | Loader | Java | Download |
 | --- | --- | ---: | --- |
 | 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-forge-1.19.2-3.0.0.jar) |
+| 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-forge-1.20.1-3.0.0.jar) |
 | 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-1.21.1-3.0.0.jar) |
 | 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-26.1.2-3.0.0.jar) |
 | 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-26.2-3.0.0.jar) |
@@ -122,64 +123,64 @@ Modpack authors and developers can extend every commercial layer through datapac
 
 ## Building from source
 
-This repository builds all four targets: Forge `1.19.2` and NeoForge `1.21.1`, `26.1.2`, and `26.2`.
+This repository builds all five targets from one unified Gradle 9.2.1 + ModDevGradle 2.0.148 root project: Forge `1.19.2`, Forge `1.20.1`, and NeoForge `1.21.1`, `26.1.2`, and `26.2`.
 
 ### Prerequisites
 
 | Tool | Version | Used for |
 | --- | --- | --- |
-| JDK 17 | OpenJDK / Liberica 17 | Forge `1.19.2` build and reobfuscation |
+| JDK 17 | OpenJDK / Liberica 17 | Forge `1.19.2` and Forge `1.20.1` build and reobfuscation |
 | JDK 21 | OpenJDK 21 | Pure-Java common module, JUnit 5 tests, NeoForge `1.21.1` |
 | JDK 25 | OpenJDK 25 | NeoForge `26.1.2` and NeoForge `26.2` |
 | Python 3 | 3.10+ | Cross-version resource generation and JAR audit (install Pillow only if regenerating textures) |
 
 ### Place compile-only Machinera JARs in `.mhera-deps/`
 
-Machinera is optional at runtime, but compiling the isolated soft-integration bridges requires the four Machinera `v3.0.0-hotfix` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) v3.0.0 Hotfix release](https://github.com/spectrum527/Machinera/releases/tag/v3.0.0-hotfix) and place them in `.mhera-deps/` at the repository root with these exact filenames:
+Machinera is optional at runtime, but compiling the isolated soft-integration bridges requires the five Machinera `v3.0.0` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) releases](https://github.com/spectrum527/Machinera/releases) and place them in `.mhera-deps/` at the repository root with these exact filenames:
 
 ```text
 .mhera-deps/
 ├── mhera-forge-1.19.2-3.0.0.jar
+├── mhera-forge-1.20.1-3.0.0.jar
 ├── mhera-neoforge-1.21.1-3.0.0.jar
 ├── mhera-neoforge-26.1.2-3.0.0.jar
 └── mhera-neoforge-26.2-3.0.0.jar
 ```
 
-### Build all four targets
+### Build all five targets
 
-Run these commands from the repository root (on Windows, replace `./gradlew` with `gradlew.bat` and `./forge-1.19.2/gradlew` with `forge-1.19.2\gradlew.bat`):
+Run this single command from the repository root (on Windows, replace `./gradlew` with `gradlew.bat`):
 
 ```sh
-# 1. Pure-Java import check, 82 JUnit 5 tests, and NeoForge 1.21.1 / 26.1.2 / 26.2 JARs
-./gradlew :checkCommonImports :test:test :neoforge:1.21.1:jar :neoforge:26.1.2:jar :neoforge:26.2:jar
-
-# 2. Forge 1.19.2 reobfuscated JAR with JDK 17 (point JAVA_HOME to your JDK 17 install)
-JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 build reobfJar
+# Pure-Java import check, all JUnit 5 tests, and all 5 release JARs (including Forge 1.19.2 / 1.20.1 SRG reobfJar)
+./gradlew :checkCommonImports :test:test :forge:1.19.2:build :forge:1.19.2:reobfJar :forge:1.20.1:build :forge:1.20.1:reobfJar :neoforge:1.21.1:jar :neoforge:26.1.2:jar :neoforge:26.2:jar
 ```
 
 Built JARs appear at:
 
-- Forge 1.19.2: `forge-1.19.2/build/libs/mnera-forge-1.19.2-3.0.0.jar`
+- Forge 1.19.2: `src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.0.0.jar`
+- Forge 1.20.1: `src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.0.0.jar`
 - NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.0.0.jar`
 - NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.0.0.jar`
 - NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.0.0.jar`
 
 ### Run static audits and live QA (optional)
 
-Verify assets, conditional recipes, and zero hard Machinera dependencies across all four built JARs:
+Verify assets, conditional recipes, and zero hard Machinera dependencies across all five built JARs:
 
 ```sh
 python3 src/qa/audit_jars.py
 ```
 
-To run the full standalone and Machinera+Transitera live dedicated-server QA suites, also place the matching Transitera `v3.0.0` JAR into `.mhera-deps/` (or pass `-PtreraJar=/path/to/trera.jar`):
+To run Forge 1.20.1 / 1.19.2 live dedicated-server smoke tests (both standalone and with Machinera) or NeoForge live QA:
 
 ```sh
-# NeoForge (swap 1.21.1 for 26.1.2 or 26.2 as needed)
-./gradlew --init-script src/qa/neoforge-init.gradle :neoforge:1.21.1:mneraQaAll
+# Forge 1.20.1 standalone and Machinera integration smoke tests (swap 1.20.1 for 1.19.2 if needed)
+python3 src/qa/smoke_forge_server.py --mc 1.20.1
+python3 src/qa/smoke_forge_server.py --mc 1.20.1 --with-mhera
 
-# Forge 1.19.2
-JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 runMneraQaStandalone / runMneraQaEnhanced
+# NeoForge (swap 1.21.1 for 26.1.2 or 26.2; enhanced QA also needs matching Transitera JAR in .mhera-deps/ or -PtreraJar=...)
+./gradlew --init-script src/qa/neoforge-init.gradle :neoforge:1.21.1:mneraQaAll
 ```
 
 ## License

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Static production JAR auditor for all 4 Monetera (mnera) 3.0.0 targets.
+"""Static production JAR auditor for all 5 Monetera (mnera) 3.0.0 targets.
 
 Enforces:
   - Zero Mixin JSON / zero refmap / zero MixinConfigs / zero [[mixins]] / zero /mixin/ classes
   - Zero private reflection against Machinera internals
   - Strict /compat/ bytecode isolation for ALL optional mods (mhera, jei, jade, emi, wthit, top, wikiera)
   - Clean resource/data namespace isolation (allowing data/mhera/tags/* ONLY for #mhera:cable_connectable)
-  - Cross-version tag/recipe/loot schema compliance (Forge 1.19.2 plural vs NeoForge 1.21+/26.x singular)
+  - Cross-version tag/recipe/loot/pack.mcmeta schema compliance (Forge 1.19.2/1.20.1 plural vs NeoForge 1.21+/26.x singular)
   - Bilingual lang symmetry, placeholder parity, and presence of 3.0.0 Services/Ledger/Logistics keys
   - Presence of JEI, Jade, EMI, WTHIT, and optional Wikiera SPI providers
 """
@@ -32,8 +32,7 @@ def _read_mod_version(props_path: Path) -> str:
     raise RuntimeError(f"Missing mod_version in {props_path}")
 
 
-NEOFORGE_VER = _read_mod_version(ROOT / "gradle.properties")
-FORGE_VER = _read_mod_version(ROOT / "forge-1.19.2/gradle.properties")
+MOD_VER = _read_mod_version(ROOT / "gradle.properties")
 
 BANNED_ADVERTISING_PHRASES = (
     "1000 格",
@@ -69,28 +68,35 @@ OPTIONAL_MOD_BYTECODE_PREFIXES = (
 TARGETS = [
     (
         "neoforge-1.21.1",
-        ROOT / f"src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-{NEOFORGE_VER}.jar",
+        ROOT / f"src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-{MOD_VER}.jar",
         "META-INF/neoforge.mods.toml",
         False,
         False,
     ),
     (
         "neoforge-26.1.2",
-        ROOT / f"src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-{NEOFORGE_VER}.jar",
+        ROOT / f"src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-{MOD_VER}.jar",
         "META-INF/neoforge.mods.toml",
         False,
         True,
     ),
     (
         "neoforge-26.2",
-        ROOT / f"src/neoforge/26.2/build/libs/mnera-neoforge-26.2-{NEOFORGE_VER}.jar",
+        ROOT / f"src/neoforge/26.2/build/libs/mnera-neoforge-26.2-{MOD_VER}.jar",
         "META-INF/neoforge.mods.toml",
         False,
         True,
     ),
     (
         "forge-1.19.2",
-        ROOT / f"forge-1.19.2/build/libs/mnera-forge-1.19.2-{FORGE_VER}.jar",
+        ROOT / f"src/forge/1.19.2/build/libs/mnera-forge-1.19.2-{MOD_VER}.jar",
+        "META-INF/mods.toml",
+        True,
+        False,
+    ),
+    (
+        "forge-1.20.1",
+        ROOT / f"src/forge/1.20.1/build/libs/mnera-forge-1.20.1-{MOD_VER}.jar",
         "META-INF/mods.toml",
         True,
         False,
@@ -179,6 +185,24 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                 issues.append(f"[{name}] Optional mod 'mhera' missing from {mods_toml_path}")
             elif not any("3.0.0" in blk for blk in mhera_dep_blocks):
                 issues.append(f"[{name}] Optional 'mhera' dependency must require versionRange [3.0.0,) in {mods_toml_path}")
+            if name == "forge-1.20.1":
+                if 'loaderVersion="[47,)"' not in toml_text:
+                    issues.append(f"[{name}] Expected loaderVersion=\"[47,)\" in {mods_toml_path}")
+                if "[1.20.1,1.21)" not in toml_text:
+                    issues.append(f"[{name}] Expected Minecraft range [1.20.1,1.21) in {mods_toml_path}")
+                if "[47.3.0,)" not in toml_text:
+                    issues.append(f"[{name}] Expected Forge range [47.3.0,) in {mods_toml_path}")
+
+        if "pack.mcmeta" not in entries:
+            issues.append(f"[{name}] Missing pack.mcmeta")
+        else:
+            pack_meta = json.loads(zf.read("pack.mcmeta").decode("utf-8")).get("pack", {})
+            if name == "forge-1.19.2" and pack_meta.get("pack_format") != 9:
+                issues.append(f"[{name}] Expected pack_format=9, got {pack_meta.get('pack_format')}")
+            elif name == "forge-1.20.1" and pack_meta.get("pack_format") != 15:
+                issues.append(f"[{name}] Expected pack_format=15, got {pack_meta.get('pack_format')}")
+            elif name == "neoforge-1.21.1" and pack_meta.get("pack_format") != 34:
+                issues.append(f"[{name}] Expected pack_format=34, got {pack_meta.get('pack_format')}")
 
         # 4. ZERO Mixin / ZERO Refmap / ZERO MixinConfigs / ZERO /mixin/ classes hard gate
         mixin_jsons = [e for e in entries if e.endswith(".mixins.json") or e.endswith("refmap.json")]
@@ -308,13 +332,13 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         if is_forge:
             c_leaks = [e for e in entries if e.startswith("data/c/")]
             if c_leaks:
-                issues.append(f"[{name}] Forge 1.19.2 JAR contains NeoForge data/c/ tags: {c_leaks[:5]}")
+                issues.append(f"[{name}] Forge JAR contains NeoForge data/c/ tags: {c_leaks[:5]}")
             singular_leaks = [
                 e for e in entries
                 if e.startswith("data/") and ("/tags/item/" in e or "/tags/block/" in e)
             ]
             if singular_leaks:
-                issues.append(f"[{name}] Forge 1.19.2 JAR contains 1.21+ singular tag paths: {singular_leaks[:5]}")
+                issues.append(f"[{name}] Forge JAR contains 1.21+ singular tag paths: {singular_leaks[:5]}")
         else:
             plural_leaks = [
                 e for e in entries
@@ -536,7 +560,7 @@ def main() -> int:
         "--target",
         action="append",
         choices=[t[0] for t in TARGETS],
-        help="Optional subset of targets to audit (default: all 4 targets).",
+        help="Optional subset of targets to audit (default: all 5 targets).",
     )
     args = parser.parse_args()
     selected = set(args.target) if args.target else None

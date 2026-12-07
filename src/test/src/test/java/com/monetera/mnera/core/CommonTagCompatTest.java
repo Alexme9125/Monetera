@@ -307,12 +307,15 @@ final class CommonTagCompatTest {
     }
 
     @Test
-    void datagenProducesCompliantTagsAndRecipesAcrossAllFourTargets(@TempDir Path tempDir) throws Exception {
+    void datagenProducesCompliantTagsAndRecipesAcrossAllFiveTargets(@TempDir Path tempDir) throws Exception {
         Path repoRoot = resolveRepoRoot();
         Path script = repoRoot.resolve("src/datagen/generate_resources.py");
         assertTrue(Files.isRegularFile(script), "Missing generate_resources.py");
 
-        List<String> targets = List.of("forge-1.19.2", "neoforge-1.21.1", "neoforge-26.1.2", "neoforge-26.2");
+        List<String> targets = List.of(
+                "forge-1.19.2", "forge-1.20.1",
+                "neoforge-1.21.1", "neoforge-26.1.2", "neoforge-26.2"
+        );
         Set<String> bannedHardcodedItems = Set.of(
                 "minecraft:iron_ingot", "minecraft:gold_ingot", "minecraft:copper_ingot",
                 "minecraft:redstone", "minecraft:glass_pane", "minecraft:chest",
@@ -321,7 +324,7 @@ final class CommonTagCompatTest {
         );
 
         for (String target : targets) {
-            boolean isForge = "forge-1.19.2".equals(target);
+            boolean isForge = target.startsWith("forge-");
             boolean is26x = target.startsWith("neoforge-26.");
             Path outDir = tempDir.resolve(target);
             ProcessBuilder pb = new ProcessBuilder(
@@ -361,7 +364,7 @@ final class CommonTagCompatTest {
 
             // 2. Zero forbidden paths/namespaces
             if (isForge) {
-                assertFalse(Files.exists(outDir.resolve("data/c")), "forge-1.19.2 must not emit data/c/");
+                assertFalse(Files.exists(outDir.resolve("data/c")), target + " must not emit data/c/");
             } else {
                 assertFalse(Files.exists(outDir.resolve("data/forge")), target + " must not emit data/forge/");
                 assertFalse(Files.exists(outDir.resolve("data/c/tags/items")), target + " must not emit plural tags/items");
@@ -395,7 +398,7 @@ final class CommonTagCompatTest {
                 }
             }
 
-            // 4. Validate Forge 1.19.2 uses forge:* while NeoForge 1.21+/26.x uses c:* across recipes
+            // 4. Validate Forge 1.19.2 / 1.20.1 use forge:* while NeoForge 1.21+/26.x use c:* across recipes
             String primText = Files.readString(
                     outDir.resolve("data/mnera/" + recipeDir + "/primitive_mint_machine.json"), StandardCharsets.UTF_8);
             String atmText = Files.readString(
@@ -405,13 +408,13 @@ final class CommonTagCompatTest {
             String stdText = Files.readString(
                     outDir.resolve("data/mnera/" + recipeDir + "/mint_machine_standalone.json"), StandardCharsets.UTF_8);
             if (isForge) {
-                assertTrue(primText.contains("\"forge:ingots/iron\""), "forge-1.19.2 must use forge:ingots/iron");
-                assertTrue(primText.contains("\"minecraft:stone_bricks\""), "forge-1.19.2 must use minecraft:stone_bricks");
-                assertTrue(atmText.contains("\"forge:chests/wooden\""), "forge-1.19.2 must use forge:chests/wooden");
-                assertTrue(atmText.contains("\"forge:glass_panes\""), "forge-1.19.2 must use forge:glass_panes");
-                assertTrue(mheraText.contains("\"forge:plates/iron\""), "forge-1.19.2 must use forge:plates/iron");
-                assertTrue(mheraText.contains("\"forge:circuits/basic\""), "forge-1.19.2 must use forge:circuits/basic");
-                assertTrue(stdText.contains("\"forge:storage_blocks/iron\""), "forge-1.19.2 must use forge:storage_blocks/iron");
+                assertTrue(primText.contains("\"forge:ingots/iron\""), target + " must use forge:ingots/iron");
+                assertTrue(primText.contains("\"minecraft:stone_bricks\""), target + " must use minecraft:stone_bricks");
+                assertTrue(atmText.contains("\"forge:chests/wooden\""), target + " must use forge:chests/wooden");
+                assertTrue(atmText.contains("\"forge:glass_panes\""), target + " must use forge:glass_panes");
+                assertTrue(mheraText.contains("\"forge:plates/iron\""), target + " must use forge:plates/iron");
+                assertTrue(mheraText.contains("\"forge:circuits/basic\""), target + " must use forge:circuits/basic");
+                assertTrue(stdText.contains("\"forge:storage_blocks/iron\""), target + " must use forge:storage_blocks/iron");
             } else {
                 assertTrue(primText.contains("c:ingots/iron"), target + " must use c:ingots/iron");
                 assertTrue(primText.contains("minecraft:stone_bricks"), target + " must use minecraft:stone_bricks");

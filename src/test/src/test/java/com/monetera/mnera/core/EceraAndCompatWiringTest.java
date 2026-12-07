@@ -160,18 +160,18 @@ final class EceraAndCompatWiringTest {
     }
 
     @Test
-    void compatMetadataWthitEmiPluginsAndLocalizationParityAreWiredAcrossAllFourTargets() throws Exception {
+    void compatMetadataWthitEmiPluginsAndLocalizationParityAreWiredAcrossAllFiveTargets() throws Exception {
         Path repoRoot = resolveRepoRoot();
 
-        // 1. Optional ecc2 dependency declared (and NOT mandatory/required) in both NeoForge & Forge 1.19.2 mods.toml
+        // 1. Optional ecera dependency declared (and NOT mandatory/required) in both NeoForge & shared Forge mods.toml
         String neoToml = Files.readString(repoRoot.resolve("src/neoforge/metadata/META-INF/neoforge.mods.toml"), StandardCharsets.UTF_8);
-        String forgeToml = Files.readString(repoRoot.resolve("forge-1.19.2/src/main/resources/META-INF/mods.toml"), StandardCharsets.UTF_8);
+        String forgeToml = Files.readString(repoRoot.resolve("src/forge/metadata/META-INF/mods.toml"), StandardCharsets.UTF_8);
         assertTrue(neoToml.contains("modId=\"ecera\"") && neoToml.contains("type=\"optional\""),
-                "neoforge.mods.toml must declare optional ecc2 dependency");
+                "neoforge.mods.toml must declare optional ecera dependency");
         assertTrue(forgeToml.contains("modId=\"ecera\"") && forgeToml.contains("mandatory=false"),
-                "forge-1.19.2 mods.toml must declare optional ecc2 dependency");
+                "Forge mods.toml must declare optional ecera dependency");
 
-        // 2. WTHIT plugin descriptors & Java classes exist for all 4 targets
+        // 2. WTHIT plugin descriptors & Java classes exist for all 5 targets
         Map<String, Object> neoWthit = JsonLite.parseObject(
                 Files.readString(repoRoot.resolve("src/neoforge/metadata/wthit_plugins.json"), StandardCharsets.UTF_8));
         Map<String, Object> neoEntry = JsonLite.asObject(JsonLite.asObject(neoWthit.get("mnera:telemetry")).get("entrypoints"));
@@ -182,18 +182,26 @@ final class EceraAndCompatWiringTest {
         assertTrue(Files.isRegularFile(repoRoot.resolve("src/neoforge/shared/src/main/java/com/monetera/mnera/compat/MneraProbeHelper.java")));
 
         Map<String, Object> forgeWthit = JsonLite.parseObject(
-                Files.readString(repoRoot.resolve("forge-1.19.2/src/main/resources/wthit_plugins.json"), StandardCharsets.UTF_8));
+                Files.readString(repoRoot.resolve("src/forge/metadata/wthit_plugins.json"), StandardCharsets.UTF_8));
         Map<String, Object> forgeEntry = JsonLite.asObject(JsonLite.asObject(forgeWthit.get("mnera:telemetry")).get("entrypoints"));
         assertEquals("com.monetera.mnera.forge.compat.MneraWthitPlugin", forgeEntry.get("common"));
         assertEquals("com.monetera.mnera.forge.compat.MneraWthitPlugin", forgeEntry.get("client"));
-        assertTrue(Files.isRegularFile(repoRoot.resolve("forge-1.19.2/src/main/java/com/monetera/mnera/forge/compat/MneraWthitPlugin.java")));
-        assertTrue(Files.isRegularFile(repoRoot.resolve("forge-1.19.2/src/main/java/com/monetera/mnera/forge/compat/MneraProbeHelper.java")));
+        assertTrue(Files.isRegularFile(repoRoot.resolve("src/forge/shared/src/main/java/com/monetera/mnera/forge/compat/MneraWthitPlugin.java")));
+        assertTrue(Files.isRegularFile(repoRoot.resolve("src/forge/shared/src/main/java/com/monetera/mnera/forge/compat/MneraProbeHelper.java")));
 
-        // 3. EMI plugin entrypoints exist for 1.21.1, 26.x (26.1.2 + 26.2), and Forge 1.19.2
+        // 2b. Thin Forge 1.19.2 & 1.20.1 Jade/JEI plugins exist
+        for (String ver : List.of("1.19.2", "1.20.1")) {
+            assertTrue(Files.isRegularFile(repoRoot.resolve("src/forge/" + ver + "/src/main/java/com/monetera/mnera/forge/compat/jade/MneraJadePlugin.java")),
+                    "Missing Forge " + ver + " Jade plugin");
+            assertTrue(Files.isRegularFile(repoRoot.resolve("src/forge/" + ver + "/src/main/java/com/monetera/mnera/forge/compat/jei/MneraJeiPlugin.java")),
+                    "Missing Forge " + ver + " JEI plugin");
+        }
+
+        // 3. EMI plugin entrypoints exist for NeoForge 1.21.1, NeoForge 26.x, and shared Forge (1.19.2 + 1.20.1)
         List<Path> emiPlugins = List.of(
                 repoRoot.resolve("src/neoforge/1.21.1/src/main/java/com/monetera/mnera/compat/MneraEmiPlugin.java"),
                 repoRoot.resolve("src/neoforge/26.x/src/main/java/com/monetera/mnera/compat/MneraEmiPlugin.java"),
-                repoRoot.resolve("forge-1.19.2/src/main/java/com/monetera/mnera/forge/compat/MneraEmiPlugin.java")
+                repoRoot.resolve("src/forge/shared/src/main/java/com/monetera/mnera/forge/compat/MneraEmiPlugin.java")
         );
         for (Path emiPath : emiPlugins) {
             assertTrue(Files.isRegularFile(emiPath), "Missing EMI plugin: " + emiPath);
