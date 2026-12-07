@@ -4,13 +4,20 @@ sourceSets.main.java.srcDir('../shared/src/main/java')
 
 def mheraVersion = rootProject.property('mhera_version')
 def mheraJar = rootProject.file(".mhera-deps/mhera-neoforge-${minecraftVersion}-${mheraVersion}.jar")
-if (!mheraJar.isFile()) {
-    throw new GradleException("Missing Machinera compileOnly dependency JAR: ${mheraJar}")
-}
 
 dependencies {
     implementation project(':common')
-    compileOnly files(mheraJar)
+    if (mheraJar.isFile()) {
+        compileOnly files(mheraJar)
+    }
+}
+
+tasks.named('compileJava') {
+    doFirst {
+        if (!mheraJar.isFile()) {
+            throw new GradleException("Missing Machinera compileOnly dependency JAR: ${mheraJar}")
+        }
+    }
 }
 
 apply from: rootProject.file('gradle/optional-mods.gradle')
