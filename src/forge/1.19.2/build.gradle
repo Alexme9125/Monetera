@@ -1,0 +1,13 @@
+plugins {
+    id 'net.neoforged.moddev.legacyforge'
+}
+
+ext {
+    minecraftVersion = '1.19.2'
+    forgeVer = rootProject.property('forge_1192')
+    loaderVersionRange = '[43,44)'
+    forgeVersionRange = "[${rootProject.property('forge_1192')},44)"
+    mcVersionRange = '[1.19.2]'
+}
+
+apply from: '../platform.gradle'

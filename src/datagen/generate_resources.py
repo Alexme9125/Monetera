@@ -2,8 +2,9 @@
 """Version-aware resource, model, recipe, loot table, tag, and datapack preset generator
 for Monetera (mnera).
 
-Supports four targets with exact Minecraft/loader JSON schemas:
+Supports five targets with exact Minecraft/loader JSON schemas:
   - forge-1.19.2
+  - forge-1.20.1
   - neoforge-1.21.1
   - neoforge-26.1.2
   - neoforge-26.2
@@ -21,7 +22,7 @@ import os
 from pathlib import Path
 import tempfile
 
-TARGETS = ("forge-1.19.2", "neoforge-1.21.1", "neoforge-26.1.2", "neoforge-26.2")
+TARGETS = ("forge-1.19.2", "forge-1.20.1", "neoforge-1.21.1", "neoforge-26.1.2", "neoforge-26.2")
 MOD_ID = "mnera"
 MARKER_NAME = ".mnera-generated-output"
 
@@ -691,7 +692,7 @@ def publish(staged: Path, destination: Path):
 # =============================================================================
 
 def generate(target: str, destination: Path) -> int:
-    forge = target == "forge-1.19.2"
+    forge = target in ("forge-1.19.2", "forge-1.20.1")
     newest = target in ("neoforge-26.1.2", "neoforge-26.2")
 
     destination = destination.resolve()
@@ -1018,9 +1019,9 @@ def generate(target: str, destination: Path) -> int:
         data("workplaces/vanilla_workplaces", WORKPLACES_VANILLA)
 
         # ---------------------------------------------------------------------
-        # 6. Platform pack.mcmeta (Forge 1.19.2 & NeoForge 1.21.1 / 26.x)
+        # 6. Platform pack.mcmeta (Forge 1.19.2 / 1.20.1 & NeoForge 1.21.1 / 26.x)
         # ---------------------------------------------------------------------
-        if forge:
+        if target == "forge-1.19.2":
             write_json(
                 "pack.mcmeta",
                 {
@@ -1029,6 +1030,16 @@ def generate(target: str, destination: Path) -> int:
                         "forge:resource_pack_format": 9,
                         "forge:data_pack_format": 10,
                         "description": "Monetera resources for Minecraft 1.19.2",
+                    }
+                },
+            )
+        elif target == "forge-1.20.1":
+            write_json(
+                "pack.mcmeta",
+                {
+                    "pack": {
+                        "pack_format": 15,
+                        "description": "Monetera resources for Minecraft 1.20.1",
                     }
                 },
             )

@@ -1,0 +1,138 @@
+def mcVer = project.ext.minecraftVersion
+def forgeVerLocal = project.ext.forgeVer
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+base.archivesName = "mnera-forge-${mcVer}"
+sourceSets.main.java.srcDir('../shared/src/main/java')
+
+def mheraVersion = rootProject.property('mhera_version')
+def mheraLibsDir = rootProject.file('.mhera-deps')
+def mheraJar = new File(mheraLibsDir, "mhera-forge-${mcVer}-${mheraVersion}.jar")
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = 'LocalMheraDeps'
+                url = mheraLibsDir.toURI()
+                patternLayout { artifact '[artifact]-[revision](.[ext])' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup('com.machinera.mhera') }
+    }
+}
+
+legacyForge {
+    enable {
+        forgeVersion = "${mcVer}-${forgeVerLocal}"
+        disableRecompilation = false
+    }
+    runs {
+        configureEach {
+            gameDirectory = providers.gradleProperty('mnera.runDir')
+                    .map { layout.projectDirectory.dir(it) }
+                    .orElse(layout.buildDirectory.dir("run/$name"))
+            systemProperty 'forge.logging.console.level', 'info'
+        }
+        client {
+            client()
+        }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+    }
+    mods {
+        mnera {
+            sourceSet sourceSets.main
+            sourceSet project(':common').sourceSets.main
+        }
+    }
+}
+
+configurations {
+    localRuntime
+    runtimeClasspath.extendsFrom(localRuntime)
+}
+obfuscation.createRemappingConfiguration(configurations.localRuntime)
+
+def withMheraRuntime = providers.gradleProperty('mnera.withMhera')
+        .map { it.toBoolean() }.getOrElse(false)
+
+dependencies {
+    implementation project(':common')
+    modCompileOnly "com.machinera.mhera:mhera-forge-${minecraftVersion}:${mheraVersion}"
+    if (withMheraRuntime) {
+        modLocalRuntime "com.machinera.mhera:mhera-forge-${minecraftVersion}:${mheraVersion}"
+    }
+}
+
+apply from: rootProject.file('gradle/optional-mods.gradle')
+
+if (!hasWikieraCompat) {
+    sourceSets.main.java.exclude('**/compat/wikiera/**')
+}
+
+tasks.named('compileJava') {
+    doFirst {
+        if (!mheraJar.isFile()) {
+            throw new GradleException("Missing Machinera compileOnly dependency JAR: ${mheraJar}")
+        }
+    }
+}
+
+def generatedMneraResources = layout.buildDirectory.dir('generated/mnera-resources')
+def generateMneraResources = tasks.register('generateMneraResources', Exec) {
+    def generator = rootProject.file('src/datagen/generate_resources.py')
+    onlyIf { generator.isFile() }
+    inputs.files(rootProject.fileTree('src/datagen') { include '*.py', '*.json', '*.tsv' })
+    inputs.files(rootProject.fileTree('assets/mnera/lang') { include '*.json' })
+    inputs.property('minecraftTarget', minecraftVersion)
+    outputs.dir(generatedMneraResources)
+    commandLine 'python3', generator, '--target', "forge-${minecraftVersion}",
+            '--output', generatedMneraResources.get().asFile
+}
+
+tasks.named('processResources') {
+    dependsOn generateMneraResources
+    filteringCharset = 'UTF-8'
+    inputs.properties(
+            version: project.version,
+            minecraftVersion: minecraftVersion,
+            forgeVer: forgeVer,
+            loaderVersionRange: loaderVersionRange,
+            forgeVersionRange: forgeVersionRange,
+            mcVersionRange: mcVersionRange,
+            mheraVersion: mheraVersion,
+            hasWikieraCompat: hasWikieraCompat
+    )
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    includeEmptyDirs = false
+    doFirst { delete destinationDir }
+    from(rootProject.file('assets')) {
+        into 'assets'
+        exclude '**/*.md', '**/*.csv', '**/.git*', '**/.DS_Store', '**/preview/**', '**/brand/**'
+    }
+    from(generatedMneraResources) { exclude '.mnera-generated-output' }
+    from('../metadata') {
+        if (!hasWikieraCompat) {
+            exclude 'META-INF/services/com.wikiera.core.api.EraRecipeProvider'
+        }
+        filesMatching('META-INF/mods.toml') {
+            expand version: project.version,
+                    loaderVersionRange: loaderVersionRange,
+                    forgeVersionRange: forgeVersionRange,
+                    mcVersionRange: mcVersionRange,
+                    mheraVersion: mheraVersion
+        }
+    }
+}
+
+tasks.named('jar', Jar) {
+    from project(':common').sourceSets.main.output
+    from(rootProject.file('LICENSE'))
+}
+
+tasks.matching { it.name == 'runServer' }.configureEach {
+    standardInput = System.in
+}

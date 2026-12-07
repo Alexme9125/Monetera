@@ -17,6 +17,7 @@
 | Minecraft | 加载器 | Java | 下载 |
 | --- | --- | ---: | --- |
 | 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-forge-1.19.2-3.0.0.jar) |
+| 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-forge-1.20.1-3.0.0.jar) |
 | 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-1.21.1-3.0.0.jar) |
 | 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-26.1.2-3.0.0.jar) |
 | 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.0/mnera-neoforge-26.2-3.0.0.jar) |
@@ -128,64 +129,64 @@
 
 ## 从源码构建教程
 
-本仓库同时维护 **Forge 1.19.2** 与 **NeoForge 1.21.1 / 26.1.2 / 26.2** 四个版本。按下面四步就能在本地全部打出来。
+本仓库在统一根工程（Gradle 9.2.1 + ModDevGradle 2.0.148）下同时维护 **Forge 1.19.2 / 1.20.1** 与 **NeoForge 1.21.1 / 26.1.2 / 26.2** 五个版本。按下面步骤就能在本地全部打出来。
 
 ### 准备编译环境
 
 | 工具 | 所需版本 | 用途 |
 | --- | --- | --- |
-| JDK 17 | OpenJDK / Liberica 17 | 编译并重混淆 Forge 1.19.2 |
+| JDK 17 | OpenJDK / Liberica 17 | 编译并重混淆 Forge 1.19.2 / Forge 1.20.1 |
 | JDK 21 | OpenJDK 21 | 编译纯 Java 公共层、运行 JUnit 5 单测、构建 NeoForge 1.21.1 |
 | JDK 25 | OpenJDK 25 | 构建 NeoForge 26.1.2 与 NeoForge 26.2 |
 | Python 3 | 3.10+ | 生成多版本资源文件、运行静态打包审计（重绘纹理需额外安装 Pillow） |
 
 ### 放入编译期机电纪元参考 JAR
 
-虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元 v3.0.0 Hotfix 的四个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) v3.0.0 Hotfix 发布页](https://github.com/spectrum527/Machinera/releases/tag/v3.0.0-hotfix) 下载对应版本的 4 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
+虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元 v3.0.0 的五个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) 发布页](https://github.com/spectrum527/Machinera/releases) 下载对应版本的 5 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
 
 ```text
 .mhera-deps/
 ├── mhera-forge-1.19.2-3.0.0.jar
+├── mhera-forge-1.20.1-3.0.0.jar
 ├── mhera-neoforge-1.21.1-3.0.0.jar
 ├── mhera-neoforge-26.1.2-3.0.0.jar
 └── mhera-neoforge-26.2-3.0.0.jar
 ```
 
-### 一键编译全部四个版本
+### 一键编译全部五个版本
 
-在仓库根目录执行下面两条命令（Windows 把 `./gradlew` 换成 `gradlew.bat`，把 `./forge-1.19.2/gradlew` 换成 `forge-1.19.2\gradlew.bat`）。
+在仓库根目录执行下面命令（Windows 把 `./gradlew` 换成 `gradlew.bat`）：
 
 ```sh
-# 1. 编译纯 Java 公共核心、运行 82 项单元测试，并打包 NeoForge 1.21.1 / 26.1.2 / 26.2
-./gradlew :checkCommonImports :test:test :neoforge:1.21.1:jar :neoforge:26.1.2:jar :neoforge:26.2:jar
-
-# 2. 使用 JDK 17 编译并重混淆打包 Forge 1.19.2（按本机 JDK 17 路径设置 JAVA_HOME）
-JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 build reobfJar
+# 校验纯 Java 公共核心、运行全部 JUnit 5 单元测试，并打包与重混淆全部 5 个发行 JAR
+./gradlew :checkCommonImports :test:test :forge:1.19.2:build :forge:1.19.2:reobfJar :forge:1.20.1:build :forge:1.20.1:reobfJar :neoforge:1.21.1:jar :neoforge:26.1.2:jar :neoforge:26.2:jar
 ```
 
-编译完成后，四个发行 JAR 分别落在各自模块的 `build/libs` 目录。
+编译完成后，五个发行 JAR 分别落在各自模块的 `build/libs` 目录。
 
-- Forge 1.19.2：`forge-1.19.2/build/libs/mnera-forge-1.19.2-3.0.0.jar`
+- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.0.0.jar`
+- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.0.0.jar`
 - NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.0.0.jar`
 - NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.0.0.jar`
 - NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.0.0.jar`
 
 ### 运行打包审计与实机测试（开发者可选）
 
-打包完成后可以跑一遍静态审计，确认四个 JAR 资源完整、没有调试文件泄漏，也没有对机电纪元的非隔离硬引用。
+打包完成后可以跑一遍静态审计，确认五个 JAR 资源完整、没有调试文件泄漏，也没有对机电纪元的非隔离硬引用。
 
 ```sh
 python3 src/qa/audit_jars.py
 ```
 
-如需运行完整的纯原版与 机电纪元/物流纪元 实机服务端 QA，先将对应版本的物流纪元v3.0.0 JAR 放进 `.mhera-deps/`（或用 `-PtreraJar=<路径>` 指定），再执行下面命令。
+如需运行 Forge 1.20.1 / 1.19.2 实机服务端冒烟测试（纯独立版与联动机电纪元）或 NeoForge 实机 QA，可执行：
 
 ```sh
-# NeoForge（将 1.21.1 替换为 26.1.2 或 26.2 可测对应版本）
-./gradlew --init-script src/qa/neoforge-init.gradle :neoforge:1.21.1:mneraQaAll
+# Forge 1.20.1 独立版与联动机电纪元冒烟测试（将 1.20.1 换成 1.19.2 可测 1.19.2）
+python3 src/qa/smoke_forge_server.py --mc 1.20.1
+python3 src/qa/smoke_forge_server.py --mc 1.20.1 --with-mhera
 
-# Forge 1.19.2
-JAVA_HOME=/path/to/jdk-17 ./forge-1.19.2/gradlew -p forge-1.19.2 runMneraQaStandalone / runMneraQaEnhanced
+# NeoForge（将 1.21.1 替换为 26.1.2 或 26.2 可测对应版本；增强测试需将物流纪元 JAR 放入 .mhera-deps/ 或指定 -PtreraJar=<路径>）
+./gradlew --init-script src/qa/neoforge-init.gradle :neoforge:1.21.1:mneraQaAll
 ```
 
 ## 许可证
