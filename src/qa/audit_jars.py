@@ -149,9 +149,10 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         if preview_leaks:
             issues.append(f"[{name}] Preview PNG leaked in production JAR: {preview_leaks}")
 
-        # 2. Check LICENSE
-        if "LICENSE" not in entries:
-            issues.append(f"[{name}] Missing LICENSE in JAR")
+        # 2. Check LICENSE / COPYING / LICENSE-ASSETS
+        for lic_file in ("LICENSE", "COPYING", "LICENSE-ASSETS"):
+            if lic_file not in entries:
+                issues.append(f"[{name}] Missing {lic_file} in JAR")
 
         # 3. Check mods.toml / neoforge.mods.toml (0 [[mixins]], optional deps, mhera >= 3.0.0)
         if mods_toml_path not in entries:
@@ -163,6 +164,8 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                 issues.append(f"[{name}] Unexpanded template vars in {mods_toml_path}: {unexpanded}")
             if 'modId="mnera"' not in toml_text and 'modId = "mnera"' not in toml_text:
                 issues.append(f"[{name}] modId=mnera not found in {mods_toml_path}")
+            if 'license="LGPL-3.0-only"' not in toml_text and 'license = "LGPL-3.0-only"' not in toml_text:
+                issues.append(f"[{name}] Expected license=\"LGPL-3.0-only\" in {mods_toml_path}")
             if "[[mixins]]" in toml_text:
                 issues.append(f"[{name}] Forbidden [[mixins]] section found in {mods_toml_path}")
             # Verify optional mods are NEVER marked mandatory/required

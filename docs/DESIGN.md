@@ -9,7 +9,7 @@
   - **NeoForge 26.1.2** (NeoForge 26.1.2.128, Java 25) — `:neoforge:26.1.2`
   - **NeoForge 26.2** (NeoForge 26.2.0.95, Java 25) — `:neoforge:26.2`
 - **Mod ID**: `mnera` · **Root Package**: `com.monetera.mnera` · **Version**: `2.0.1`
-- **License**: **GPL-3.0-only** (code) / **CC BY-SA 4.0** (original pixel art assets).
+- **License**: **LGPL-3.0-only** (code; `LICENSE` + `COPYING`) / **CC BY-SA 4.0** (original pixel art & GUI assets; `LICENSE-ASSETS`).
 - **Common Pure-Java Rule**: `src/common/` MUST compile with Java 17 (`options.release = 17`), MUST NOT import any `net.minecraft.*`, `net.neoforged.*`, `net.minecraftforge.*`, or `net.fabricmc.*` classes (enforced by `:checkCommonImports`), and MUST have zero external runtime dependencies.
 
 ---

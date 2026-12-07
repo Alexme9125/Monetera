@@ -131,6 +131,8 @@ tasks.named('processResources') {
 tasks.named('jar', Jar) {
     from project(':common').sourceSets.main.output
     from(rootProject.file('LICENSE'))
+    from(rootProject.file('COPYING'))
+    from(rootProject.file('LICENSE-ASSETS'))
 }
 
 tasks.matching { it.name == 'runServer' }.configureEach {

@@ -185,5 +185,5 @@ python3 src/qa/smoke_forge_server.py --mc 1.20.1 --with-mhera
 
 ## License
 
-- Source code is licensed under [GPL-3.0-only](LICENSE).
-- Original pixel art textures and GUI atlases are licensed under CC BY-SA 4.0.
+- Source code is licensed under [LGPL-3.0-only](LICENSE) (see companion text in [COPYING](COPYING)).
+- Original pixel art textures and GUI atlases are licensed under [CC BY-SA 4.0](LICENSE-ASSETS).

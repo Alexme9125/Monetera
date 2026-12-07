@@ -191,5 +191,5 @@ python3 src/qa/smoke_forge_server.py --mc 1.20.1 --with-mhera
 
 ## 许可证
 
-- 源代码采用 [GPL-3.0-only](LICENSE) 开源许可证。
-- 原创像素美术与 GUI 图集采用 CC BY-SA 4.0 许可证。
+- 源代码采用 [LGPL-3.0-only](LICENSE)（配套文本见 [COPYING](COPYING)）开源许可证。
+- 原创像素美术与 GUI 图集采用 [CC BY-SA 4.0](LICENSE-ASSETS) 许可证。
