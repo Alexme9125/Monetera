@@ -105,11 +105,7 @@ public final class MneraRegistries {
             props -> new MneraTooltipBlockItem(
                     PRIMITIVE_MINT_MACHINE_BLOCK.get(),
                     props,
-                    List.of(
-                            "tooltip.mnera.primitive_mint_machine.line1",
-                            "tooltip.mnera.primitive_mint_machine.line2",
-                            "tooltip.mnera.primitive_mint_machine.line3"
-                    )
+                    List.of()
             ),
             Item.Properties::new
     );
@@ -120,11 +116,7 @@ public final class MneraRegistries {
             props -> new MneraTooltipBlockItem(
                     MINT_MACHINE_BLOCK.get(),
                     props,
-                    List.of(
-                            "tooltip.mnera.mint_machine.line1",
-                            "tooltip.mnera.mint_machine.line2",
-                            "tooltip.mnera.mint_machine.line3"
-                    )
+                    List.of()
             ),
             Item.Properties::new
     );
@@ -135,10 +127,7 @@ public final class MneraRegistries {
             props -> new MneraTooltipBlockItem(
                     ATM_MACHINE_BLOCK.get(),
                     props,
-                    List.of(
-                            "tooltip.mnera.atm_machine.line1",
-                            "tooltip.mnera.atm_machine.line2"
-                    )
+                    List.of()
             ),
             Item.Properties::new
     );

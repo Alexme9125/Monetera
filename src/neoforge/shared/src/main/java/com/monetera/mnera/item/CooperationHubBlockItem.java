@@ -22,14 +22,7 @@ public final class CooperationHubBlockItem extends MneraTooltipBlockItem {
     private static final String KEY_VILLAGE_NAME = "bound_village_name";
 
     public CooperationHubBlockItem(Block block, Properties properties) {
-        super(
-                block,
-                properties.stacksTo(1),
-                List.of(
-                        "tooltip.mnera.cooperation_hub.line1",
-                        "tooltip.mnera.cooperation_hub.line2"
-                )
-        );
+        super(block, properties.stacksTo(1), List.of());
     }
 
     /** Writes bound village metadata onto a packed Hub item stack for relocation. */

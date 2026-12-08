@@ -429,8 +429,6 @@ public class CommTerminalItem extends Item {
             tooltip.add(Component.translatable("tooltip.mnera.comm_terminal.low_power")
                     .withStyle(ChatFormatting.RED));
         }
-        tooltip.add(Component.translatable("tooltip.mnera.comm_terminal.line1").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.mnera.comm_terminal.line2").withStyle(ChatFormatting.GRAY));
     }
 
     @Override

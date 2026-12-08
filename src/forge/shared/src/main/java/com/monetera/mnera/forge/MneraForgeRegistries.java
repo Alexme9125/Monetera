@@ -100,35 +100,25 @@ public final class MneraForgeRegistries {
     public static final RegistryObject<Item> PRIMITIVE_MINT_MACHINE_ITEM =
             ITEMS.register("primitive_mint_machine", () -> new MneraBlockItem(
                     PRIMITIVE_MINT_MACHINE_BLOCK.get(),
-                    tabProps(),
-                    "tooltip.mnera.primitive_mint_machine.line1",
-                    "tooltip.mnera.primitive_mint_machine.line2",
-                    "tooltip.mnera.primitive_mint_machine.line3"
+                    tabProps()
             ));
 
     public static final RegistryObject<Item> MINT_MACHINE_ITEM =
             ITEMS.register("mint_machine", () -> new MneraBlockItem(
                     MINT_MACHINE_BLOCK.get(),
-                    tabProps(),
-                    "tooltip.mnera.mint_machine.line1",
-                    "tooltip.mnera.mint_machine.line2",
-                    "tooltip.mnera.mint_machine.line3"
+                    tabProps()
             ));
 
     public static final RegistryObject<Item> ATM_MACHINE_ITEM =
             ITEMS.register("atm_machine", () -> new MneraBlockItem(
                     ATM_MACHINE_BLOCK.get(),
-                    tabProps(),
-                    "tooltip.mnera.atm_machine.line1",
-                    "tooltip.mnera.atm_machine.line2"
+                    tabProps()
             ));
 
     public static final RegistryObject<Item> COOPERATION_HUB_ITEM =
             ITEMS.register("cooperation_hub", () -> new MneraBlockItem(
                     COOPERATION_HUB_BLOCK.get(),
-                    tabProps().stacksTo(1),
-                    "tooltip.mnera.cooperation_hub.line1",
-                    "tooltip.mnera.cooperation_hub.line2"
+                    tabProps().stacksTo(1)
             ));
 
     public static final RegistryObject<Item> COIN_1 = registerCoin(CurrencyDenomination.X1);

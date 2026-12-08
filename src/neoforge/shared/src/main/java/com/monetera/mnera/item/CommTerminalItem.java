@@ -44,13 +44,7 @@ public final class CommTerminalItem extends CommTerminalItemBase {
     private static final String KEY_SELECTED = "selected_village";
 
     public CommTerminalItem(Properties properties) {
-        super(
-                properties.stacksTo(1),
-                List.of(
-                        "tooltip.mnera.comm_terminal.line1",
-                        "tooltip.mnera.comm_terminal.line2"
-                )
-        );
+        super(properties.stacksTo(1), List.of());
     }
 
     /** Returns stored energy in canonical EU ({@code 0..20000}). */

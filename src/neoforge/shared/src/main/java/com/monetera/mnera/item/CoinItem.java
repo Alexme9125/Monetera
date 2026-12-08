@@ -1,6 +1,5 @@
 package com.monetera.mnera.item;
 
-import com.monetera.mnera.compat.MheraSoftBridge;
 import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.platform.MneraTooltipItem;
 import java.util.List;
@@ -32,9 +31,5 @@ public final class CoinItem extends MneraTooltipItem {
                 "tooltip.mnera.coin.value",
                 denomination.value()
         ).withStyle(ChatFormatting.GOLD));
-        if (denomination == CurrencyDenomination.X1 && MheraSoftBridge.isMheraLoaded()) {
-            adder.accept(Component.translatable("tooltip.mnera.coin.mhera_compat")
-                    .withStyle(ChatFormatting.GRAY));
-        }
     }
 }

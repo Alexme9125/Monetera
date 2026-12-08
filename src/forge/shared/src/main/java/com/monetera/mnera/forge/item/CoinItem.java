@@ -1,7 +1,6 @@
 package com.monetera.mnera.forge.item;
 
 import com.monetera.mnera.core.CurrencyDenomination;
-import com.monetera.mnera.forge.compat.MheraBridge;
 import com.monetera.mnera.forge.data.MneraRuntimeData;
 import com.monetera.mnera.forge.util.MneraIds;
 import java.util.List;
@@ -37,9 +36,5 @@ public class CoinItem extends Item {
         long faceVal = syncedVal > 0L ? syncedVal : denomination.value();
         tooltip.add(Component.translatable("tooltip.mnera.coin.value", faceVal)
                 .withStyle(ChatFormatting.GOLD));
-        if (denomination == CurrencyDenomination.X1 && MheraBridge.isLoaded()) {
-            tooltip.add(Component.translatable("tooltip.mnera.coin.mhera_compat")
-                    .withStyle(ChatFormatting.GRAY));
-        }
     }
 }
