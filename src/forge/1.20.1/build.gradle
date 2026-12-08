@@ -7,7 +7,7 @@ ext {
     forgeVer = rootProject.property('forge_1201')
     loaderVersionRange = '[47,)'
     forgeVersionRange = '[47.3.0,)'
-    mcVersionRange = '[1.20.1,1.21)'
+    mcVersionRange = '[1.20.1,1.20.2)'
 }
 
 apply from: '../platform.gradle'

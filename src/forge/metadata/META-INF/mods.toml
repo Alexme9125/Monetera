@@ -6,9 +6,11 @@ issueTrackerURL="https://github.com/Alexme9125/Monetera/issues"
 [[mods]]
 modId="mnera"
 version="${version}"
-displayName="Monetera"
+displayName="Monetera (经贸纪元)"
 displayURL="https://github.com/Alexme9125/Monetera"
-authors="Monetera Contributors"
+logoFile="logo.png"
+logoBlur=false
+authors="Alex9125"
 description="Industrial economy, Universal Currency minting, banking, dynamic village trade hubs, inflation/deflation simulation, and automated village expansion. Enhanced by Machinera, Ecolera, and Transitera."
 
 [[dependencies.mnera]]

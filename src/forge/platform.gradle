@@ -133,6 +133,10 @@ tasks.named('jar', Jar) {
     from(rootProject.file('LICENSE'))
     from(rootProject.file('COPYING'))
     from(rootProject.file('LICENSE-ASSETS'))
+    inputs.file(rootProject.file('NOTICE.md'))
+    from(rootProject.file('NOTICE.md'))
+    inputs.file(rootProject.file('assets/brand/logo.png'))
+    from(rootProject.file('assets/brand/logo.png'))
 }
 
 tasks.matching { it.name == 'runServer' }.configureEach {

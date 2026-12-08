@@ -149,8 +149,8 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         if preview_leaks:
             issues.append(f"[{name}] Preview PNG leaked in production JAR: {preview_leaks}")
 
-        # 2. Check LICENSE / COPYING / LICENSE-ASSETS
-        for lic_file in ("LICENSE", "COPYING", "LICENSE-ASSETS"):
+        # 2. Check LICENSE / COPYING / LICENSE-ASSETS / NOTICE.md / logo.png
+        for lic_file in ("LICENSE", "COPYING", "LICENSE-ASSETS", "NOTICE.md", "logo.png"):
             if lic_file not in entries:
                 issues.append(f"[{name}] Missing {lic_file} in JAR")
 
@@ -186,13 +186,13 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             ]
             if not mhera_dep_blocks:
                 issues.append(f"[{name}] Optional mod 'mhera' missing from {mods_toml_path}")
-            elif not any("3.0.0" in blk for blk in mhera_dep_blocks):
-                issues.append(f"[{name}] Optional 'mhera' dependency must require versionRange [3.0.0,) in {mods_toml_path}")
+            elif not any(re.search(r"\[3\.0\.\d+,", blk) for blk in mhera_dep_blocks):
+                issues.append(f"[{name}] Optional 'mhera' dependency must require versionRange [3.0.x,) in {mods_toml_path}")
             if name == "forge-1.20.1":
                 if 'loaderVersion="[47,)"' not in toml_text:
                     issues.append(f"[{name}] Expected loaderVersion=\"[47,)\" in {mods_toml_path}")
-                if "[1.20.1,1.21)" not in toml_text:
-                    issues.append(f"[{name}] Expected Minecraft range [1.20.1,1.21) in {mods_toml_path}")
+                if "[1.20.1,1.20.2)" not in toml_text:
+                    issues.append(f"[{name}] Expected Minecraft range [1.20.1,1.20.2) in {mods_toml_path}")
                 if "[47.3.0,)" not in toml_text:
                     issues.append(f"[{name}] Expected Forge range [47.3.0,) in {mods_toml_path}")
 
