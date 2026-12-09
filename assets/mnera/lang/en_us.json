@@ -475,6 +475,7 @@
   "tooltip.mnera.cooperation_hub.bound": "Bound Village: %s",
   "tooltip.mnera.cooperation_hub.line1": "Trade and storage center for a partnered village.",
   "tooltip.mnera.cooperation_hub.line2": "Inbound accepts external input; Outbound allows external extraction.",
+  "tooltip.mnera.electrical.lv": "Voltage Tier 1  Max Voltage 32 EU/p",
   "tooltip.mnera.mint_machine.line1": "Electric press for minting all denominations from metals and alloys.",
   "tooltip.mnera.mint_machine.line2": "Powered by cables or batteries; supports upgrades and terminal charging.",
   "tooltip.mnera.mint_machine.line3": "Excessive minting drives up market prices.",

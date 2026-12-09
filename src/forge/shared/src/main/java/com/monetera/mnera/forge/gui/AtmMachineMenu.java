@@ -58,24 +58,24 @@ public class AtmMachineMenu extends AbstractContainerMenu {
         this.container = be != null ? be : new SimpleContainer(AtmMachineBlockEntity.TOTAL_SLOTS);
         this.data = be != null ? be.dataAccess : new SimpleContainerData(3);
 
-        // Deposit slot (14,62)
-        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_DEPOSIT, 14, 62) {
+        // Deposit slot (11,60)
+        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_DEPOSIT, 11, 60) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
             }
         });
 
-        // Withdraw slot (14,88) — extract only
-        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_WITHDRAW, 14, 88) {
+        // Withdraw slot (11,96) — extract only
+        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_WITHDRAW, 11, 96) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
             }
         });
 
-        // Terminal charge slot (195,90)
-        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_TERMINAL, 195, 90) {
+        // Terminal charge slot (301,98)
+        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_TERMINAL, 301, 98) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return stack.getItem() instanceof CommTerminalItem;
@@ -87,22 +87,22 @@ public class AtmMachineMenu extends AbstractContainerMenu {
             }
         });
 
-        // Auxiliary fuel / battery slot (195,110)
-        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_FUEL, 195, 110) {
+        // Auxiliary fuel / battery slot (301,118)
+        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_FUEL, 301, 118) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return AtmMachineBlockEntity.isValidFuelOrBattery(stack);
             }
         });
 
-        // Player inventory (29,132) + hotbar (29,190)
+        // Player inventory (83,154) + hotbar (83,210)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(playerInv, col + row * 9 + 9, 29 + col * 18, 132 + row * 18));
+                addSlot(new Slot(playerInv, col + row * 9 + 9, 83 + col * 18, 154 + row * 18));
             }
         }
         for (int col = 0; col < 9; col++) {
-            addSlot(new Slot(playerInv, col, 29 + col * 18, 190));
+            addSlot(new Slot(playerInv, col, 83 + col * 18, 210));
         }
 
         addDataSlots(this.data);

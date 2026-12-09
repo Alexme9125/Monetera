@@ -1427,7 +1427,7 @@ def _draw_panel_frame(px, w: int, h: int, theme: str = "steel"):
     elif theme == "stone":
         # Warm stone-and-forged-iron panel for Primitive Minting Machine
         c_out = rgba("#1E1B18")
-        c_hi = rgba("#ECERA7DF")
+        c_hi = rgba("#ECE7DF")
         c_bg = rgba("#C2BEB5")
         c_bg2 = rgba("#BBB6AC")
         c_sh = rgba("#5C564D")
@@ -1996,82 +1996,232 @@ def make_gui_mint_machine() -> Image.Image:
     return im
 
 
-def make_gui_atm_machine() -> Image.Image:
-    """256x256 GUI atlas for Industrial ATM (panel 220x214)."""
-    PW, PH = 220, 214
-    panel_rects = [
-        ("top_lcd", 8, 18, 204, 32),
-        ("deposit_slot", 13, 61, 18, 18),
-        ("withdraw_slot", 13, 87, 18, 18),
-        ("left_controls", 35, 56, 72, 68),
-        ("right_lcd", 111, 56, 75, 68),
-        ("divider", 189, 56, 2, 70),
-        ("mini_energy", 196, 56, 14, 30),
-        ("terminal_slot", 194, 89, 18, 18),
-        ("fuel_slot", 194, 109, 18, 18),
-        ("player_inv", 28, 131, 162, 54),
-        ("hotbar", 28, 189, 162, 18),
+def _draw_mhera_panel_frame(px, w: int, h: int):
+    """Draw a Machinera-authentic brushed cool slate-steel industrial panel at (0, 0, w, h)."""
+    c_out = rgba("#181D24")
+    c_trim = rgba("#647182")
+    c_seam = rgba("#3E4754")
+    c_hi = rgba("#D6DEE6")
+    c_hi_cor = rgba("#DCE4EC")
+    c_sh_out = rgba("#242A33")
+    c_sh_in = rgba("#8692A1")
+    c_bolt = rgba("#3B4350")
+    brushed = [
+        rgba("#B6BFC9"),
+        rgba("#B8C1CB"),
+        rgba("#B9C2CC"),
+        rgba("#B7C0CA"),
+        rgba("#B5BEC8"),
+        rgba("#BAC3CD"),
     ]
-    _verify_rects(panel_rects, PW, PH, margin=3)
 
-    im = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    # Outer contour with 2px chamfered rounded corners matching Machinera common.png
+    fill_rect(px, 0, 0, w - 1, h - 1, c_out)
+    for cx, cy in (
+        (0, 0), (1, 0), (0, 1),
+        (w - 1, 0), (w - 2, 0), (w - 1, 1),
+        (0, h - 1), (1, h - 1), (0, h - 2),
+        (w - 1, h - 1), (w - 2, h - 1), (w - 1, h - 2),
+    ):
+        px[cx, cy] = (0, 0, 0, 0)
+    for cx, cy in ((1, 1), (w - 2, 1), (1, h - 2), (w - 2, h - 2)):
+        px[cx, cy] = c_out
+
+    # Outer metallic rim (px 1) & inner seam groove (px 2)
+    hline(px, 2, w - 3, 1, c_trim)
+    vline(px, 1, 2, h - 3, c_trim)
+    hline(px, 2, w - 3, h - 2, c_sh_out)
+    vline(px, w - 2, 2, h - 3, c_sh_out)
+
+    hline(px, 2, w - 3, 2, c_seam)
+    vline(px, 2, 2, h - 3, c_seam)
+    hline(px, 2, w - 3, h - 3, c_seam)
+    vline(px, w - 3, 2, h - 3, c_seam)
+
+    # 2px inner bevel (px 3..4 highlight top/left, shadow bottom/right)
+    fill_rect(px, 3, 3, w - 4, h - 4, brushed[1])
+    hline(px, 3, w - 5, 3, c_hi)
+    hline(px, 3, w - 6, 4, c_hi)
+    vline(px, 3, 3, h - 5, c_hi)
+    vline(px, 4, 3, h - 6, c_hi)
+    px[3, 3] = c_hi_cor
+    px[4, 4] = c_hi_cor
+
+    hline(px, 4, w - 4, h - 4, c_sh_in)
+    hline(px, 5, w - 4, h - 5, c_sh_in)
+    vline(px, w - 4, 4, h - 4, c_sh_in)
+    vline(px, w - 5, 5, h - 4, c_sh_in)
+
+    # Horizontal brushed cool-steel body
+    for y in range(5, h - 5):
+        hline(px, 5, w - 6, y, brushed[y % len(brushed)])
+
+    # 4 Machinera corner bolts
+    for rx, ry in ((5, 5), (w - 7, 5), (5, h - 7), (w - 7, h - 7)):
+        px[rx, ry] = c_bolt
+        px[rx + 1, ry] = c_seam
+        px[rx, ry + 1] = c_seam
+        px[rx + 1, ry + 1] = c_hi_cor
+
+
+def _draw_mhera_slot(px, item_x: int, item_y: int, led_dot=None):
+    """Draw a Machinera common.png 18x18 cool-slate recessed slot around (item_x, item_y)."""
+    x0, y0, x1, y1 = item_x - 1, item_y - 1, item_x + 16, item_y + 16
+    fill_rect(px, x0, y0, x1, y1, rgba("#727D8B"))
+    # Outer top/left dark shadow & inner soft shadow
+    hline(px, x0, x1 - 1, y0, rgba("#39424F"))
+    vline(px, x0, y0, y1 - 1, rgba("#39424F"))
+    hline(px, x0 + 1, x1 - 1, y0 + 1, rgba("#646E7A"))
+    vline(px, x0 + 1, y0 + 1, y1 - 1, rgba("#646E7A"))
+    # Subtle lower interior bounce & crisp bottom/right highlight
+    hline(px, x0 + 2, x1 - 1, y1 - 1, rgba("#808B9A"))
+    hline(px, x0 + 1, x1, y1, rgba("#D0D9E2"))
+    vline(px, x1, y0 + 1, y1, rgba("#D0D9E2"))
+    px[x1, y0] = rgba("#A6B1BD")
+    px[x0, y1] = rgba("#A6B1BD")
+    if led_dot is not None:
+        # Subtle 2x1 status indicator in top-left corner (matching guichemicalpool.png)
+        px[x0 + 2, y0 + 2] = led_dot
+        px[x0 + 3, y0 + 2] = led_dot
+
+
+def _draw_mhera_lcd(px, x0: int, y0: int, w: int, h: int, bg_hex="#111921", scan_hex="#16202A"):
+    """Draw a Machinera dark charcoal-navy recessed LCD readout housing."""
+    x1, y1 = x0 + w - 1, y0 + h - 1
+    fill_rect(px, x0, y0, x1, y1, rgba(bg_hex))
+    for y in range(y0 + 2, y1 - 1, 2):
+        hline(px, x0 + 2, x1 - 2, y, rgba(scan_hex))
+    # Outer frame & recessed inner shadow matching Machinera PowerPanel / ChemicalPoolPanel
+    hline(px, x0, x1 - 1, y0, rgba("#181D24"))
+    vline(px, x0, y0, y1 - 1, rgba("#181D24"))
+    hline(px, x0 + 1, x1 - 1, y0 + 1, rgba("#253240"))
+    vline(px, x0 + 1, y0 + 1, y1 - 1, rgba("#253240"))
+    hline(px, x0 + 1, x1, y1, rgba("#D6DEE6"))
+    vline(px, x1, y0 + 1, y1, rgba("#D6DEE6"))
+    px[x1, y0] = rgba("#647182")
+    px[x0, y1] = rgba("#647182")
+
+
+def _draw_mhera_recessed_well(px, x0: int, y0: int, w: int, h: int):
+    """Draw a Machinera recessed brushed-steel sub-panel well with tiny corner pins."""
+    x1, y1 = x0 + w - 1, y0 + h - 1
+    for y in range(y0 + 1, y1):
+        col = rgba("#A9B3BF") if y % 2 == 0 else rgba("#AEB8C4")
+        hline(px, x0 + 1, x1 - 1, y, col)
+    hline(px, x0, x1 - 1, y0, rgba("#5A6675"))
+    vline(px, x0, y0, y1 - 1, rgba("#5A6675"))
+    hline(px, x0 + 1, x1, y1, rgba("#DCE4EC"))
+    vline(px, x1, y0 + 1, y1, rgba("#DCE4EC"))
+    px[x1, y0] = rgba("#9BA6B3")
+    px[x0, y1] = rgba("#9BA6B3")
+    for rx, ry in ((x0 + 2, y0 + 2), (x1 - 2, y0 + 2), (x0 + 2, y1 - 2), (x1 - 2, y1 - 2)):
+        px[rx, ry] = rgba("#647182")
+
+
+def make_gui_atm_machine() -> Image.Image:
+    """512x256 GUI atlas for Industrial ATM (panel 328x234) — Machinera brushed-steel industrial style."""
+    PW, PH = 328, 234
+    panel_rects = [
+        ("top_lcd", 10, 18, 308, 28),
+        ("deposit_slot", 10, 59, 18, 18),
+        ("withdraw_slot", 10, 95, 18, 18),
+        ("left_controls", 32, 50, 94, 86),
+        ("right_lcd", 130, 50, 162, 86),
+        ("divider_v", 295, 50, 2, 86),
+        ("eu_bolt", 304, 50, 10, 14),
+        ("mini_energy", 302, 66, 14, 28),
+        ("terminal_slot", 300, 97, 18, 18),
+        ("fuel_slot", 300, 117, 18, 18),
+        ("divider_h", 8, 140, 312, 2),
+        ("player_inv", 82, 153, 162, 54),
+        ("hotbar", 82, 209, 162, 18),
+    ]
+    _verify_rects(panel_rects, PW, PH, margin=5)
+
+    sprite_rects = [
+        ("panel_body", 0, 0, PW, PH),
+        ("eu_fill", 332, 0, 12, 26),
+        ("eu_bolt_lit", 348, 0, 10, 14),
+        ("badge_personal", 332, 32, 16, 16),
+        ("badge_company", 332, 52, 16, 16),
+    ]
+    _verify_rects(sprite_rects, 512, 256, margin=0)
+
+    im = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
     px = im.load()
-    _draw_panel_frame(px, PW, PH, "steel")
+    _draw_mhera_panel_frame(px, PW, PH)
 
-    # Cyan banking accent bar along top header
-    hline(px, 8, 211, 16, rgba("#25B5D9"))
-    hline(px, 8, 211, 17, rgba("#166E8C"))
+    # Top Banking Account LCD (10, 18, 308, 28) — clean Machinera dark charcoal-navy display
+    _draw_mhera_lcd(px, 10, 18, 308, 28, bg_hex="#111921", scan_hex="#16202A")
 
-    # Top Banking Account LCD (8, 18, 204, 32)
-    _draw_lcd(px, 8, 18, 204, 32, bg_hex="#0F2030", scan_hex="#14293D")
-    vline(px, 9, 19, 48, rgba("#2BD8FF"))
+    # Left Cash Deposit / Withdraw Slots (Machinera slate slots with subtle LED dots)
+    _draw_mhera_slot(px, 11, 60, led_dot=rgba("#48D678"))
+    _draw_watermark(px, 11, 60, WM_COIN, rgba("#8E9AA8"), rgba("#525C68"))
+    # Subtle downward flow chevrons between Deposit and Withdraw slots
+    for dx in range(5):
+        px[16 + dx, 82] = rgba("#5A6675")
+    for dx in range(3):
+        px[17 + dx, 83] = rgba("#5A6675")
+    px[18, 84] = rgba("#5A6675")
+    px[18, 85] = rgba("#DCE4EC")
 
-    # Left Cash Deposit / Withdraw Slots
-    _draw_slot(px, 14, 62, accent=rgba("#38E67A"), tint="gold")
-    _draw_watermark(px, 14, 62, WM_COIN, rgba("#857B62"), rgba("#6E634B"))
-    _draw_slot(px, 14, 88, accent=rgba("#F0B82E"), tint="gold")
-    _draw_watermark(px, 14, 88, WM_COIN, rgba("#857B62"), rgba("#6E634B"))
+    _draw_mhera_slot(px, 11, 96, led_dot=rgba("#F0B038"))
+    _draw_watermark(px, 11, 96, WM_COIN, rgba("#8E9AA8"), rgba("#525C68"))
 
-    # Recessed control area for Deposit/Withdraw/Denomination controls (35, 56, 72, 68)
-    _draw_recessed_box(px, 35, 56, 72, 68, fill="#B2B7C0")
+    # Recessed steel control bay (32, 50, 94, 86)
+    _draw_mhera_recessed_well(px, 32, 50, 94, 86)
 
-    # Right Account / Guild / Transfer / History LCD (111, 56, 75, 68)
-    _draw_lcd(px, 111, 56, 75, 68, bg_hex="#131D29", scan_hex="#192534")
+    # Right Multi-Tab Banking / Guild / Transfer / Services LCD (130, 50, 162, 86)
+    _draw_mhera_lcd(px, 130, 50, 162, 86, bg_hex="#111921", scan_hex="#16202A")
 
     # Right Power & Terminal Charging Column
-    vline(px, 189, 56, 125, rgba("#9BA0A8"))
-    vline(px, 190, 56, 125, rgba("#E4E7EC"))
-    _draw_lcd(px, 196, 56, 14, 30)
-    _draw_slot(px, 195, 90, accent=rgba("#2FB8D9"), tint="blue")
-    _draw_watermark(px, 195, 90, WM_TERMINAL, rgba("#667C8F"), rgba("#4D6273"))
-    _draw_slot(px, 195, 110)
-    _draw_watermark(px, 195, 110, WM_BATTERY, rgba("#79808A"), rgba("#626872"))
+    vline(px, 295, 50, 135, rgba("#647182"))
+    vline(px, 296, 50, 135, rgba("#DCE4EC"))
+    _draw_eu_bolt(px, 304, 50, lit=False)
+    _draw_mhera_lcd(px, 302, 66, 14, 28, bg_hex="#111921", scan_hex="#16202A")
+    _draw_mhera_slot(px, 301, 98, led_dot=rgba("#38C8E8"))
+    _draw_watermark(px, 301, 98, WM_TERMINAL, rgba("#8E9AA8"), rgba("#525C68"))
+    _draw_mhera_slot(px, 301, 118)
+    _draw_watermark(px, 301, 118, WM_BATTERY, rgba("#8E9AA8"), rgba("#525C68"))
 
-    # Player Inventory centered at x=29
+    # Horizontal Machinera etched seam separating machine area from player inventory
+    hline(px, 8, 319, 140, rgba("#5A6675"))
+    hline(px, 8, 319, 141, rgba("#DCE4EC"))
+
+    # Player Inventory centered at x=83, y=154 + Hotbar at y=210 (Machinera slate slots)
     for row in range(3):
         for col in range(9):
-            _draw_slot(px, 29 + col * 18, 132 + row * 18)
+            _draw_mhera_slot(px, 83 + col * 18, 154 + row * 18)
     for col in range(9):
-        _draw_slot(px, 29 + col * 18, 190)
+        _draw_mhera_slot(px, 83 + col * 18, 210)
 
-    # Dynamic Sprites in Right Margin (u = 224..255)
-    # 1) Mini Energy Fill: UV (224, 0, 12, 28)
-    for dy in range(28):
-        frac = 1.0 - (dy / 27.0)
-        col = rgba("#3CEEFF") if frac > 0.45 else rgba("#FFB833")
-        hline(px, 224, 235, dy, col)
-        px[224, dy] = rgba("#197A99")
-        px[235, dy] = rgba("#197A99")
-    # 2) Personal Bank Badge: UV (224, 32, 16, 16)
-    fill_rect(px, 224, 32, 239, 47, rgba("#13283B"))
-    _draw_watermark(px, 224, 32, WM_COIN, rgba("#FFE475"), rgba("#D99B1E"))
-    # 3) Guild/Company Badge: UV (224, 52, 16, 16)
-    fill_rect(px, 224, 52, 239, 67, rgba("#292112"))
-    _draw_crown_16x16(px, 224, 52)
+    # Dynamic Sprites in Right Margin (u = 332..360)
+    # 1) Machinera Segmented Vertical EU Fill: UV (332, 0, 12, 26)
+    for dy in range(26):
+        frac = 1.0 - (dy / 25.0)
+        if dy % 4 == 3:
+            col = rgba("#6B1E12") if frac < 0.5 else rgba("#823A12")
+            hline(px, 332, 343, dy, col)
+        else:
+            r = int(214 + 41 * frac)
+            g = int(58 + 162 * frac)
+            b = int(32 + 54 * frac)
+            hline(px, 332, 343, dy, (min(255, r), min(255, g), min(255, b), 255))
+            px[332, dy] = rgba("#9E2818")
+            px[343, dy] = rgba("#9E2818")
+            px[334, dy] = (min(255, r + 24), min(255, g + 28), min(255, b + 20), 255)
+    # 2) Machinera Lit EU Bolt: UV (348, 0, 10, 14)
+    _draw_eu_bolt(px, 348, 0, lit=True)
+    # 3) Personal Bank Badge: UV (332, 32, 16, 16)
+    fill_rect(px, 332, 32, 347, 47, rgba("#13202C"))
+    _draw_watermark(px, 332, 32, WM_COIN, rgba("#FFE475"), rgba("#D99B1E"))
+    # 4) Guild/Company Badge: UV (332, 52, 16, 16)
+    fill_rect(px, 332, 52, 347, 67, rgba("#241D12"))
+    _draw_crown_16x16(px, 332, 52)
     return im
 
 
-def _draw_hub_bronze_panel_frame(px, w: int, h: int):
+def _draw_hub_bronze_panel_frame(px, w: int, h: int, split_y: int = 149):
     """Draw a bespoke 'Gilded Bronze & Deep Ledger' architectural municipal panel at (0, 0, w, h)."""
     c_out = rgba("#1E160E")       # deep espresso-bronze contour
     c_hi = rgba("#F5EAD4")        # warm sunlit parchment bevel
@@ -2140,11 +2290,11 @@ def _draw_hub_bronze_panel_frame(px, w: int, h: int):
         px[cx + dx * 3, cy + dy * 3] = au_sp if (dx > 0 and dy > 0) else au_hi
         px[cx + dx, cy + dy] = au_sp if (dx > 0 and dy > 0) else au_hi
 
-    # Subtle bronze architectural side clasps aligned with viewport/inventory split (y=135..138)
+    # Subtle bronze architectural side clasps aligned with viewport/inventory split
     for sx in (3, w - 5):
-        fill_rect(px, sx, 135, sx + 1, 138, au_md)
-        px[sx, 135] = au_hi
-        px[sx + 1, 138] = au_dk
+        fill_rect(px, sx, split_y, sx + 1, split_y + 3, au_md)
+        px[sx, split_y] = au_hi
+        px[sx + 1, split_y + 3] = au_dk
 
 
 def _draw_pda_tactical_frame(px, w: int, h: int):
@@ -2787,153 +2937,147 @@ def _draw_village_pin_12x12(px, x0: int, y0: int):
 
 
 def make_gui_cooperation_hub() -> Image.Image:
-    """256x256 GUI atlas for Village Cooperation Hub (panel 248x222) — Gilded Bronze & Deep Ledger."""
-    PW, PH = 248, 222
+    """512x512 GUI atlas for Village Cooperation Hub (panel 332x236) — Gilded Bronze & Deep Ledger."""
+    PW, PH = 332, 236
     panel_rects = [
-        ("tab_rail", 8, 4, 232, 16),
-        ("banner_lcd", 8, 21, 232, 25),
-        ("viewport", 8, 48, 232, 87),
-        ("player_inv", 7, 139, 162, 54),
-        ("hotbar", 7, 197, 162, 18),
-        ("divider", 173, 139, 2, 76),
-        ("cash_slot", 180, 143, 18, 18),
-        ("upg_slot_0", 202, 143, 18, 18),
-        ("upg_slot_1", 222, 143, 18, 18),
-        ("status_lcd", 179, 166, 61, 49),
+        ("tab_rail", 8, 4, 316, 16),
+        ("banner_lcd", 8, 21, 316, 25),
+        ("viewport", 8, 48, 316, 101),
+        ("player_inv", 9, 153, 162, 54),
+        ("hotbar", 9, 211, 162, 18),
+        ("divider", 177, 153, 2, 76),
+        ("cash_slot", 184, 155, 18, 18),
+        ("upg_slot_0", 212, 155, 18, 18),
+        ("upg_slot_1", 232, 155, 18, 18),
+        ("status_lcd", 183, 176, 140, 53),
     ]
     _verify_rects(panel_rects, PW, PH, margin=3)
 
+    sv = 248
+    bv = 266
+    tv = 268
     sprite_rects = [
         ("panel_body", 0, 0, PW, PH),
-        ("slot_neutral", 0, 226, 18, 18),
-        ("slot_inbound", 20, 226, 18, 18),
-        ("slot_outbound", 40, 226, 18, 18),
-        ("season_spring", 62, 226, 12, 12),
-        ("season_summer", 76, 226, 12, 12),
-        ("season_autumn", 90, 226, 12, 12),
-        ("season_winter", 104, 226, 12, 12),
-        ("cpi_up", 120, 226, 10, 10),
-        ("cpi_down", 132, 226, 10, 10),
-        ("cpi_stable", 144, 226, 10, 10),
-        ("auto_on", 158, 226, 14, 14),
-        ("auto_off", 174, 226, 14, 14),
-        ("chunk_loader", 192, 226, 16, 16),
-        ("mayor_crown", 212, 226, 16, 16),
-        ("weekly_calendar", 232, 226, 12, 12),
-        ("biome_plains", 0, 244, 10, 10),
-        ("biome_desert", 12, 244, 10, 10),
-        ("biome_savanna", 24, 244, 10, 10),
-        ("biome_taiga", 36, 244, 10, 10),
-        ("biome_snowy", 48, 244, 10, 10),
-        ("biome_jungle", 60, 244, 10, 10),
-        ("biome_swamp", 72, 244, 10, 10),
-        ("tag_biome", 86, 246, 8, 8),
-        ("tag_season", 96, 246, 8, 8),
+        ("slot_neutral", 0, sv, 18, 18),
+        ("slot_inbound", 20, sv, 18, 18),
+        ("slot_outbound", 40, sv, 18, 18),
+        ("season_spring", 62, sv, 12, 12),
+        ("season_summer", 76, sv, 12, 12),
+        ("season_autumn", 90, sv, 12, 12),
+        ("season_winter", 104, sv, 12, 12),
+        ("cpi_up", 120, sv, 10, 10),
+        ("cpi_down", 132, sv, 10, 10),
+        ("cpi_stable", 144, sv, 10, 10),
+        ("auto_on", 158, sv, 14, 14),
+        ("auto_off", 174, sv, 14, 14),
+        ("chunk_loader", 192, sv, 16, 16),
+        ("mayor_crown", 212, sv, 16, 16),
+        ("weekly_calendar", 232, sv, 12, 12),
+        ("biome_plains", 0, bv, 10, 10),
+        ("biome_desert", 12, bv, 10, 10),
+        ("biome_savanna", 24, bv, 10, 10),
+        ("biome_taiga", 36, bv, 10, 10),
+        ("biome_snowy", 48, bv, 10, 10),
+        ("biome_jungle", 60, bv, 10, 10),
+        ("biome_swamp", 72, bv, 10, 10),
+        ("tag_biome", 86, tv, 8, 8),
+        ("tag_season", 96, tv, 8, 8),
     ]
-    _verify_rects(sprite_rects, 256, 256, margin=0)
+    _verify_rects(sprite_rects, 512, 512, margin=0)
 
-    im = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    im = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
     px = im.load()
-    _draw_hub_bronze_panel_frame(px, PW, PH)
+    _draw_hub_bronze_panel_frame(px, PW, PH, split_y=149)
 
-    # Recessed Header Tab Rail (8, 4, 232, 16) -> integrates seamlessly with 4 beveled tabs
-    _draw_framed_lcd(px, 8, 4, 232, 16, "#1B2534", "#202C3D", "#3B2F1E", "#F2E7CF", "#9E8D70")
-    hline(px, 9, 238, 5, rgba("#121924"))
-    for sep_x in (65, 123, 181):
+    # Recessed Header Tab Rail (8, 4, 316, 16) -> 4 wide beveled tabs
+    _draw_framed_lcd(px, 8, 4, 316, 16, "#1B2534", "#202C3D", "#3B2F1E", "#F2E7CF", "#9E8D70")
+    hline(px, 9, 322, 5, rgba("#121924"))
+    for sep_x in (87, 166, 245):
         vline(px, sep_x, 5, 18, rgba("#33291B"))
 
-    # Top Village Status Banner LCD (8, 21, 232, 25) — Deep Royal-Navy Ledger Header
-    _draw_framed_lcd(px, 8, 21, 232, 25, "#101B2B", "#142236", "#292014", "#EFE1C4", "#9E8D70")
-    # Subtle inner top highlight across banner glass
-    hline(px, 11, 238, 22, rgba("#1E3452"))
-    # Gilded left accent bar (x=9) + shadow separator (x=10)
+    # Top Village Status Banner LCD (8, 21, 316, 25) — Deep Royal-Navy Ledger Header
+    _draw_framed_lcd(px, 8, 21, 316, 25, "#101B2B", "#142236", "#292014", "#EFE1C4", "#9E8D70")
+    hline(px, 11, 322, 22, rgba("#1E3452"))
     vline(px, 9, 22, 44, rgba("#F2C244"))
     px[9, 22] = rgba("#FFF2A8")
     px[9, 44] = rgba("#AD7916")
     vline(px, 10, 22, 44, rgba("#0B121D"))
 
     # Subtle bronze accent rail between Banner and Viewport (y=46..47)
-    hline(px, 9, 238, 46, rgba("#D9A834"))
-    hline(px, 9, 238, 47, rgba("#7D5714"))
+    hline(px, 9, 322, 46, rgba("#D9A834"))
+    hline(px, 9, 322, 47, rgba("#7D5714"))
 
-    # Main Multi-Tab Content Viewport (8, 48, 232, 87) — Deep Slate-Navy Ledger Surface
-    _draw_framed_lcd(px, 8, 48, 232, 87, "#111924", "#151F2D", "#261E14", "#EBDCB8", "#9A896B")
-    hline(px, 9, 238, 49, rgba("#0C121B"))
+    # Main Multi-Tab Content Viewport (8, 48, 316, 101) — Deep Slate-Navy Ledger Surface
+    _draw_framed_lcd(px, 8, 48, 316, 101, "#111924", "#151F2D", "#261E14", "#EBDCB8", "#9A896B")
+    hline(px, 9, 322, 49, rgba("#0C121B"))
 
-    # Architectural gilded-bronze divider groove between Viewport & Inventory/Utility row (y=136..137)
-    hline(px, 7, 239, 136, rgba("#8F6E30"))
-    hline(px, 7, 239, 137, rgba("#F0E4CA"))
+    # Architectural gilded-bronze divider groove between Viewport & Inventory/Utility row (y=150..151)
+    hline(px, 7, 323, 150, rgba("#8F6E30"))
+    hline(px, 7, 323, 151, rgba("#F0E4CA"))
 
-    # Player Inventory (8 + col*18, y=140/158/176) & Hotbar (y=198) — exact menu coordinates!
+    # Player Inventory (10 + col*18, y=154/172/190) & Hotbar (y=212) — exact menu coordinates!
     for row in range(3):
         for col in range(9):
-            _draw_hub_slot(px, 8 + col * 18, 140 + row * 18, style="neutral")
-    # Subtle bronze separator groove between inventory & hotbar (y=194..195)
-    hline(px, 8, 167, 194, rgba("#9C8E78"))
-    hline(px, 8, 167, 195, rgba("#EDE2CC"))
+            _draw_hub_slot(px, 10 + col * 18, 154 + row * 18, style="neutral")
+    # Subtle bronze separator groove between inventory & hotbar (y=208..209)
+    hline(px, 10, 169, 208, rgba("#9C8E78"))
+    hline(px, 10, 169, 209, rgba("#EDE2CC"))
     for col in range(9):
-        _draw_hub_slot(px, 8 + col * 18, 198, style="neutral")
+        _draw_hub_slot(px, 10 + col * 18, 212, style="neutral")
 
-    # Vertical Divider & Right Utility Column (Cash Slot + 2 Upgrade Slots + Status LCD)
-    vline(px, 173, 139, 214, rgba("#7D694D"))
-    vline(px, 174, 139, 214, rgba("#F2E8D2"))
-    px[173, 139] = rgba("#C9962C")
-    px[173, 214] = rgba("#C9962C")
+    # Vertical Divider & Right Utility Column (Cash Slot + 2 Upgrade Slots + Spacious Status LCD)
+    vline(px, 177, 153, 228, rgba("#7D694D"))
+    vline(px, 178, 153, 228, rgba("#F2E8D2"))
+    px[177, 153] = rgba("#C9962C")
+    px[177, 228] = rgba("#C9962C")
 
-    # Gilded Cash Slot (181, 144)
-    _draw_hub_slot(px, 181, 144, style="gold")
-    _draw_watermark(px, 181, 144, WM_COIN, rgba("#8A7A56"), rgba("#6E5F3E"))
+    # Gilded Cash Slot (185, 156)
+    _draw_hub_slot(px, 185, 156, style="gold")
+    _draw_watermark(px, 185, 156, WM_COIN, rgba("#8A7A56"), rgba("#6E5F3E"))
 
-    # Brushed Bronze Upgrade Slots 0 & 1 (203, 144 & 223, 144)
-    _draw_hub_slot(px, 203, 144, style="bronze")
-    _draw_watermark(px, 203, 144, WM_UPGRADE, rgba("#756F66"), rgba("#5C564E"))
-    _draw_hub_slot(px, 223, 144, style="bronze")
-    _draw_watermark(px, 223, 144, WM_UPGRADE, rgba("#756F66"), rgba("#5C564E"))
+    # Subtle bronze separator between Cash & Upgrades
+    vline(px, 206, 156, 171, rgba("#9C8E78"))
+    vline(px, 207, 156, 171, rgba("#F2E8D2"))
 
-    # Right Status Summary LCD (179, 166, 61, 49) with gilded top accent hairline
-    _draw_framed_lcd(px, 179, 166, 61, 49, "#101924", "#14202F", "#261E14", "#EBDCB8", "#9A896B")
-    hline(px, 180, 238, 167, rgba("#E8B838"))
-    px[180, 167] = rgba("#FFF2A8")
-    px[238, 167] = rgba("#AD7916")
-    hline(px, 180, 238, 168, rgba("#0B111A"))
+    # Brushed Bronze Upgrade Slots 0 & 1 (213, 156 & 233, 156)
+    _draw_hub_slot(px, 213, 156, style="bronze")
+    _draw_watermark(px, 213, 156, WM_UPGRADE, rgba("#756F66"), rgba("#5C564E"))
+    _draw_hub_slot(px, 233, 156, style="bronze")
+    _draw_watermark(px, 233, 156, WM_UPGRADE, rgba("#756F66"), rgba("#5C564E"))
 
-    # --- Sprite Atlas Strip (v = 224..255) ---
-    # 1) Reusable 18x18 Warehouse Slots: Neutral (0,226), Inbound Sapphire (20,226), Outbound Amber (40,226)
-    _draw_hub_slot(px, 1, 227, style="neutral")
-    _draw_hub_slot(px, 21, 227, style="inbound")
-    _draw_hub_slot(px, 41, 227, style="outbound")
+    # Right Status Summary LCD (183, 176, 140, 53) with gilded top accent hairline
+    _draw_framed_lcd(px, 183, 176, 140, 53, "#101924", "#14202F", "#261E14", "#EBDCB8", "#9A896B")
+    hline(px, 184, 321, 177, rgba("#E8B838"))
+    px[184, 177] = rgba("#FFF2A8")
+    px[321, 177] = rgba("#AD7916")
+    hline(px, 184, 321, 178, rgba("#0B111A"))
 
-    # 2) Season Badges (12x12 at u=62, 76, 90, 104, v=226)
-    _draw_season_badge_12x12(px, 62, 226, "spring")
-    _draw_season_badge_12x12(px, 76, 226, "summer")
-    _draw_season_badge_12x12(px, 90, 226, "autumn")
-    _draw_season_badge_12x12(px, 104, 226, "winter")
+    # --- Sprite Atlas Strip (v = 248..276) ---
+    _draw_hub_slot(px, 1, sv + 1, style="neutral")
+    _draw_hub_slot(px, 21, sv + 1, style="inbound")
+    _draw_hub_slot(px, 41, sv + 1, style="outbound")
 
-    # 3) CPI Trend Arrows (10x10 at u=120, 132, 144, v=226)
-    _draw_cpi_arrow_10x10(px, 120, 226, "up")
-    _draw_cpi_arrow_10x10(px, 132, 226, "down")
-    _draw_cpi_arrow_10x10(px, 144, 226, "stable")
+    _draw_season_badge_12x12(px, 62, sv, "spring")
+    _draw_season_badge_12x12(px, 76, sv, "summer")
+    _draw_season_badge_12x12(px, 90, sv, "autumn")
+    _draw_season_badge_12x12(px, 104, sv, "winter")
 
-    # 4) Auto-Fulfill ON (158, 226, 14x14) & OFF (174, 226, 14x14)
-    _draw_auto_badge_14x14(px, 158, 226, True)
-    _draw_auto_badge_14x14(px, 174, 226, False)
+    _draw_cpi_arrow_10x10(px, 120, sv, "up")
+    _draw_cpi_arrow_10x10(px, 132, sv, "down")
+    _draw_cpi_arrow_10x10(px, 144, sv, "stable")
 
-    # 5) Chunk-Loader Active Badge (192, 226, 16x16)
-    _draw_chunk_loader_16x16(px, 192, 226)
+    _draw_auto_badge_14x14(px, 158, sv, True)
+    _draw_auto_badge_14x14(px, 174, sv, False)
 
-    # 6) Golden Mayor Crown Badge (212, 226, 16x16)
-    _draw_crown_16x16(px, 212, 226)
+    _draw_chunk_loader_16x16(px, 192, sv)
+    _draw_crown_16x16(px, 212, sv)
+    _draw_weekly_calendar_12x12(px, 232, sv)
 
-    # 7) Weekly Calendar/Restock Icon (232, 226, 12x12)
-    _draw_weekly_calendar_12x12(px, 232, 226)
-
-    # 8) 7 Biome Emblem Badges (10x10 each at v=244)
     for idx, biome_id in enumerate(("plains", "desert", "savanna", "taiga", "snowy", "jungle", "swamp")):
-        _draw_biome_badge_10x10(px, idx * 12, 244, biome_id)
+        _draw_biome_badge_10x10(px, idx * 12, bv, biome_id)
 
-    # 9) Mini Order Tag Icons (8x8 at v=246: u=86 Biome Specialty, u=96 Seasonal)
-    _draw_order_tag_8x8(px, 86, 246, "biome")
-    _draw_order_tag_8x8(px, 96, 246, "season")
+    _draw_order_tag_8x8(px, 86, tv, "biome")
+    _draw_order_tag_8x8(px, 96, tv, "season")
     return im
 
 
@@ -3192,8 +3336,8 @@ def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
     guis = [
         ("gui/primitive_mint_machine", "gui/primitive_mint_machine.png (176x166 panel in 256x256)"),
         ("gui/mint_machine", "gui/mint_machine.png (176x176 pure-electric in 256x256)"),
-        ("gui/atm_machine", "gui/atm_machine.png (220x214 panel in 256x256)"),
-        ("gui/cooperation_hub", "gui/cooperation_hub.png (248x222 panel in 256x256)"),
+        ("gui/atm_machine", "gui/atm_machine.png (328x234 Machinera-style panel in 512x256)"),
+        ("gui/cooperation_hub", "gui/cooperation_hub.png (332x236 gilded-bronze panel in 512x512)"),
         ("gui/comm_terminal", "gui/comm_terminal.png (248x210 panel in 256x256)"),
         ("gui/mayor_negotiation", "gui/mayor_negotiation.png (220x192 panel in 256x256)"),
     ]
@@ -3251,7 +3395,11 @@ def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
         draw.text((cx + 10, cy + 8), caption, fill=text_col)
         ax, ay = cx + 7, cy + 25
         draw.rectangle([ax - 1, ay - 1, ax + 512, ay + 512], fill=rgba("#11161E"), outline=rgba("#384457"))
-        g_img = generated[key].resize((256 * gui_scale, 256 * gui_scale), Image.NEAREST)
+        src_img = generated[key]
+        fit_scale = min(512.0 / src_img.size[0], 512.0 / src_img.size[1])
+        target_w = max(1, int(round(src_img.size[0] * fit_scale)))
+        target_h = max(1, int(round(src_img.size[1] * fit_scale)))
+        g_img = src_img.resize((target_w, target_h), Image.NEAREST)
         sheet.alpha_composite(g_img, (ax, ay))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

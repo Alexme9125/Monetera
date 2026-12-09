@@ -97,7 +97,7 @@ class MacroEconomyAndSeasonsTest {
         TradeGood wheat = catalog.getById("mnera:wheat").orElseThrow();
         TradeGood melon = catalog.getById("mnera:melon_slice").orElseThrow();
         TradeGood beetroot = catalog.getById("mnera:beetroot").orElseThrow();
-        TradeGood ic2Hops = catalog.getById("mnera:mhera_hops").orElseThrow();
+        TradeGood mheraResin = catalog.getById("mnera:mhera_sticky_resin").orElseThrow();
         TradeGood fdOnion = catalog.getById("mnera:fd_onion").orElseThrow();
         TradeGood fdCabbage = catalog.getById("mnera:fd_cabbage").orElseThrow();
         TradeGood kcChili = catalog.getById("mnera:kc_chili").orElseThrow();
@@ -111,7 +111,8 @@ class MacroEconomyAndSeasonsTest {
         assertEquals(0.75, economy.computeSeasonFactor(beetroot, Season.WINTER, false), 1e-6);
         assertEquals(0.75, economy.computeSeasonFactor(fdCabbage, Season.WINTER, false), 1e-6);
         assertEquals(1.65, economy.computeSeasonFactor(fdOnion, Season.WINTER, true), 1e-6);
-        assertEquals(1.40, economy.computeSeasonFactor(ic2Hops, Season.SPRING, true), 1e-6);
+        assertEquals(1.65, economy.computeSeasonFactor(mheraResin, Season.WINTER, true), 1e-6);
+        assertEquals(1.40, economy.computeSeasonFactor(kcChili, Season.SPRING, true), 1e-6);
         assertEquals(0.75, economy.computeSeasonFactor(kcChili, Season.SUMMER, false), 1e-6);
         assertEquals(0.75, economy.computeSeasonFactor(kcTea, Season.SPRING, false), 1e-6);
 

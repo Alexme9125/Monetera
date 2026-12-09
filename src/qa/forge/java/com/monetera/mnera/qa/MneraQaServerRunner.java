@@ -1774,7 +1774,7 @@ final class MneraQaServerRunner {
 
         // 4. IC2 Alloys, Iridium & Crops loaded in GoodsCatalog & MintRecipeRegistry!
         GoodsCatalog cat = MneraRuntimeData.goodsCatalog();
-        for (String ic2Item : List.of("mhera:resin", "mhera:hops", "mhera:coffee_beans", "mhera:terra_wart",
+        for (String ic2Item : List.of("mhera:resin", "mhera:terra_wart",
                 "mhera:alloy", "mhera:iridium_shard")) {
             qa.check("ic2.item_registered." + ic2Item, MneraIds.itemExists(ic2Item), ic2Item);
             qa.check("ic2.good_in_catalog." + ic2Item, cat.findByItemId(ic2Item).isPresent(), ic2Item);

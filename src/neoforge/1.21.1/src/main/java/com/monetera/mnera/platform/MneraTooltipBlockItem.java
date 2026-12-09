@@ -35,8 +35,12 @@ public class MneraTooltipBlockItem extends BlockItem {
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
         addDynamicTooltips(stack, tooltipComponents::add);
         for (int i = 0; i < tooltipKeys.size(); i++) {
-            ChatFormatting color = i == 0 ? ChatFormatting.AQUA : ChatFormatting.GRAY;
-            tooltipComponents.add(Component.translatable(tooltipKeys.get(i)).withStyle(color));
+            String key = tooltipKeys.get(i);
+            ChatFormatting color =
+                    key.startsWith("tooltip.mnera.electrical.")
+                            ? ChatFormatting.GRAY
+                            : (i == 0 ? ChatFormatting.AQUA : ChatFormatting.GRAY);
+            tooltipComponents.add(Component.translatable(key).withStyle(color));
         }
     }
 }

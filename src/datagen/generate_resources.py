@@ -414,8 +414,6 @@ GOODS_MHERA = {
     "goods": [
         _good("mnera:mhera_sticky_resin", "mhera:resin", "FORESTRY", 6, 1, 5, True, False, 6, 20, seasons=["SPRING", "SUMMER", "AUTUMN"], biomes=["plains", "taiga"], required_mod="mhera"),
         _good("mnera:mhera_rubber", "mhera:rubber", "INDUSTRIAL", 10, 3, 6, True, False, 6, 18, tier="TIER_1", required_mod="mhera"),
-        _good("mnera:mhera_hops", "mhera:hops", "AGRICULTURE", 12, 3, 7, True, False, 6, 16, tier="TIER_1", seasons=["SUMMER", "AUTUMN"], required_mod="mhera"),
-        _good("mnera:mhera_coffee_beans", "mhera:coffee_beans", "AGRICULTURE", 18, 4, 8, True, False, 4, 14, tier="TIER_1", seasons=["SUMMER"], required_mod="mhera"),
         _good("mnera:mhera_terra_wart", "mhera:terra_wart", "AGRICULTURE", 45, 6, 9, True, False, 3, 10, tier="TIER_2", seasons=ALL_SEASONS, required_mod="mhera"),
         _good("mnera:mhera_tin_ingot", "mhera:tin_ingot", "METAL", 6, 1, 5, False, True, 8, 24, optional_tag="#ingots/tin", required_mod="mhera"),
         _good("mnera:mhera_lead_ingot", "mhera:lead_ingot", "METAL", 7, 1, 5, False, True, 8, 24, optional_tag="#ingots/lead", required_mod="mhera"),
@@ -542,8 +540,6 @@ HARVEST_SEASONS = {
         "minecraft:glow_berries": ALL_SEASONS,
         # Machinera (mhera)
         "mhera:resin": ["SPRING", "SUMMER", "AUTUMN"],
-        "mhera:hops": ["SUMMER", "AUTUMN"],
-        "mhera:coffee_beans": ["SUMMER"],
         "mhera:terra_wart": ALL_SEASONS,
         # Farmer's Delight
         "farmersdelight:onion": ["SPRING", "AUTUMN"],

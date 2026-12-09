@@ -159,7 +159,7 @@ public abstract class MneraScreenBase<M extends AbstractContainerMenu>
             g.pose().pushPose();
             g.pose().translate(tx, ty, 0.0F);
             g.pose().scale(scale, scale, 1.0F);
-            g.drawString(font, rendered, 0, 0, vis.textColor(), true);
+            g.drawString(font, rendered, 0, 0, vis.textColor(), vis.textShadow());
             g.pose().popPose();
         }
     }
@@ -195,11 +195,21 @@ public abstract class MneraScreenBase<M extends AbstractContainerMenu>
     private ScreenCanvas wrapCanvas(GuiGraphics g) {
         return new ScreenCanvas() {
             @Override
-            public void blit(String guiName, int x, int y, int u, int v, int width, int height) {
+            public void blit(
+                    String guiName,
+                    int x,
+                    int y,
+                    int u,
+                    int v,
+                    int width,
+                    int height,
+                    int texWidth,
+                    int texHeight
+            ) {
                 if (width <= 0 || height <= 0) {
                     return;
                 }
-                g.blit(guiTexture(guiName), leftPos + x, topPos + y, (float) u, (float) v, width, height, 256, 256);
+                g.blit(guiTexture(guiName), leftPos + x, topPos + y, (float) u, (float) v, width, height, texWidth, texHeight);
             }
 
             @Override

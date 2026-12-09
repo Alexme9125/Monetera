@@ -22,19 +22,21 @@ import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Forge 1.19.2 bespoke Gilded Bronze &amp; Deep Ledger screen for {@code mnera:cooperation_hub}
- * matching {@code gui/cooperation_hub.png} (248x222): Orders, 1,000-slot Warehouse, Macro Economy
- * + 48-point CPI Chart, and Growth / Aid / Settings.
+ * Forge bespoke Gilded Bronze &amp; Deep Ledger screen for {@code mnera:cooperation_hub}
+ * matching {@code gui/cooperation_hub.png} (332x236 in a 512x512 atlas): Orders, spacious 16x4
+ * Warehouse view, Macro Economy + CPI Chart, and Growth / Aid / Settings.
  */
 public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMenu> {
 
     private static final ResourceLocation TEXTURE = MneraIds.id("textures/gui/cooperation_hub.png");
-    private static final int ORDERS_PER_PAGE = 4;
+    private static final int TEX_SIZE = MneraUiWidgets.HUB_TEX_SIZE;
+    private static final int ORDERS_PER_PAGE = 3;
     private static final int MAX_AID_ROWS = 3;
-    private static final int WH_COLS = 12;
-    private static final int WH_ROWS = 3;
-    private static final int WH_GRID_X = 16;
-    private static final int WH_GRID_Y = 66;
+    private static final int WH_COLS = 16;
+    private static final int WH_ROWS = 4;
+    private static final int WH_GRID_X = 22;
+    private static final int WH_GRID_Y = 69;
+    private static final int WH_ROW_STEP = 19;
 
     @Nullable
     private S2CHubSyncPacket sync;
@@ -98,25 +100,25 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
 
     public CooperationHubScreen(CooperationHubMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
-        this.imageWidth = 248;
-        this.imageHeight = 222;
-        this.inventoryLabelX = 8;
-        this.inventoryLabelY = 129;
+        this.imageWidth = 332;
+        this.imageHeight = 236;
+        this.inventoryLabelX = 10;
+        this.inventoryLabelY = 143;
     }
 
     @Override
     protected void init() {
         super.init();
 
-        // Top 4 tabs seated cleanly inside tab rail (8,4,232,16), aligned with separators x=65,123,181
+        // Top 4 tabs seated cleanly inside tab rail (8,4,316,16), aligned with separators x=87,166,245
         String[] tabKeys = {
                 "gui.mnera.hub.tab.orders",
                 "gui.mnera.hub.tab.warehouse",
                 "gui.mnera.hub.tab.economy",
                 "gui.mnera.hub.tab.growth"
         };
-        int[] tabXs = {9, 66, 124, 182};
-        int[] tabWs = {56, 57, 57, 57};
+        int[] tabXs = {9, 88, 167, 246};
+        int[] tabWs = {78, 78, 78, 77};
         for (int i = 0; i < 4; i++) {
             final int idx = i;
             tabBtns[i] = addRenderableWidget(new MneraUiWidgets.CompactButton(
@@ -127,9 +129,9 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
             ));
         }
 
-        // --- Tab 0: Orders controls (toolbar y=50..62) ---
+        // --- Tab 0: Orders controls (toolbar y=51..65) ---
         payModeBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 10, topPos + 50, 48, 12, Component.translatable("gui.mnera.hub.bank_short"),
+                leftPos + 11, topPos + 51, 56, 14, Component.translatable("gui.mnera.hub.bank_short"),
                 btn -> {
                     useBankMode = !useBankMode;
                     refreshWidgetVisibility();
@@ -137,7 +139,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 ButtonTheme.HUB_ACTION
         ));
         sideFilterBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 60, topPos + 50, 72, 12, Component.translatable("gui.mnera.hub.sell_orders"),
+                leftPos + 70, topPos + 51, 86, 14, Component.translatable("gui.mnera.hub.sell_orders"),
                 btn -> {
                     showBuyOrders = !showBuyOrders;
                     orderPage = 0;
@@ -146,7 +148,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 ButtonTheme.HUB_ACTION
         ));
         qtyPresetBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 134, topPos + 50, 48, 12, Component.translatable("gui.mnera.hub.qty_preset", 1),
+                leftPos + 159, topPos + 51, 60, 14, Component.translatable("gui.mnera.hub.qty_preset", 1),
                 btn -> {
                     orderQtyPreset = (orderQtyPreset + 1) % 3;
                     refreshWidgetVisibility();
@@ -154,7 +156,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 ButtonTheme.HUB_ACTION
         ));
         orderPrevBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 206, topPos + 50, 14, 12, Component.translatable("gui.mnera.prev"),
+                leftPos + 284, topPos + 51, 16, 14, Component.translatable("gui.mnera.prev"),
                 btn -> {
                     orderPage = Math.max(0, orderPage - 1);
                     refreshWidgetVisibility();
@@ -162,7 +164,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 ButtonTheme.HUB_ACTION
         ));
         orderNextBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 222, topPos + 50, 14, 12, Component.translatable("gui.mnera.next"),
+                leftPos + 303, topPos + 51, 16, 14, Component.translatable("gui.mnera.next"),
                 btn -> {
                     orderPage++;
                     refreshWidgetVisibility();
@@ -171,22 +173,22 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
         ));
         for (int i = 0; i < ORDERS_PER_PAGE; i++) {
             final int row = i;
-            int ry = topPos + 65 + i * 17;
+            int ry = topPos + 72 + i * 26;
             orderActionBtns[i] = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                    leftPos + 181, ry, 54, 13, Component.translatable("gui.mnera.hub.buy"),
+                    leftPos + 244, ry, 72, 15, Component.translatable("gui.mnera.hub.buy"),
                     btn -> executeOrderRow(row),
                     ButtonTheme.HUB_PRIMARY
             ));
             orderAutoBtns[i] = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                    leftPos + 218, ry, 18, 13, Component.translatable("gui.mnera.hub.btn.auto_tiny.off"),
+                    leftPos + 294, ry, 22, 15, Component.translatable("gui.mnera.hub.btn.auto_tiny.off"),
                     btn -> toggleOrderAutoRow(row),
                     ButtonTheme.HUB_ACTION
             ));
         }
 
-        // --- Tab 1: Warehouse controls (zero slot-count/index advertising) ---
+        // --- Tab 1: Warehouse controls (toolbar y=51..65) ---
         zoneToggleBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 10, topPos + 50, 56, 12, Component.translatable("gui.mnera.hub.zone.inbound"),
+                leftPos + 11, topPos + 51, 70, 14, Component.translatable("gui.mnera.hub.zone.inbound"),
                 btn -> {
                     warehouseOutbound = !warehouseOutbound;
                     warehousePage = 0;
@@ -194,15 +196,22 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 },
                 ButtonTheme.HUB_ACTION
         ));
-        searchBox = new EditBox(font, leftPos + 68, topPos + 50, 76, 12, Component.translatable("gui.mnera.hub.search_placeholder"));
+        searchBox = new EditBox(font, leftPos + 84, topPos + 51, 118, 14, Component.translatable("gui.mnera.hub.search_placeholder"));
         searchBox.setMaxLength(32);
         searchBox.setResponder(s -> {
             warehousePage = 0;
             sendWarehouseView();
         });
         addRenderableWidget(searchBox);
+        whDepositBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
+                leftPos + 205, topPos + 51, 44, 14, Component.translatable("gui.mnera.hub.btn.put"),
+                btn -> MneraForgeNetwork.sendToServer(C2SHubActionPacket.simple(
+                        menu.getHubPos(), C2SHubActionPacket.Action.WAREHOUSE_DEPOSIT_HELD
+                )),
+                ButtonTheme.HUB_PRIMARY
+        ));
         whPrevBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 146, topPos + 50, 14, 12, Component.translatable("gui.mnera.prev"),
+                leftPos + 253, topPos + 51, 16, 14, Component.translatable("gui.mnera.prev"),
                 btn -> {
                     warehousePage = Math.max(0, warehousePage - 1);
                     sendWarehouseView();
@@ -210,7 +219,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 ButtonTheme.HUB_ACTION
         ));
         whNextBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 188, topPos + 50, 14, 12, Component.translatable("gui.mnera.next"),
+                leftPos + 303, topPos + 51, 16, 14, Component.translatable("gui.mnera.next"),
                 btn -> {
                     if (sync != null && warehousePage + 1 < sync.totalPages) {
                         warehousePage++;
@@ -219,55 +228,48 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 },
                 ButtonTheme.HUB_ACTION
         ));
-        whDepositBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 204, topPos + 50, 32, 12, Component.translatable("gui.mnera.hub.btn.put"),
-                btn -> MneraForgeNetwork.sendToServer(C2SHubActionPacket.simple(
-                        menu.getHubPos(), C2SHubActionPacket.Action.WAREHOUSE_DEPOSIT_HELD
-                )),
-                ButtonTheme.HUB_PRIMARY
-        ));
 
-        // --- Tab 3: Sub-tabs (Expansion / Aid / Settings) at y=50..61 ---
+        // --- Tab 3: Sub-tabs (Expansion / Aid / Settings) at y=51..65 ---
         subExpBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 10, topPos + 50, 74, 11, Component.translatable("gui.mnera.hub.tab.expansion"),
+                leftPos + 11, topPos + 51, 100, 14, Component.translatable("gui.mnera.hub.tab.expansion"),
                 btn -> switchGrowthSubTab(0),
                 ButtonTheme.HUB_SUBTAB
         ));
         subAidBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 86, topPos + 50, 75, 11, Component.translatable("gui.mnera.hub.tab.aid"),
+                leftPos + 115, topPos + 51, 101, 14, Component.translatable("gui.mnera.hub.tab.aid"),
                 btn -> switchGrowthSubTab(1),
                 ButtonTheme.HUB_SUBTAB
         ));
         subSetBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 163, topPos + 50, 74, 11, Component.translatable("gui.mnera.hub.tab.settings"),
+                leftPos + 220, topPos + 51, 100, 14, Component.translatable("gui.mnera.hub.tab.settings"),
                 btn -> switchGrowthSubTab(2),
                 ButtonTheme.HUB_SUBTAB
         ));
 
         // --- Tab 3.0: Expansion & Upgrade controls ---
         upgradeBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 12, topPos + 83, 109, 12, Component.translatable("gui.mnera.hub.upgrade_btn"),
+                leftPos + 15, topPos + 89, 144, 14, Component.translatable("gui.mnera.hub.upgrade_btn"),
                 btn -> MneraForgeNetwork.sendToServer(C2SHubActionPacket.simple(
                         menu.getHubPos(), C2SHubActionPacket.Action.UPGRADE_VILLAGE
                 )),
                 ButtonTheme.HUB_PRIMARY
         ));
         expDeliverBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 12, topPos + 118, 39, 12, Component.translatable("gui.mnera.hub.deliver"),
+                leftPos + 15, topPos + 130, 48, 13, Component.translatable("gui.mnera.hub.deliver"),
                 btn -> MneraForgeNetwork.sendToServer(C2SHubActionPacket.simple(
                         menu.getHubPos(), C2SHubActionPacket.Action.DELIVER_EXPANSION
                 )),
                 ButtonTheme.HUB_PRIMARY
         ));
         expAutoBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 52, topPos + 118, 34, 12, Component.translatable("gui.mnera.hub.auto_short.off"),
+                leftPos + 65, topPos + 130, 46, 13, Component.translatable("gui.mnera.hub.auto_short.off"),
                 btn -> MneraForgeNetwork.sendToServer(C2SHubActionPacket.simple(
                         menu.getHubPos(), C2SHubActionPacket.Action.TOGGLE_EXPANSION_AUTO
                 )),
                 ButtonTheme.HUB_ACTION
         ));
         expPauseBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 87, topPos + 118, 34, 12, Component.translatable("gui.mnera.hub.pause_btn"),
+                leftPos + 113, topPos + 130, 46, 13, Component.translatable("gui.mnera.hub.pause_btn"),
                 btn -> MneraForgeNetwork.sendToServer(C2SHubActionPacket.simple(
                         menu.getHubPos(), C2SHubActionPacket.Action.TOGGLE_EXPANSION_PAUSE
                 )),
@@ -276,17 +278,17 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
 
         // --- Tab 3.1: Aid Construction controls ---
         aidProfPrevBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 12, topPos + 65, 13, 14, Component.translatable("gui.mnera.prev"),
+                leftPos + 15, topPos + 72, 16, 16, Component.translatable("gui.mnera.prev"),
                 btn -> stepWorkplace(-1),
                 ButtonTheme.HUB_ACTION
         ));
         aidProfNextBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 108, topPos + 65, 13, 14, Component.translatable("gui.mnera.next"),
+                leftPos + 143, topPos + 72, 16, 16, Component.translatable("gui.mnera.next"),
                 btn -> stepWorkplace(1),
                 ButtonTheme.HUB_ACTION
         ));
         aidSizeBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 12, topPos + 82, 62, 12, Component.translatable("gui.mnera.aid.size.small"),
+                leftPos + 15, topPos + 92, 82, 14, Component.translatable("gui.mnera.aid.size.small"),
                 btn -> {
                     aidLargeSize = !aidLargeSize;
                     refreshWidgetVisibility();
@@ -294,7 +296,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 ButtonTheme.HUB_ACTION
         ));
         aidPayModeBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 76, topPos + 82, 45, 12, Component.translatable("gui.mnera.hub.bank_short"),
+                leftPos + 101, topPos + 92, 58, 14, Component.translatable("gui.mnera.hub.bank_short"),
                 btn -> {
                     useBankMode = !useBankMode;
                     refreshWidgetVisibility();
@@ -302,39 +304,39 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 ButtonTheme.HUB_ACTION
         ));
         aidStartBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 12, topPos + 116, 109, 14, Component.translatable("gui.mnera.aid.start_btn"),
+                leftPos + 15, topPos + 129, 144, 14, Component.translatable("gui.mnera.aid.start_btn"),
                 btn -> sendStartAid(),
                 ButtonTheme.HUB_PRIMARY
         ));
         for (int i = 0; i < MAX_AID_ROWS; i++) {
             final int row = i;
             aidCancelBtns[i] = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                    leftPos + 203, topPos + 84 + i * 16, 33, 13, Component.translatable("gui.mnera.aid.cancel_btn"),
+                    leftPos + 274, topPos + 93 + i * 17, 42, 14, Component.translatable("gui.mnera.aid.cancel_btn"),
                     btn -> sendCancelAid(row),
                     ButtonTheme.HUB_DANGER
             ));
         }
 
         // --- Tab 3.2: Settings controls ---
-        renameBox = new EditBox(font, leftPos + 14, topPos + 77, 158, 13, Component.translatable("gui.mnera.hub.rename_placeholder"));
+        renameBox = new EditBox(font, leftPos + 16, topPos + 84, 210, 15, Component.translatable("gui.mnera.hub.rename_placeholder"));
         renameBox.setMaxLength(32);
         addRenderableWidget(renameBox);
         renameSaveBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 175, topPos + 77, 58, 13, Component.translatable("gui.mnera.save"),
+                leftPos + 230, topPos + 84, 84, 15, Component.translatable("gui.mnera.save"),
                 btn -> MneraForgeNetwork.sendToServer(new C2SHubActionPacket(
                         menu.getHubPos(), C2SHubActionPacket.Action.RENAME_VILLAGE, 0, 0, false, renameBox.getValue()
                 )),
                 ButtonTheme.HUB_PRIMARY
         ));
         relocateBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 14, topPos + 97, 219, 14, Component.translatable("gui.mnera.hub.relocate"),
+                leftPos + 16, topPos + 105, 298, 15, Component.translatable("gui.mnera.hub.relocate"),
                 btn -> MneraForgeNetwork.sendToServer(C2SHubActionPacket.simple(
                         menu.getHubPos(), C2SHubActionPacket.Action.RELOCATE_HUB
                 )),
                 ButtonTheme.HUB_ACTION
         ));
         terminateBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 14, topPos + 114, 219, 14, Component.translatable("gui.mnera.hub.terminate"),
+                leftPos + 16, topPos + 124, 298, 15, Component.translatable("gui.mnera.hub.terminate"),
                 btn -> {
                     if (!confirmTerminate) {
                         confirmTerminate = true;
@@ -565,9 +567,9 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
             orderAutoBtns[i].visible = isBuy;
             if (has) {
                 S2CHubSyncPacket.OrderDto o = orders.get(idx);
-                // Expand Buy CTA when Auto button is absent (Sell orders); keep live QA hit point (190, 72) covered!
-                ForgeUiCompat.setX(orderActionBtns[i], leftPos + (isBuy ? 180 : 181));
-                orderActionBtns[i].setWidth(isBuy ? 36 : 54);
+                // Expand Buy CTA when Auto button is absent (Sell orders); keep live QA hit point (270, 79) covered!
+                ForgeUiCompat.setX(orderActionBtns[i], leftPos + 244);
+                orderActionBtns[i].setWidth(isBuy ? 48 : 72);
                 orderActionBtns[i].setMessage(Component.translatable(
                         isBuy ? "gui.mnera.hub.deliver" : "gui.mnera.hub.buy"
                 ));
@@ -699,39 +701,39 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
 
     @Override
     protected void renderBgUi(ForgeUiGraphics g, float partialTick, int mouseX, int mouseY) {
-        g.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight);
+        g.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, TEX_SIZE, TEX_SIZE);
 
-        // Banner LCD left emblem: Mayor Crown (212,226,16x16)
-        g.blit(TEXTURE, leftPos + 12, topPos + 25, MneraUiWidgets.HUB_MAYOR_CROWN_U, MneraUiWidgets.HUB_BADGE_V, 16, 16);
+        // Banner LCD left emblem: Mayor Crown (212,248,16x16)
+        g.blit(TEXTURE, leftPos + 13, topPos + 25, MneraUiWidgets.HUB_MAYOR_CROWN_U, MneraUiWidgets.HUB_BADGE_V, 16, 16, TEX_SIZE, TEX_SIZE);
 
         if (sync == null) {
             return;
         }
 
-        // Banner LCD: Biome 10x10 emblem (biomeU, 244)
+        // Banner LCD: Biome 10x10 emblem (biomeU, 266)
         int biomeU = MneraUiWidgets.hubBiomeU(sync.biomeStyleId);
-        g.blit(TEXTURE, leftPos + 126, topPos + 23, biomeU, MneraUiWidgets.HUB_BIOME_V, 10, 10);
+        g.blit(TEXTURE, leftPos + 196, topPos + 23, biomeU, MneraUiWidgets.HUB_BIOME_V, 10, 10, TEX_SIZE, TEX_SIZE);
 
-        // Banner LCD: Weekly Calendar 12x12 icon (232, 226)
-        g.blit(TEXTURE, leftPos + 121, topPos + 33, MneraUiWidgets.HUB_CALENDAR_U, MneraUiWidgets.HUB_BADGE_V, 12, 12);
+        // Banner LCD: Weekly Calendar 12x12 icon (232, 248)
+        g.blit(TEXTURE, leftPos + 178, topPos + 33, MneraUiWidgets.HUB_CALENDAR_U, MneraUiWidgets.HUB_BADGE_V, 12, 12, TEX_SIZE, TEX_SIZE);
 
         // Banner LCD: Right status icon cluster (Season 12x12, CPI arrow 10x10, Chunk-Loader 16x16)
         int seasonU = MneraUiWidgets.hubSeasonU(sync.seasonKey);
         if (seasonU >= 0) {
-            g.blit(TEXTURE, leftPos + 193, topPos + 27, seasonU, MneraUiWidgets.HUB_SEASON_V, 12, 12);
+            g.blit(TEXTURE, leftPos + 274, topPos + 27, seasonU, MneraUiWidgets.HUB_SEASON_V, 12, 12, TEX_SIZE, TEX_SIZE);
         }
         int cpiU = sync.cpi > 1.08
                 ? MneraUiWidgets.HUB_CPI_UP_U
                 : (sync.cpi < 0.92 ? MneraUiWidgets.HUB_CPI_DOWN_U : MneraUiWidgets.HUB_CPI_STABLE_U);
-        g.blit(TEXTURE, leftPos + 208, topPos + 28, cpiU, MneraUiWidgets.HUB_CPI_V, 10, 10);
+        g.blit(TEXTURE, leftPos + 289, topPos + 28, cpiU, MneraUiWidgets.HUB_CPI_V, 10, 10, TEX_SIZE, TEX_SIZE);
 
         if (sync.chunkLoaderActive) {
-            g.blit(TEXTURE, leftPos + 221, topPos + 25, MneraUiWidgets.HUB_CHUNK_LOADER_U, MneraUiWidgets.HUB_BADGE_V, 16, 16);
+            g.blit(TEXTURE, leftPos + 303, topPos + 25, MneraUiWidgets.HUB_CHUNK_LOADER_U, MneraUiWidgets.HUB_BADGE_V, 16, 16, TEX_SIZE, TEX_SIZE);
         } else {
             // Subtle dim socket showing chunk loader slot inactive
-            g.fill( leftPos + 222, topPos + 26, leftPos + 236, topPos + 40, 0xFF1A2433);
-            g.fill( leftPos + 223, topPos + 27, leftPos + 235, topPos + 39, 0xFF0E1621);
-            }
+            g.fill(leftPos + 304, topPos + 26, leftPos + 318, topPos + 40, 0xFF1A2433);
+            g.fill(leftPos + 305, topPos + 27, leftPos + 317, topPos + 39, 0xFF0E1621);
+        }
 
         // Viewport tab-specific chrome (drawn beneath buttons & labels!)
         switch (activeTab) {
@@ -747,44 +749,43 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
         int start = orderPage * ORDERS_PER_PAGE;
         for (int i = 0; i < ORDERS_PER_PAGE && start + i < list.size(); i++) {
             S2CHubSyncPacket.OrderDto o = list.get(start + i);
-            int cardX = leftPos + 10;
-            int cardY = topPos + 64 + i * 17;
-            int cardW = 227;
-            int cardH = 16;
+            int cardX = leftPos + 11;
+            int cardY = topPos + 68 + i * 26;
+            int cardW = 309;
+            int cardH = 24;
 
             int borderCol = o.isVillageBuy() ? 0xFF3E3524 : 0xFF233952;
             int bgCol = (i % 2 == 0) ? 0xFF162232 : 0xFF131E2D;
             int accentCol = o.isVillageBuy() ? 0xFFF0A43A : 0xFF3B96FF;
 
-            g.fill( cardX, cardY, cardX + cardW, cardY + cardH, borderCol);
-            g.fill( cardX + 1, cardY + 1, cardX + cardW - 1, cardY + cardH - 1, bgCol);
-            // Left 2px accent strip
-            g.fill( cardX, cardY, cardX + 2, cardY + cardH, accentCol);
+            g.fill(cardX, cardY, cardX + cardW, cardY + cardH, borderCol);
+            g.fill(cardX + 1, cardY + 1, cardX + cardW - 1, cardY + cardH - 1, bgCol);
+            g.fill(cardX, cardY, cardX + 2, cardY + cardH, accentCol);
 
             // Inline 2px bottom progress bar along card bottom
             int barX = cardX + 2;
             int barW = cardW - 3;
             int barY = cardY + cardH - 2;
-            g.fill( barX, barY, barX + barW, barY + 2, 0xFF0B121C);
+            g.fill(barX, barY, barX + barW, barY + 2, 0xFF0B121C);
             if (o.totalQty() > 0 && o.fulfilledQty() > 0) {
                 int fillW = Math.min(barW, Math.max(2, (barW * o.fulfilledQty()) / o.totalQty()));
-                g.fill( barX, barY, barX + fillW, barY + 2, accentCol);
+                g.fill(barX, barY, barX + fillW, barY + 2, accentCol);
             }
 
-            // Order specialty/seasonal tag chip backdrops + 8x8 gem sprites
+            // Order specialty/seasonal tag chip backdrops + 8x8 gem sprites (spacious 46px chips!)
             boolean hasBiome = o.biomeSpecialty();
             boolean hasSeason = o.seasonalBonus();
             if (hasBiome && hasSeason) {
-                drawOrderTagChipBg(g, leftPos + 79, cardY + 2, 22, true, o.isVillageBuy());
-                drawOrderTagChipBg(g, leftPos + 102, cardY + 2, 22, false, o.isVillageBuy());
-                        g.blit(TEXTURE, leftPos + 80, cardY + 3, MneraUiWidgets.HUB_TAG_BIOME_U, MneraUiWidgets.HUB_TAG_V, 8, 8);
-                g.blit(TEXTURE, leftPos + 103, cardY + 3, MneraUiWidgets.HUB_TAG_SEASON_U, MneraUiWidgets.HUB_TAG_V, 8, 8);
+                drawOrderTagChipBg(g, leftPos + 144, cardY + 2, 46, true, o.isVillageBuy());
+                drawOrderTagChipBg(g, leftPos + 193, cardY + 2, 46, false, o.isVillageBuy());
+                g.blit(TEXTURE, leftPos + 145, cardY + 3, MneraUiWidgets.HUB_TAG_BIOME_U, MneraUiWidgets.HUB_TAG_V, 8, 8, TEX_SIZE, TEX_SIZE);
+                g.blit(TEXTURE, leftPos + 194, cardY + 3, MneraUiWidgets.HUB_TAG_SEASON_U, MneraUiWidgets.HUB_TAG_V, 8, 8, TEX_SIZE, TEX_SIZE);
             } else if (hasBiome) {
-                drawOrderTagChipBg(g, leftPos + 94, cardY + 2, 30, true, o.isVillageBuy());
-                        g.blit(TEXTURE, leftPos + 95, cardY + 3, MneraUiWidgets.HUB_TAG_BIOME_U, MneraUiWidgets.HUB_TAG_V, 8, 8);
+                drawOrderTagChipBg(g, leftPos + 185, cardY + 2, 54, true, o.isVillageBuy());
+                g.blit(TEXTURE, leftPos + 186, cardY + 3, MneraUiWidgets.HUB_TAG_BIOME_U, MneraUiWidgets.HUB_TAG_V, 8, 8, TEX_SIZE, TEX_SIZE);
             } else if (hasSeason) {
-                drawOrderTagChipBg(g, leftPos + 94, cardY + 2, 30, false, o.isVillageBuy());
-                        g.blit(TEXTURE, leftPos + 95, cardY + 3, MneraUiWidgets.HUB_TAG_SEASON_U, MneraUiWidgets.HUB_TAG_V, 8, 8);
+                drawOrderTagChipBg(g, leftPos + 185, cardY + 2, 54, false, o.isVillageBuy());
+                g.blit(TEXTURE, leftPos + 186, cardY + 3, MneraUiWidgets.HUB_TAG_SEASON_U, MneraUiWidgets.HUB_TAG_V, 8, 8, TEX_SIZE, TEX_SIZE);
             }
         }
     }
@@ -796,57 +797,56 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
         int fillCol = biomeTag
                 ? (isBuy ? 0xFF2E2212 : 0xFF132A1E)
                 : (isBuy ? 0xFF302014 : 0xFF122833);
-        g.fill( x, y, x + w, y + 10, border);
-        g.fill( x + 1, y + 1, x + w - 1, y + 9, fillCol);
+        g.fill(x, y, x + w, y + 10, border);
+        g.fill(x + 1, y + 1, x + w - 1, y + 9, fillCol);
     }
 
     private void renderWarehouseChrome(ForgeUiGraphics g) {
         int slotU = warehouseOutbound ? MneraUiWidgets.HUB_SLOT_OUTBOUND_U : MneraUiWidgets.HUB_SLOT_INBOUND_U;
         for (int r = 0; r < WH_ROWS; r++) {
             for (int c = 0; c < WH_COLS; c++) {
-                g.blit(TEXTURE, leftPos + WH_GRID_X + c * 18, topPos + WH_GRID_Y + r * 18,
-                        slotU, MneraUiWidgets.HUB_SLOT_V, 18, 18);
+                g.blit(TEXTURE, leftPos + WH_GRID_X + c * 18, topPos + WH_GRID_Y + r * WH_ROW_STEP,
+                        slotU, MneraUiWidgets.HUB_SLOT_V, 18, 18, TEX_SIZE, TEX_SIZE);
             }
         }
     }
 
     private void renderEconomyChrome(ForgeUiGraphics g) {
-        // Left dark ledger KPI card (10,50,94x82)
-        int cx = leftPos + 10;
-        int cy = topPos + 50;
-        g.fill( cx, cy, cx + 94, cy + 82, 0xFF3A3122);
-        g.fill( cx + 1, cy + 1, cx + 93, cy + 81, 0xFF141F2E);
-        // Subtle horizontal dividers between KPI groups
-        g.fill( cx + 3, cy + 14, cx + 91, cy + 15, 0xFF25354A);
-        g.fill( cx + 3, cy + 36, cx + 91, cy + 37, 0xFF25354A);
-        g.fill( cx + 3, cy + 58, cx + 91, cy + 59, 0xFF25354A);
+        // Left dark ledger KPI card (11,51,152x94)
+        int cx = leftPos + 11;
+        int cy = topPos + 51;
+        g.fill(cx, cy, cx + 152, cy + 94, 0xFF3A3122);
+        g.fill(cx + 1, cy + 1, cx + 151, cy + 93, 0xFF141F2E);
+        g.fill(cx + 3, cy + 15, cx + 149, cy + 16, 0xFF25354A);
+        g.fill(cx + 3, cy + 40, cx + 149, cy + 41, 0xFF25354A);
+        g.fill(cx + 3, cy + 65, cx + 149, cy + 66, 0xFF25354A);
     }
 
     private void renderGrowthChrome(ForgeUiGraphics g) {
         if (growthSubTab == 0) {
-            // Two ledger cards: Left Upgrade/Expansion (10,63,113x69), Right Telemetry (125,63,112x69)
-            g.fill( leftPos + 10, topPos + 63, leftPos + 123, topPos + 132, 0xFF3A3122);
-            g.fill( leftPos + 11, topPos + 64, leftPos + 122, topPos + 131, 0xFF141F2E);
-            g.fill( leftPos + 13, topPos + 97, leftPos + 120, topPos + 98, 0xFF26374C);
+            // Two ledger cards: Left Upgrade/Expansion (11,68,152x77), Right Telemetry (167,68,153x77)
+            g.fill(leftPos + 11, topPos + 68, leftPos + 163, topPos + 145, 0xFF3A3122);
+            g.fill(leftPos + 12, topPos + 69, leftPos + 162, topPos + 144, 0xFF141F2E);
+            g.fill(leftPos + 14, topPos + 105, leftPos + 160, topPos + 106, 0xFF26374C);
 
-            g.fill( leftPos + 125, topPos + 63, leftPos + 237, topPos + 132, 0xFF3A3122);
-            g.fill( leftPos + 126, topPos + 64, leftPos + 236, topPos + 131, 0xFF141F2E);
-            g.fill( leftPos + 128, topPos + 102, leftPos + 234, topPos + 103, 0xFF26374C);
+            g.fill(leftPos + 167, topPos + 68, leftPos + 320, topPos + 145, 0xFF3A3122);
+            g.fill(leftPos + 168, topPos + 69, leftPos + 319, topPos + 144, 0xFF141F2E);
+            g.fill(leftPos + 170, topPos + 116, leftPos + 317, topPos + 117, 0xFF26374C);
 
             // Render biome 10x10 emblem inside right telemetry card
-                int biomeU = MneraUiWidgets.hubBiomeU(sync.biomeStyleId);
-            g.blit(TEXTURE, leftPos + 129, topPos + 74, biomeU, MneraUiWidgets.HUB_BIOME_V, 10, 10);
+            int biomeU = MneraUiWidgets.hubBiomeU(sync.biomeStyleId);
+            g.blit(TEXTURE, leftPos + 171, topPos + 83, biomeU, MneraUiWidgets.HUB_BIOME_V, 10, 10, TEX_SIZE, TEX_SIZE);
         } else if (growthSubTab == 1) {
-            // Left Aid Picker card (10,63,113x69), Right Aid Queue card (125,63,112x69)
-            g.fill( leftPos + 10, topPos + 63, leftPos + 123, topPos + 132, 0xFF3A3122);
-            g.fill( leftPos + 11, topPos + 64, leftPos + 122, topPos + 131, 0xFF141F2E);
+            // Left Aid Picker card (11,68,152x77), Right Aid Queue card (167,68,153x77)
+            g.fill(leftPos + 11, topPos + 68, leftPos + 163, topPos + 145, 0xFF3A3122);
+            g.fill(leftPos + 12, topPos + 69, leftPos + 162, topPos + 144, 0xFF141F2E);
 
-            g.fill( leftPos + 125, topPos + 63, leftPos + 237, topPos + 132, 0xFF3A3122);
-            g.fill( leftPos + 126, topPos + 64, leftPos + 236, topPos + 131, 0xFF141F2E);
+            g.fill(leftPos + 167, topPos + 68, leftPos + 320, topPos + 145, 0xFF3A3122);
+            g.fill(leftPos + 168, topPos + 69, leftPos + 319, topPos + 144, 0xFF141F2E);
         } else {
-            // Settings full-width card (10,63,227x69)
-            g.fill( leftPos + 10, topPos + 63, leftPos + 237, topPos + 132, 0xFF3A3122);
-            g.fill( leftPos + 11, topPos + 64, leftPos + 236, topPos + 131, 0xFF141F2E);
+            // Settings full-width card (11,68,309x77)
+            g.fill(leftPos + 11, topPos + 68, leftPos + 320, topPos + 145, 0xFF3A3122);
+            g.fill(leftPos + 12, topPos + 69, leftPos + 319, topPos + 144, 0xFF141F2E);
         }
     }
 
@@ -856,58 +856,56 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
             return;
         }
 
-        // --- Banner LCD (8,21,232x25 -> interior 11..238, 22..44) ---
-        // Row 1 (y=23..32): Golden Lv.X pill + Village Name + Biome badge (beside 10x10 emblem at x=126)
+        // --- Banner LCD (8,21,316x25 -> interior 11..322, 22..44) ---
         MneraUiWidgets.drawPillBadge(
-                g, font, 31, 23, 24, 10,
+                g, font, 32, 23, 28, 10,
                 0xFF3C2B0D, 0xFFE0B038,
                 "Lv." + sync.level, 0xFFE87A
         );
         MneraUiWidgets.drawFittedStringScaled(
-                g, font, sync.villageName, 57, 25, 67, 0.90F, 0.56F, 0xFFF4D4, true
+                g, font, sync.villageName, 63, 25, 130, 0.95F, 0.65F, 0xFFF4D4, true
         );
         String biomeName = Component.translatable("biome.mnera." + sync.biomeStyleId).getString();
         MneraUiWidgets.drawFittedStringScaled(
-                g, font, biomeName, 138, 25, 51, 0.82F, 0.54F,
+                g, font, biomeName, 208, 25, 62, 0.90F, 0.62F,
                 MneraUiWidgets.biomeTextColor(sync.biomeStyleId), false
         );
 
-        // Row 2 (y=34..43): Population + Funds | Weekly Calendar Countdown | Unemployment indicator
         String popFunds = Component.translatable("gui.mnera.hub.population", sync.population).getString()
                 + " · " + MneraUiWidgets.compactIc(sync.villageBalance) + " UC";
         MneraUiWidgets.drawFittedStringScaled(
-                g, font, popFunds, 31, 35, 88, 0.80F, 0.52F, 0x9EE8D8, false
+                g, font, popFunds, 32, 35, 144, 0.90F, 0.62F, 0x9EE8D8, false
         );
         String countdown = MneraUiWidgets.formatRefreshCountdown(liveRefreshRemaining());
         MneraUiWidgets.drawFittedStringScaled(
-                g, font, countdown, 134, 35, 32, 0.82F, 0.48F, 0xFFE27A, false
+                g, font, countdown, 192, 35, 50, 0.90F, 0.60F, 0xFFE27A, false
         );
         String unempShort = sync.unemploymentPct + "%" + (sync.employmentBonusActive ? "\u2605" : "");
         MneraUiWidgets.drawRightFittedString(
-                g, font, unempShort, 189, 35, 22, 0.78F, 0.52F,
+                g, font, unempShort, 270, 35, 26, 0.85F, 0.60F,
                 sync.employmentBonusActive ? 0x66FF99 : 0xFFCC66
         );
 
-        // --- Status LCD (179,166,61x49 -> interior 180..238, 169..213) ---
+        // --- Status LCD (183,176,140x53 -> interior 185..321, 179..227) ---
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.hub.status.bank", MneraUiWidgets.compactIc(sync.activeBankBalance)).getString(),
-                182, 170, 55, 0.82F, 0.56F, 0x6EF29E, false);
+                187, 181, 132, 0.92F, 0.68F, 0x6EF29E, false);
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.hub.status.inbound", sync.inboundUsed).getString(),
-                182, 179, 55, 0.82F, 0.56F, 0x7CC2FF, false);
+                187, 190, 132, 0.92F, 0.68F, 0x7CC2FF, false);
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.hub.status.outbound", sync.outboundUsed).getString(),
-                182, 188, 55, 0.82F, 0.56F, 0xFFBD6B, false);
-        g.fill( 181, 197, 238, 198, 0xFF28384D);
+                187, 199, 132, 0.92F, 0.68F, 0xFFBD6B, false);
+        g.fill(185, 208, 321, 209, 0xFF28384D);
 
         if (!activeFeedback.isEmpty()) {
-            List<FormattedCharSequence> fbLines = font.split(activeFeedbackComponent, 110);
+            List<FormattedCharSequence> fbLines = font.split(activeFeedbackComponent, 180);
             if (fbLines.size() <= 1) {
-                MneraUiWidgets.drawFittedStringScaled(g, font, activeFeedback, 182, 201, 55, 0.76F, 0.44F, 0xFFE27A, false);
+                MneraUiWidgets.drawFittedStringScaled(g, font, activeFeedback, 187, 212, 132, 0.85F, 0.56F, 0xFFE27A, false);
             } else {
                 g.pushPose();
-                g.translate(182.0F, 199.0F, 0.0F);
-                g.scale(0.50F, 0.50F, 1.0F);
+                g.translate(187.0F, 210.0F, 0.0F);
+                g.scale(0.68F, 0.68F, 1.0F);
                 for (int i = 0; i < Math.min(2, fbLines.size()); i++) {
                     g.drawString(font, fbLines.get(i), 0, i * 11, 0xFFE27A, false);
                 }
@@ -916,10 +914,10 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
         } else {
             MneraUiWidgets.drawFittedStringScaled(g, font,
                     Component.translatable(sync.chunkLoaderActive ? "gui.mnera.hub.status.cl_on" : "gui.mnera.hub.status.cl_off").getString(),
-                    182, 201, 55, 0.80F, 0.56F, sync.chunkLoaderActive ? 0x66FF99 : 0x889EB3, false);
+                    187, 212, 132, 0.90F, 0.68F, sync.chunkLoaderActive ? 0x66FF99 : 0x889EB3, false);
         }
 
-        // --- Viewport content (8,48,232x87) ---
+        // --- Viewport content (8,48,316x101) ---
         switch (activeTab) {
             case 0 -> renderOrdersLabels(g);
             case 1 -> renderWarehouseLabels(g);
@@ -931,8 +929,8 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
     private void renderOrdersLabels(ForgeUiGraphics g) {
         List<S2CHubSyncPacket.OrderDto> list = filteredOrders();
         int maxPage = Math.max(1, (list.size() + ORDERS_PER_PAGE - 1) / ORDERS_PER_PAGE);
-        String pageStr = (orderPage + 1) + "/" + maxPage;
-        MneraUiWidgets.drawCenteredFittedString(g, font, pageStr, 183, 52, 22, 0.80F, 0.55F, 0xC8D8E8);
+        String pageStr = (orderPage + 1) + " / " + maxPage;
+        MneraUiWidgets.drawCenteredFittedString(g, font, pageStr, 222, 54, 58, 0.90F, 0.65F, 0xC8D8E8);
 
         if (list.isEmpty()) {
             MneraUiWidgets.drawCenteredFittedString(
@@ -940,21 +938,21 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                     Component.translatable(sync.depopulatedPaused
                             ? "gui.mnera.hub.paused_depopulated"
                             : "gui.mnera.hub.no_orders").getString(),
-                    14, 86, 220, 0.90F, 0.60F, 0xFFAA66
+                    16, 98, 300, 0.95F, 0.68F, 0xFFAA66
             );
             return;
         }
         int start = orderPage * ORDERS_PER_PAGE;
         for (int i = 0; i < ORDERS_PER_PAGE && start + i < list.size(); i++) {
             S2CHubSyncPacket.OrderDto o = list.get(start + i);
-            int cardY = 64 + i * 17;
+            int cardY = 68 + i * 26;
             String itemName = MneraIds.localizedItemName(o.itemId(), o.enchantSpec());
 
             boolean hasBiome = o.biomeSpecialty();
             boolean hasSeason = o.seasonalBonus();
-            int nameMaxW = (hasBiome && hasSeason) ? 47 : ((hasBiome || hasSeason) ? 62 : 94);
+            int nameMaxW = (hasBiome && hasSeason) ? 105 : ((hasBiome || hasSeason) ? 145 : 200);
             int nameCol = hasSeason ? 0xFFF08A : (hasBiome ? 0xD8FFE6 : 0xEEF4FA);
-            MneraUiWidgets.drawFittedStringScaled(g, font, itemName, 30, cardY + 4, nameMaxW, 0.82F, 0.52F, nameCol, false);
+            MneraUiWidgets.drawFittedStringScaled(g, font, itemName, 35, cardY + 3, nameMaxW, 0.95F, 0.65F, nameCol, false);
 
             // Render crisp tag label next to 8x8 gem sprite
             if (hasBiome && hasSeason) {
@@ -962,42 +960,33 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                         ? "gui.mnera.order.tag.biome_buy" : "gui.mnera.order.tag.biome_sell").getString();
                 String sTag = Component.translatable(o.isVillageBuy()
                         ? "gui.mnera.order.tag.season_buy" : "gui.mnera.order.tag.season_sell").getString();
-                MneraUiWidgets.drawFittedStringScaled(g, font, bTag, 89, cardY + 4, 11, 0.62F, 0.44F,
+                MneraUiWidgets.drawFittedStringScaled(g, font, bTag, 155, cardY + 3, 34, 0.78F, 0.56F,
                         o.isVillageBuy() ? 0xFFD270 : 0x82F2A8, false);
-                MneraUiWidgets.drawFittedStringScaled(g, font, sTag, 112, cardY + 4, 11, 0.62F, 0.44F,
+                MneraUiWidgets.drawFittedStringScaled(g, font, sTag, 204, cardY + 3, 34, 0.78F, 0.56F,
                         o.isVillageBuy() ? 0xFFCC70 : 0x80ECFF, false);
             } else if (hasBiome) {
                 String bTag = Component.translatable(o.isVillageBuy()
                         ? "gui.mnera.order.tag.biome_buy" : "gui.mnera.order.tag.biome_sell").getString();
-                MneraUiWidgets.drawFittedStringScaled(g, font, bTag, 104, cardY + 4, 19, 0.72F, 0.48F,
+                MneraUiWidgets.drawFittedStringScaled(g, font, bTag, 196, cardY + 3, 42, 0.82F, 0.58F,
                         o.isVillageBuy() ? 0xFFD270 : 0x82F2A8, false);
             } else if (hasSeason) {
                 String sTag = Component.translatable(o.isVillageBuy()
                         ? "gui.mnera.order.tag.season_buy" : "gui.mnera.order.tag.season_sell").getString();
-                MneraUiWidgets.drawFittedStringScaled(g, font, sTag, 104, cardY + 4, 19, 0.72F, 0.48F,
+                MneraUiWidgets.drawFittedStringScaled(g, font, sTag, 196, cardY + 3, 42, 0.82F, 0.58F,
                         o.isVillageBuy() ? 0xFFCC70 : 0x80ECFF, false);
             }
 
-            // Progress & unit price
-            String qtyStr = o.fulfilledQty() + "/" + o.totalQty();
-            MneraUiWidgets.drawFittedStringScaled(g, font, qtyStr, 126, cardY + 4, 25, 0.76F, 0.52F, 0xAAD8F2, false);
-            String priceStr = MneraUiWidgets.compactIc(o.unitPrice()) + " UC";
-            MneraUiWidgets.drawRightFittedString(g, font, priceStr, 178, cardY + 4, 26, 0.76F, 0.52F, 0x6EF29E);
+            // Line 2: Progress & unit price
+            String qtyStr = Component.translatable("gui.mnera.hub.order_progress", o.fulfilledQty(), o.totalQty()).getString();
+            MneraUiWidgets.drawFittedStringScaled(g, font, qtyStr, 35, cardY + 13, 120, 0.85F, 0.62F, 0xAAD8F2, false);
+            String priceStr = Component.translatable("gui.mnera.hub.unit_price", o.unitPrice()).getString();
+            MneraUiWidgets.drawRightFittedString(g, font, priceStr, 239, cardY + 13, 80, 0.85F, 0.62F, 0x6EF29E);
         }
     }
 
     private void renderWarehouseLabels(ForgeUiGraphics g) {
         String pg = (warehousePage + 1) + "/" + Math.max(1, sync.totalPages);
-        MneraUiWidgets.drawCenteredFittedString(g, font, pg, 161, 52, 26, 0.85F, 0.55F, 0xDDEEFF);
-
-        int used = warehouseOutbound ? sync.outboundUsed : sync.inboundUsed;
-        String zoneSummary = Component.translatable(
-                warehouseOutbound ? "gui.mnera.hub.zone.outbound" : "gui.mnera.hub.zone.inbound"
-        ).getString() + " · " + Component.translatable("gui.mnera.hub.zone.used", used).getString();
-        MneraUiWidgets.drawCenteredFittedString(
-                g, font, zoneSummary, 16, 123, 216, 0.80F, 0.55F,
-                warehouseOutbound ? 0xFFBD6B : 0x7CC2FF
-        );
+        MneraUiWidgets.drawCenteredFittedString(g, font, pg, 270, 54, 32, 0.90F, 0.65F, 0xDDEEFF);
     }
 
     private void renderEconomyTab(ForgeUiGraphics g) {
@@ -1009,33 +998,33 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
         };
         String cpiHead = Component.translatable("gui.mnera.hub.status.cpi", String.format(Locale.ROOT, "%.2f", sync.cpi)).getString()
                 + " · " + Component.translatable(regimeKey).getString();
-        MneraUiWidgets.drawFittedStringScaled(g, font, cpiHead, 13, 53, 88, 0.80F, 0.50F, col, false);
+        MneraUiWidgets.drawFittedStringScaled(g, font, cpiHead, 15, 55, 144, 0.92F, 0.62F, col, false);
 
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.economy.money_short", MneraUiWidgets.compactIc(sync.moneySupply)).getString(),
-                13, 67, 88, 0.78F, 0.50F, 0xFFE07A, false);
+                15, 70, 144, 0.90F, 0.62F, 0xFFE07A, false);
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.economy.goods_short", MneraUiWidgets.compactIc(Math.round(sync.goodsCirculation))).getString(),
-                13, 77, 88, 0.78F, 0.50F, 0x82EED2, false);
+                15, 81, 144, 0.90F, 0.62F, 0x82EED2, false);
 
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.economy.season", Component.translatable("season.mnera." + sync.seasonKey)).getString(),
-                13, 89, 88, 0.78F, 0.50F, 0xAAD8F2, false);
+                15, 95, 144, 0.90F, 0.62F, 0xAAD8F2, false);
         int clampedTier = Math.max(0, Math.min(5, sync.playerTierLevel));
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("tier.mnera." + clampedTier).getString(),
-                13, 99, 88, 0.74F, 0.48F, 0xD2DAE4, false);
+                15, 106, 144, 0.85F, 0.60F, 0xD2DAE4, false);
 
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.hub.unemployment", sync.unemploymentPct, sync.unemployedCount, sync.workforceCount).getString(),
-                13, 111, 88, 0.72F, 0.48F, sync.employmentBonusActive ? 0x66F298 : 0xFFCC66, false);
+                15, 120, 144, 0.85F, 0.58F, sync.employmentBonusActive ? 0x66F298 : 0xFFCC66, false);
         String bonusLine = sync.employmentBonusActive
                 ? Component.translatable("gui.mnera.hub.unemployment_bonus", sync.qtyBonusPct).getString()
                 : Component.translatable("gui.mnera.aid.bonus_inactive", sync.lowUnempThresholdPct).getString();
         MneraUiWidgets.drawFittedStringScaled(g, font, bonusLine,
-                13, 121, 88, 0.66F, 0.44F, sync.employmentBonusActive ? 0x66FF99 : 0x8CA0B5, false);
+                15, 132, 144, 0.80F, 0.54F, sync.employmentBonusActive ? 0x66FF99 : 0x8CA0B5, false);
 
-        MneraUiWidgets.drawCpiLineChart(g, font, 107, 50, 130, 82, sync.cpiHistory, false);
+        MneraUiWidgets.drawCpiLineChart(g, font, 167, 51, 153, 94, sync.cpiHistory, false);
     }
 
     private void renderGrowthLabels(ForgeUiGraphics g) {
@@ -1047,21 +1036,21 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
     }
 
     private void renderExpansionSubTab(ForgeUiGraphics g) {
-        // Left card: Upgrade (y=66..95) + Expansion (y=99..130)
+        // Left card: Upgrade (y=71..103) + Expansion (y=107..143)
         if (sync.level >= 10) {
             MneraUiWidgets.drawFittedStringScaled(g, font,
-                    Component.translatable("gui.mnera.hub.max_level").getString(), 13, 68, 106, 0.82F, 0.56F, 0x66F298, false);
+                    Component.translatable("gui.mnera.hub.max_level").getString(), 15, 74, 144, 0.90F, 0.65F, 0x66F298, false);
         } else {
             MneraUiWidgets.drawFittedStringScaled(g, font,
                     Component.translatable("gui.mnera.hub.upgrade_cost", sync.nextSinkCost).getString(),
-                    13, 66, 106, 0.78F, 0.52F, 0xFFE070, false);
+                    15, 71, 144, 0.88F, 0.62F, 0xFFE070, false);
             String req = Component.translatable(
                     "gui.mnera.hub.upgrade_req",
                     sync.population + "/" + sync.nextMinPop,
                     MneraUiWidgets.compactIc(sync.cumulativeVolume) + "/" + MneraUiWidgets.compactIc(sync.nextMinVol),
                     MneraUiWidgets.compactIc(sync.villageBalance) + "/" + MneraUiWidgets.compactIc(sync.nextMinBal)
             ).getString();
-            MneraUiWidgets.drawFittedStringScaled(g, font, req, 13, 74, 106, 0.68F, 0.44F, 0xAAD8F2, false);
+            MneraUiWidgets.drawFittedStringScaled(g, font, req, 15, 80, 144, 0.82F, 0.56F, 0xAAD8F2, false);
         }
 
         if (sync.hasJob) {
@@ -1071,56 +1060,56 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                     Component.translatable("project.mnera." + sync.jobProjectKey),
                     pct
             ).getString();
-            MneraUiWidgets.drawFittedStringScaled(g, font, msg, 13, 103, 106, 0.76F, 0.52F, 0x66F298, false);
+            MneraUiWidgets.drawFittedStringScaled(g, font, msg, 15, 112, 144, 0.88F, 0.62F, 0x66F298, false);
         } else if (sync.hasExpansion) {
             String proj = Component.translatable(
                     "gui.mnera.expansion.project",
                     Component.translatable("project.mnera." + sync.expProjectKey)
             ).getString();
-            MneraUiWidgets.drawFittedStringScaled(g, font, proj, 13, 99, 106, 0.72F, 0.48F, 0xFFE07A, false);
-            renderMaterialLines(g, sync.expMaterials, 13, 106, 112, 106);
+            MneraUiWidgets.drawFittedStringScaled(g, font, proj, 15, 108, 144, 0.85F, 0.60F, 0xFFE07A, false);
+            renderMaterialLines(g, sync.expMaterials, 15, 116, 123, 144);
         } else {
             MneraUiWidgets.drawFittedStringScaled(g, font,
-                    Component.translatable("gui.mnera.expansion.none").getString(), 13, 104, 106, 0.76F, 0.52F, 0x99AEBF, false);
+                    Component.translatable("gui.mnera.expansion.none").getString(), 15, 113, 144, 0.88F, 0.62F, 0x99AEBF, false);
         }
 
-        // Right telemetry card (128..234, y=66..129)
+        // Right telemetry card (167..320, y=68..145)
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.hub.trade_volume", MneraUiWidgets.compactIc(sync.cumulativeVolume)).getString(),
-                129, 66, 104, 0.76F, 0.52F, 0xAAD8F2, false);
+                171, 72, 144, 0.88F, 0.62F, 0xAAD8F2, false);
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("biome.mnera." + sync.biomeStyleId).getString(),
-                142, 76, 91, 0.78F, 0.54F, MneraUiWidgets.biomeTextColor(sync.biomeStyleId), false);
+                184, 84, 131, 0.90F, 0.64F, MneraUiWidgets.biomeTextColor(sync.biomeStyleId), false);
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.hub.unemployment", sync.unemploymentPct, sync.unemployedCount, sync.workforceCount).getString(),
-                129, 86, 104, 0.72F, 0.48F, sync.employmentBonusActive ? 0x66F298 : 0xFFCC66, false);
+                171, 96, 144, 0.84F, 0.58F, sync.employmentBonusActive ? 0x66F298 : 0xFFCC66, false);
         String empDetail = sync.employmentBonusActive
                 ? Component.translatable("gui.mnera.hub.unemployment_bonus", sync.qtyBonusPct).getString()
                 : Component.translatable("gui.mnera.aid.bonus_inactive", sync.lowUnempThresholdPct).getString();
         MneraUiWidgets.drawFittedStringScaled(g, font, empDetail,
-                129, 94, 104, 0.64F, 0.44F, sync.employmentBonusActive ? 0x66FF99 : 0x8CA0B5, false);
+                171, 106, 144, 0.78F, 0.54F, sync.employmentBonusActive ? 0x66FF99 : 0x8CA0B5, false);
 
         if (!sync.nearbyTreraStations.isEmpty()) {
             MneraUiWidgets.drawFittedStringScaled(g, font,
                     Component.translatable("gui.mnera.terminal.trera_nearby", sync.nearbyTreraStations.size()).getString(),
-                    129, 105, 104, 0.74F, 0.52F, 0x5CEEFF, false);
+                    171, 120, 144, 0.85F, 0.60F, 0x5CEEFF, false);
             for (int i = 0; i < Math.min(2, sync.nearbyTreraStations.size()); i++) {
                 String label = TreraSoftBridge.formatStationLabel(sync.nearbyTreraStations.get(i));
-                MneraUiWidgets.drawFittedStringScaled(g, font, label, 129, 114 + i * 8, 104, 0.68F, 0.46F, 0xAAD8F2, false);
+                MneraUiWidgets.drawFittedStringScaled(g, font, label, 171, 129 + i * 8, 144, 0.78F, 0.54F, 0xAAD8F2, false);
             }
         } else if (sync.hasExpansion) {
             MneraUiWidgets.drawFittedStringScaled(g, font,
                     Component.translatable("gui.mnera.expansion.budget", sync.expBudget).getString(),
-                    129, 106, 104, 0.74F, 0.50F, 0x82EED2, false);
+                    171, 120, 144, 0.86F, 0.60F, 0x82EED2, false);
             MneraUiWidgets.drawFittedStringScaled(g, font,
                     Component.translatable("gui.mnera.hub.refresh_label",
                             MneraUiWidgets.formatRefreshCountdown(liveRefreshRemaining())).getString(),
-                    129, 117, 104, 0.74F, 0.50F, 0xFFE27A, false);
+                    171, 131, 144, 0.86F, 0.60F, 0xFFE27A, false);
         } else {
             MneraUiWidgets.drawFittedStringScaled(g, font,
                     Component.translatable("gui.mnera.hub.refresh_label",
                             MneraUiWidgets.formatRefreshCountdown(liveRefreshRemaining())).getString(),
-                    129, 107, 104, 0.76F, 0.52F, 0xFFE27A, false);
+                    171, 122, 144, 0.88F, 0.62F, 0xFFE27A, false);
         }
     }
 
@@ -1153,13 +1142,13 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
         }
         if (line1.length() > 0) {
             MneraUiWidgets.drawFittedStringScaled(
-                    g, font, line1.toString(), x, y1, maxW, 0.66F, 0.44F,
+                    g, font, line1.toString(), x, y1, maxW, 0.78F, 0.54F,
                     line1AllMet ? 0x66FF99 : 0xFFCC66, false
             );
         }
         if (line2.length() > 0) {
             MneraUiWidgets.drawFittedStringScaled(
-                    g, font, line2.toString(), x, y2, maxW, 0.66F, 0.44F,
+                    g, font, line2.toString(), x, y2, maxW, 0.78F, 0.54F,
                     line2AllMet ? 0x66FF99 : 0xFFCC66, false
             );
         }
@@ -1172,64 +1161,64 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
             String profName = MneraUiWidgets.localizedProfessionName(
                     wp.professionId(), wp.archetypeName(), wp.displayNameFallback()
             );
-            MneraUiWidgets.drawFittedStringScaled(g, font, profName, 45, 68, 61, 0.80F, 0.52F, 0xFFE888, false);
+            MneraUiWidgets.drawFittedStringScaled(g, font, profName, 53, 76, 88, 0.90F, 0.64F, 0xFFE888, false);
             long cost = aidLargeSize ? wp.costLargeUc() : wp.costSmallUc();
             boolean unlocked = aidLargeSize ? wp.largeUnlocked() : wp.smallUnlocked();
             MneraUiWidgets.drawFittedStringScaled(g, font,
                     Component.translatable("gui.mnera.aid.cost", cost).getString(),
-                    13, 97, 106, 0.78F, 0.52F, unlocked ? 0x66F298 : 0xFF8866, false);
+                    15, 109, 144, 0.88F, 0.62F, unlocked ? 0x66F298 : 0xFF8866, false);
         }
         String gatherLine = Component.translatable(
                 "gui.mnera.aid.gather_rate",
                 String.format(Locale.ROOT, "%.2f", sync.gatherSpeedMult),
                 sync.unemployedCount
         ).getString();
-        MneraUiWidgets.drawFittedStringScaled(g, font, gatherLine, 13, 106, 106, 0.68F, 0.46F, 0x82EED2, false);
+        MneraUiWidgets.drawFittedStringScaled(g, font, gatherLine, 15, 118, 144, 0.82F, 0.58F, 0x82EED2, false);
 
         // Right card: Queue header, low-unemployment bonus & up to 3 aid rows
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.aid.queue_header", sync.aidProjects.size(), sync.maxQueuedAid).getString(),
-                128, 66, 106, 0.78F, 0.54F, 0x5CEEFF, false);
+                171, 71, 145, 0.88F, 0.62F, 0x5CEEFF, false);
         String bonusText = sync.employmentBonusActive
                 ? Component.translatable("gui.mnera.aid.bonus_active", sync.qtyBonusPct).getString()
                 : Component.translatable("gui.mnera.aid.bonus_inactive", sync.lowUnempThresholdPct).getString();
         MneraUiWidgets.drawFittedStringScaled(g, font, bonusText,
-                128, 74, 106, 0.62F, 0.44F, sync.employmentBonusActive ? 0x66F298 : 0x8CA0B5, false);
+                171, 81, 145, 0.78F, 0.54F, sync.employmentBonusActive ? 0x66F298 : 0x8CA0B5, false);
 
         if (sync.aidProjects.isEmpty()) {
             MneraUiWidgets.drawCenteredFittedString(g, font,
                     Component.translatable("gui.mnera.aid.queue_empty").getString(),
-                    128, 98, 106, 0.78F, 0.54F, 0x889EB3);
+                    171, 108, 145, 0.88F, 0.64F, 0x889EB3);
             return;
         }
         int rows = Math.min(MAX_AID_ROWS, sync.aidProjects.size());
         for (int i = 0; i < rows; i++) {
             S2CHubSyncPacket.AidProjectDto aid = sync.aidProjects.get(i);
-            int ry = 83 + i * 16;
-            int rowW = aid.canCancel() ? 73 : 107;
-            g.fill( 128, ry, 128 + rowW, ry + 15, 0xFF0E1722);
+            int ry = 92 + i * 17;
+            int rowW = aid.canCancel() ? 100 : 145;
+            g.fill(171, ry, 171 + rowW, ry + 16, 0xFF0E1722);
             int fillW = Math.max(0, Math.min(rowW - 2, ((rowW - 2) * aid.progressPct()) / 100));
             int barCol = "BUILDING".equals(aid.statusName())
                     ? 0xFF44DD77
                     : ("NO_SITE".equals(aid.statusName()) ? 0xFFEE6644 : 0xFF44AADD);
             if (fillW > 0) {
-                g.fill( 129, ry + 13, 129 + fillW, ry + 15, barCol);
+                g.fill(172, ry + 14, 172 + fillW, ry + 16, barCol);
             }
             String profName = MneraUiWidgets.localizedProfessionName(
                     aid.professionId(), aid.archetypeName(), aid.displayNameFallback()
             );
             String titleLine = profName + (aid.large() ? " [L]" : " [S]");
-            MneraUiWidgets.drawFittedStringScaled(g, font, titleLine, 130, ry + 1, rowW - 4, 0.70F, 0.46F, 0xFFE888, false);
+            MneraUiWidgets.drawFittedStringScaled(g, font, titleLine, 173, ry + 1, rowW - 4, 0.80F, 0.56F, 0xFFE888, false);
             String statusLine = MneraUiWidgets.formatAidStatus(aid);
             int stCol = "NO_SITE".equals(aid.statusName()) ? 0xFF9966 : 0xAAD8F2;
-            MneraUiWidgets.drawFittedStringScaled(g, font, statusLine, 130, ry + 7, rowW - 4, 0.64F, 0.44F, stCol, false);
+            MneraUiWidgets.drawFittedStringScaled(g, font, statusLine, 173, ry + 8, rowW - 4, 0.74F, 0.52F, stCol, false);
         }
     }
 
     private void renderSettingsSubTab(ForgeUiGraphics g) {
         MneraUiWidgets.drawFittedStringScaled(g, font,
                 Component.translatable("gui.mnera.hub.rename_placeholder").getString(),
-                14, 66, 219, 0.82F, 0.56F, 0xAAD8F2, false);
+                16, 73, 298, 0.90F, 0.65F, 0xAAD8F2, false);
     }
 
     @Override
@@ -1246,8 +1235,8 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
             for (int i = 0; i < ORDERS_PER_PAGE && start + i < list.size(); i++) {
                 S2CHubSyncPacket.OrderDto o = list.get(start + i);
                 ItemStack icon = MneraIds.createStack(o.itemId(), 1, "", o.enchantSpec());
-                int ix = leftPos + 13;
-                int iy = topPos + 64 + i * 17;
+                int ix = leftPos + 15;
+                int iy = topPos + 72 + i * 26;
                 if (!icon.isEmpty()) {
                     g.renderItem(icon, ix, iy);
                     if (mouseX >= ix && mouseX < ix + 16 && mouseY >= iy && mouseY < iy + 16) {
@@ -1261,30 +1250,29 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                         }
                     }
                 }
-                // Check order gem tag tooltips & Auto button tooltip
-                int cardY = 64 + i * 17;
-                if (hoveredTips == null && relY >= cardY + 1 && relY <= cardY + 14) {
+                int cardY = 68 + i * 26;
+                if (hoveredTips == null && relY >= cardY + 1 && relY <= cardY + 22) {
                     boolean hasBiome = o.biomeSpecialty();
                     boolean hasSeason = o.seasonalBonus();
                     if (hasBiome && hasSeason) {
-                        if (relX >= 79 && relX <= 101) {
+                        if (relX >= 144 && relX <= 190 && relY <= cardY + 12) {
                             hoveredTips = List.of(Component.translatable(o.isVillageBuy()
                                     ? "gui.mnera.order.tooltip.biome_buy"
                                     : "gui.mnera.order.tooltip.biome_sell").withStyle(ChatFormatting.GREEN));
-                        } else if (relX >= 102 && relX <= 124) {
+                        } else if (relX >= 193 && relX <= 239 && relY <= cardY + 12) {
                             hoveredTips = List.of(Component.translatable(o.isVillageBuy()
                                     ? "gui.mnera.order.tooltip.season_buy"
                                     : "gui.mnera.order.tooltip.season_sell").withStyle(ChatFormatting.AQUA));
                         }
-                    } else if (hasBiome && relX >= 94 && relX <= 124) {
+                    } else if (hasBiome && relX >= 185 && relX <= 239 && relY <= cardY + 12) {
                         hoveredTips = List.of(Component.translatable(o.isVillageBuy()
                                 ? "gui.mnera.order.tooltip.biome_buy"
                                 : "gui.mnera.order.tooltip.biome_sell").withStyle(ChatFormatting.GREEN));
-                    } else if (hasSeason && relX >= 94 && relX <= 124) {
+                    } else if (hasSeason && relX >= 185 && relX <= 239 && relY <= cardY + 12) {
                         hoveredTips = List.of(Component.translatable(o.isVillageBuy()
                                 ? "gui.mnera.order.tooltip.season_buy"
                                 : "gui.mnera.order.tooltip.season_sell").withStyle(ChatFormatting.AQUA));
-                    } else if (o.isVillageBuy() && relX >= 218 && relX <= 236) {
+                    } else if (o.isVillageBuy() && relX >= 294 && relX <= 316) {
                         hoveredTips = List.of(Component.translatable(o.autoFulfill()
                                 ? "gui.mnera.hub.auto_fulfill.on"
                                 : "gui.mnera.hub.auto_fulfill.off").withStyle(
@@ -1301,7 +1289,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 int col = i % WH_COLS;
                 int row = i / WH_COLS;
                 int ix = leftPos + WH_GRID_X + col * 18 + 1;
-                int iy = topPos + WH_GRID_Y + row * 18 + 1;
+                int iy = topPos + WH_GRID_Y + row * WH_ROW_STEP + 1;
                 ItemStack stack = MneraIds.createStack(s.itemId(), s.count(), s.nbtJson(), null);
                 if (!stack.isEmpty()) {
                     g.renderItem(stack, ix, iy);
@@ -1315,8 +1303,8 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
             S2CHubSyncPacket.WorkplaceDto wp = currentWorkplace();
             if (wp != null) {
                 ItemStack wsIcon = MneraIds.createBlockOrItemIcon(wp.workstationBlockId());
-                int ix = leftPos + 27;
-                int iy = topPos + 64;
+                int ix = leftPos + 34;
+                int iy = topPos + 72;
                 if (!wsIcon.isEmpty()) {
                     g.renderItem(wsIcon, ix, iy);
                     if (mouseX >= ix && mouseX < ix + 16 && mouseY >= iy && mouseY < iy + 16) {
@@ -1324,7 +1312,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                     }
                 }
                 if (hoveredCustom.isEmpty() && wp.aidLimitReached()
-                        && relX >= 12 && relX < 121 && relY >= 116 && relY < 130) {
+                        && relX >= 15 && relX < 159 && relY >= 129 && relY < 143) {
                     hoveredTips = List.of(Component.translatable(
                             "status.mnera.aid.profession_limit",
                             WorkplaceCatalog.MAX_AID_BUILDS_PER_PROFESSION
@@ -1335,9 +1323,9 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                 int rows = Math.min(MAX_AID_ROWS, sync.aidProjects.size());
                 for (int i = 0; i < rows; i++) {
                     S2CHubSyncPacket.AidProjectDto aid = sync.aidProjects.get(i);
-                    int ry = 83 + i * 16;
-                    int maxHoverX = aid.canCancel() ? 201 : 235;
-                    if (relX >= 128 && relX <= maxHoverX && relY >= ry && relY <= ry + 15) {
+                    int ry = 92 + i * 17;
+                    int maxHoverX = aid.canCancel() ? 271 : 316;
+                    if (relX >= 171 && relX <= maxHoverX && relY >= ry && relY <= ry + 16) {
                         hoveredTips = MneraUiWidgets.buildAidMaterialsTooltip(aid);
                         break;
                     }
@@ -1345,19 +1333,19 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
             }
         }
 
-        // Banner LCD hover tooltips (Biome, Weekly Calendar, Unemployment/Bonus, Season, CPI Arrow, Chunk-Loader)
+        // Banner LCD hover tooltips
         if (sync != null && hoveredCustom.isEmpty() && hoveredTips == null && relY >= 21 && relY <= 45) {
-            if (relX >= 125 && relX <= 190 && relY <= 33) {
+            if (relX >= 195 && relX <= 270 && relY <= 33) {
                 hoveredTips = List.of(Component.translatable(
                         "gui.mnera.hub.biome_tooltip",
                         Component.translatable("biome.mnera." + sync.biomeStyleId)
                 ).withStyle(ChatFormatting.GOLD));
-            } else if (relX >= 120 && relX <= 167 && relY >= 33) {
+            } else if (relX >= 177 && relX <= 242 && relY >= 33) {
                 hoveredTips = List.of(Component.translatable(
                         "gui.mnera.hub.refresh_tooltip",
                         MneraUiWidgets.formatRefreshCountdown(liveRefreshRemaining())
                 ).withStyle(ChatFormatting.YELLOW));
-            } else if (relX >= 168 && relX <= 191 && relY >= 33) {
+            } else if (relX >= 243 && relX <= 272 && relY >= 33) {
                 List<Component> empTips = new ArrayList<>();
                 empTips.add(Component.translatable(
                         "gui.mnera.hub.unemployment", sync.unemploymentPct, sync.unemployedCount, sync.workforceCount
@@ -1368,12 +1356,12 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                         : Component.translatable("gui.mnera.aid.bonus_inactive", sync.lowUnempThresholdPct)
                                 .withStyle(ChatFormatting.GRAY));
                 hoveredTips = empTips;
-            } else if (relX >= 192 && relX <= 206 && MneraUiWidgets.hubSeasonU(sync.seasonKey) >= 0) {
+            } else if (relX >= 273 && relX <= 287 && MneraUiWidgets.hubSeasonU(sync.seasonKey) >= 0) {
                 hoveredTips = List.of(Component.translatable(
                         "gui.mnera.hub.season_tooltip",
                         Component.translatable("season.mnera." + sync.seasonKey)
                 ).withStyle(ChatFormatting.AQUA));
-            } else if (relX >= 207 && relX <= 220) {
+            } else if (relX >= 288 && relX <= 301) {
                 String regimeKey = switch (sync.inflationState) {
                     case "DEFLATION" -> "gui.mnera.economy.deflation";
                     case "STABLE" -> "gui.mnera.economy.stable";
@@ -1384,7 +1372,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
                                 .withStyle(ChatFormatting.GOLD),
                         Component.translatable(regimeKey).withStyle(ChatFormatting.GRAY)
                 );
-            } else if (relX >= 221 && relX <= 238) {
+            } else if (relX >= 302 && relX <= 320) {
                 hoveredTips = List.of(Component.translatable(
                         sync.chunkLoaderActive ? "gui.mnera.hub.chunk_loader.active" : "gui.mnera.hub.chunk_loader.inactive"
                 ).withStyle(sync.chunkLoaderActive ? ChatFormatting.GREEN : ChatFormatting.GRAY));
@@ -1396,7 +1384,7 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
         } else if (hoveredTips != null && !hoveredTips.isEmpty()) {
             g.renderComponentTooltip(font, hoveredTips, mouseX, mouseY);
         } else if (sync != null && !activeFeedback.isEmpty()
-                && relX >= 179 && relX <= 240 && relY >= 196 && relY <= 215) {
+                && relX >= 183 && relX <= 323 && relY >= 208 && relY <= 229) {
             g.renderFormattedTooltip(font, font.split(activeFeedbackComponent, 220), mouseX, mouseY);
         } else {
             renderSlotTooltip(g, mouseX, mouseY);
@@ -1408,21 +1396,23 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
         if (sync != null && activeTab == 1) {
             int relX = (int) mouseX - (leftPos + WH_GRID_X);
             int relY = (int) mouseY - (topPos + WH_GRID_Y);
-            if (relX >= 0 && relY >= 0 && relX < WH_COLS * 18 && relY < WH_ROWS * 18) {
+            if (relX >= 0 && relY >= 0 && relX < WH_COLS * 18 && relY < WH_ROWS * WH_ROW_STEP) {
                 int col = relX / 18;
-                int row = relY / 18;
-                int idx = row * WH_COLS + col;
-                if (idx < sync.warehouseSlots.size()) {
-                    int absSlot = sync.warehouseSlots.get(idx).absSlot();
-                    MneraForgeNetwork.sendToServer(new C2SHubActionPacket(
-                            menu.getHubPos(),
-                            C2SHubActionPacket.Action.WAREHOUSE_SLOT_CLICK,
-                            absSlot,
-                            0,
-                            button == 1,
-                            ""
-                    ));
-                    return true;
+                int row = relY / WH_ROW_STEP;
+                if (relY - row * WH_ROW_STEP < 18) {
+                    int idx = row * WH_COLS + col;
+                    if (idx < sync.warehouseSlots.size()) {
+                        int absSlot = sync.warehouseSlots.get(idx).absSlot();
+                        MneraForgeNetwork.sendToServer(new C2SHubActionPacket(
+                                menu.getHubPos(),
+                                C2SHubActionPacket.Action.WAREHOUSE_SLOT_CLICK,
+                                absSlot,
+                                0,
+                                button == 1,
+                                ""
+                        ));
+                        return true;
+                    }
                 }
             }
         }

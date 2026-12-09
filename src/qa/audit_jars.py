@@ -186,8 +186,8 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             ]
             if not mhera_dep_blocks:
                 issues.append(f"[{name}] Optional mod 'mhera' missing from {mods_toml_path}")
-            elif not any(re.search(r"\[3\.0\.\d+,", blk) for blk in mhera_dep_blocks):
-                issues.append(f"[{name}] Optional 'mhera' dependency must require versionRange [3.0.x,) in {mods_toml_path}")
+            elif not any(re.search(r"\[3\.\d+\.\d+,", blk) for blk in mhera_dep_blocks):
+                issues.append(f"[{name}] Optional 'mhera' dependency must require versionRange [3.x.y,) in {mods_toml_path}")
             if name == "forge-1.20.1":
                 if 'loaderVersion="[47,)"' not in toml_text:
                     issues.append(f"[{name}] Expected loaderVersion=\"[47,)\" in {mods_toml_path}")

@@ -21,13 +21,20 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Bespoke "Gilded Bronze &amp; Deep Ledger" 4-tab GUI screen for the Village Cooperation Hub
- * ({@code gui/cooperation_hub.png}, 248x222). Uses 100% custom beveled controls, biome/season/weekly
- * calendar indicators with hover tooltips, and full {@code zh_cn}/{@code en_us} localization.
+ * ({@code gui/cooperation_hub.png}, 332x236 in a 512x512 atlas). Preserves the gilded-bronze
+ * architectural theme with spacious non-cramped tabs, cards, warehouse grid, and status display.
  */
 public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMenu> {
 
     private static final String GUI_TEX = MneraTheme.HUB_TEX;
+    private static final int TEX_SIZE = MneraTheme.HUB_TEX_SIZE;
     private static final int ORDERS_PER_PAGE = 3;
+    private static final int WH_COLS = 16;
+    private static final int WH_ROWS = 4;
+    private static final int WH_PAGE_SIZE = WH_COLS * WH_ROWS;
+    private static final int WH_GRID_X = 22;
+    private static final int WH_GRID_Y = 69;
+    private static final int WH_ROW_STEP = 19;
     private static final int[] QTY_PRESETS = {1, 16, 64, 9999};
 
     private int activeTab = 0;       // 0=Orders, 1=Warehouse, 2=Economy, 3=Growth/Settings
@@ -58,8 +65,8 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
     private StyledButton aidStartBtn;
 
     // Dynamic hitboxes computed during paint for crisp hover tooltips
-    private int bannerBiomeX = 138;
-    private int bannerBiomeW = 51;
+    private int bannerBiomeX = 200;
+    private int bannerBiomeW = 70;
     private final List<TagTipRect> orderTagTips = new ArrayList<>();
 
     private record TagTipRect(int x, int y, int w, int h, String tooltipKey) {
@@ -69,7 +76,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
     }
 
     public CooperationHubScreen(CooperationHubMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 248, 222);
+        super(menu, playerInventory, title, 332, 236);
     }
 
     @Override
@@ -125,7 +132,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         aidStartBtn = null;
         terminateArmed = false;
 
-        // Top 4 Tabs seated precisely inside (8, 4, 232x16) matching baked separators at x=65, 123, 181.
+        // Top 4 Tabs seated precisely inside (8, 4, 316x16) matching baked separators at x=87, 166, 245.
         // Indices 0..3 stay visible & active at all times for live QA button index compatibility.
         String[] tabKeys = {
                 "gui.mnera.hub.tab.orders",
@@ -133,8 +140,8 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 "gui.mnera.hub.tab.economy",
                 "gui.mnera.hub.tab.growth"
         };
-        int[] tabX = {9, 66, 124, 182};
-        int[] tabW = {56, 57, 57, 57};
+        int[] tabX = {9, 88, 167, 246};
+        int[] tabW = {78, 78, 78, 77};
         for (int i = 0; i < 4; i++) {
             final int tabIdx = i;
             addStyledButton(
@@ -150,9 +157,9 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         }
 
         if (activeTab == 0) {
-            // Orders compact toolbar inside viewport top (10..236, y=50)
+            // Orders spacious toolbar inside viewport top (11..320, y=51)
             addStyledButton(
-                    leftPos + 10, topPos + 50, 38, 12,
+                    leftPos + 11, topPos + 51, 56, 14,
                     orderFilterComponent(),
                     MneraTheme.ButtonStyle.HUB_ACTION,
                     b -> {
@@ -163,7 +170,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             );
 
             payModeBtn = addStyledButton(
-                    leftPos + 50, topPos + 50, 48, 12,
+                    leftPos + 70, topPos + 51, 64, 14,
                     payModeShortComponent(),
                     cashMode ? MneraTheme.ButtonStyle.HUB_BUY : MneraTheme.ButtonStyle.HUB_PRIMARY,
                     b -> {
@@ -174,7 +181,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             );
 
             addStyledButton(
-                    leftPos + 100, topPos + 50, 50, 12,
+                    leftPos + 137, topPos + 51, 68, 14,
                     qtyPresetComponent(),
                     MneraTheme.ButtonStyle.HUB_ACTION,
                     b -> {
@@ -184,14 +191,14 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             );
 
             addStyledButton(
-                    leftPos + 206, topPos + 50, 14, 12,
+                    leftPos + 284, topPos + 51, 16, 14,
                     Component.translatable("gui.mnera.prev"),
                     MneraTheme.ButtonStyle.HUB_ACTION,
                     b -> orderPage = Math.max(0, orderPage - 1)
             );
 
             addStyledButton(
-                    leftPos + 222, topPos + 50, 14, 12,
+                    leftPos + 303, topPos + 51, 16, 14,
                     Component.translatable("gui.mnera.next"),
                     MneraTheme.ButtonStyle.HUB_ACTION,
                     b -> {
@@ -201,10 +208,10 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             );
 
         } else if (activeTab == 1) {
-            // Warehouse toolbar (10..236, y=50)
+            // Warehouse toolbar (11..320, y=51)
             boolean isOut = "OUTBOUND".equals(whZone);
             whZoneBtn = addStyledButton(
-                    leftPos + 10, topPos + 50, 54, 12,
+                    leftPos + 11, topPos + 51, 70, 14,
                     Component.translatable(isOut ? "gui.mnera.hub.zone.outbound" : "gui.mnera.hub.zone.inbound"),
                     isOut ? MneraTheme.ButtonStyle.HUB_BUY : MneraTheme.ButtonStyle.HUB_PRIMARY,
                     b -> {
@@ -220,7 +227,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             );
 
             searchInput = addTrackedEditBox(new EditBox(
-                    font, leftPos + 66, topPos + 50, 74, 12,
+                    font, leftPos + 84, topPos + 51, 118, 14,
                     Component.translatable("gui.mnera.hub.search_placeholder")
             ));
             searchInput.setMaxLength(32);
@@ -233,14 +240,14 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             addRenderableWidget(searchInput);
 
             addStyledButton(
-                    leftPos + 142, topPos + 50, 32, 12,
+                    leftPos + 205, topPos + 51, 44, 14,
                     Component.translatable("gui.mnera.hub.btn.put"),
                     MneraTheme.ButtonStyle.HUB_ACTION,
                     b -> sendAction("WAREHOUSE_DEPOSIT_INV", viewArgs())
             );
 
             addStyledButton(
-                    leftPos + 178, topPos + 50, 14, 12,
+                    leftPos + 253, topPos + 51, 16, 14,
                     Component.translatable("gui.mnera.prev"),
                     MneraTheme.ButtonStyle.HUB_ACTION,
                     b -> {
@@ -252,7 +259,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             );
 
             addStyledButton(
-                    leftPos + 222, topPos + 50, 14, 12,
+                    leftPos + 303, topPos + 51, 16, 14,
                     Component.translatable("gui.mnera.next"),
                     MneraTheme.ButtonStyle.HUB_ACTION,
                     b -> {
@@ -267,7 +274,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         } else if (activeTab == 3) {
             // Sub-toggle: 0=Expansion, 1=Aid, 2=Settings
             addStyledButton(
-                    leftPos + 10, topPos + 49, 44, 12,
+                    leftPos + 11, topPos + 51, 66, 14,
                     Component.translatable("gui.mnera.hub.tab.expansion"),
                     MneraTheme.ButtonStyle.HUB_SUBTAB,
                     b -> {
@@ -277,7 +284,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             ).setSelected(growthSubTab == 0);
 
             addStyledButton(
-                    leftPos + 56, topPos + 49, 44, 12,
+                    leftPos + 80, topPos + 51, 60, 14,
                     Component.translatable("gui.mnera.hub.tab.aid"),
                     MneraTheme.ButtonStyle.HUB_SUBTAB,
                     b -> {
@@ -288,7 +295,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             ).setSelected(growthSubTab == 1);
 
             addStyledButton(
-                    leftPos + 102, topPos + 49, 44, 12,
+                    leftPos + 143, topPos + 51, 60, 14,
                     Component.translatable("gui.mnera.hub.tab.settings"),
                     MneraTheme.ButtonStyle.HUB_SUBTAB,
                     b -> {
@@ -299,35 +306,35 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
             if (growthSubTab == 0) {
                 addStyledButton(
-                        leftPos + 152, topPos + 49, 84, 12,
+                        leftPos + 216, topPos + 51, 104, 14,
                         Component.translatable("gui.mnera.hub.upgrade_btn"),
                         MneraTheme.ButtonStyle.HUB_PRIMARY,
                         b -> sendAction("UPGRADE_VILLAGE", viewArgs())
                 );
 
                 addStyledButton(
-                        leftPos + 10, topPos + 118, 86, 13,
+                        leftPos + 11, topPos + 131, 114, 15,
                         Component.translatable("gui.mnera.expansion.deliver"),
                         MneraTheme.ButtonStyle.HUB_PRIMARY,
                         b -> sendAction("DELIVER_EXPANSION", viewArgs())
                 );
 
                 expAutoBtn = addStyledButton(
-                        leftPos + 98, topPos + 118, 62, 13,
+                        leftPos + 129, topPos + 131, 90, 15,
                         Component.translatable("gui.mnera.hub.auto_short.off"),
                         MneraTheme.ButtonStyle.HUB_ACTION,
                         b -> sendAction("TOGGLE_EXPANSION_AUTO", viewArgs())
                 );
 
                 expPauseBtn = addStyledButton(
-                        leftPos + 162, topPos + 118, 74, 13,
+                        leftPos + 223, topPos + 131, 97, 15,
                         Component.translatable("gui.mnera.hub.pause_btn"),
                         MneraTheme.ButtonStyle.HUB_ACTION,
                         b -> sendAction("TOGGLE_PAUSE_EXPANSION", viewArgs())
                 );
             } else if (growthSubTab == 1) {
                 aidCashBtn = addStyledButton(
-                        leftPos + 152, topPos + 49, 84, 12,
+                        leftPos + 216, topPos + 51, 104, 14,
                         Component.translatable(cashMode ? "gui.mnera.hub.cash_mode" : "gui.mnera.hub.bank_mode"),
                         cashMode ? MneraTheme.ButtonStyle.HUB_BUY : MneraTheme.ButtonStyle.HUB_ACTION,
                         b -> {
@@ -340,7 +347,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 );
 
                 addStyledButton(
-                        leftPos + 10, topPos + 63, 13, 14,
+                        leftPos + 11, topPos + 68, 16, 16,
                         Component.translatable("gui.mnera.prev"),
                         MneraTheme.ButtonStyle.HUB_ACTION,
                         b -> {
@@ -352,7 +359,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 );
 
                 addStyledButton(
-                        leftPos + 107, topPos + 63, 13, 14,
+                        leftPos + 149, topPos + 68, 16, 16,
                         Component.translatable("gui.mnera.next"),
                         MneraTheme.ButtonStyle.HUB_ACTION,
                         b -> {
@@ -364,14 +371,14 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 );
 
                 aidSizeBtn = addStyledButton(
-                        leftPos + 122, topPos + 63, 62, 14,
+                        leftPos + 168, topPos + 68, 86, 16,
                         Component.translatable(aidLarge ? "gui.mnera.aid.size.large" : "gui.mnera.aid.size.small"),
                         MneraTheme.ButtonStyle.HUB_ACTION,
                         b -> aidLarge = !aidLarge
                 );
 
                 aidStartBtn = addStyledButton(
-                        leftPos + 186, topPos + 63, 50, 14,
+                        leftPos + 257, topPos + 68, 63, 16,
                         Component.translatable("gui.mnera.aid.start_btn"),
                         MneraTheme.ButtonStyle.HUB_PRIMARY,
                         b -> {
@@ -387,7 +394,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 );
             } else {
                 renameInput = addTrackedEditBox(new EditBox(
-                        font, leftPos + 10, topPos + 66, 112, 12,
+                        font, leftPos + 11, topPos + 71, 186, 15,
                         Component.translatable("gui.mnera.hub.rename_placeholder")
                 ));
                 renameInput.setMaxLength(32);
@@ -395,7 +402,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 addRenderableWidget(renameInput);
 
                 addStyledButton(
-                        leftPos + 125, topPos + 66, 46, 12,
+                        leftPos + 201, topPos + 71, 62, 15,
                         Component.translatable("gui.mnera.save"),
                         MneraTheme.ButtonStyle.HUB_PRIMARY,
                         b -> {
@@ -409,14 +416,14 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 );
 
                 addStyledButton(
-                        leftPos + 10, topPos + 116, 108, 14,
+                        leftPos + 11, topPos + 130, 150, 15,
                         Component.translatable("gui.mnera.hub.relocate"),
                         MneraTheme.ButtonStyle.HUB_ACTION,
                         b -> sendAction("RELOCATE_HUB", viewArgs())
                 );
 
                 addStyledButton(
-                        leftPos + 122, topPos + 116, 114, 14,
+                        leftPos + 169, topPos + 130, 151, 15,
                         Component.translatable("gui.mnera.hub.terminate"),
                         MneraTheme.ButtonStyle.HUB_DANGER,
                         b -> {
@@ -435,7 +442,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
     @Override
     protected void paintPanel(ScreenCanvas canvas, int mouseX, int mouseY) {
-        canvas.blit(GUI_TEX, 0, 0, 0, 0, imageWidth, imageHeight);
+        canvas.blit(GUI_TEX, 0, 0, 0, 0, imageWidth, imageHeight, TEX_SIZE, TEX_SIZE);
 
         Map<String, Object> snap = menu.snapshot();
         syncDynamicGrowthButtons(snap);
@@ -516,24 +523,24 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         boolean bonusActive = JsonLite.getBoolean(snap, "bonusActive", false);
         long refreshRem = liveRefreshRemaining(snap);
 
-        // Mayor crown emblem (212, 226, 16x16) at (12, 25)
-        canvas.blit(GUI_TEX, 12, 25, MneraTheme.HUB_MAYOR_CROWN_U, MneraTheme.HUB_SPRITE_V, 16, 16);
+        // Mayor crown emblem (212, 248, 16x16) at (13, 25)
+        canvas.blit(GUI_TEX, 13, 25, MneraTheme.HUB_MAYOR_CROWN_U, MneraTheme.HUB_SPRITE_V, 16, 16, TEX_SIZE, TEX_SIZE);
 
-        // Line 1 right: Biome 10x10 emblem + compact localized biome pill (y=23..33, right edge x=189)
+        // Line 1 right: Biome 10x10 emblem + localized biome pill (y=23..33, right edge x=270)
         String biomeName = Component.translatable("biome.mnera." + biomeKey).getString();
-        int biomeScaledW = Math.round(canvas.textWidth(biomeName) * 0.68F);
-        bannerBiomeW = Math.max(30, Math.min(54, 13 + biomeScaledW + 3));
-        bannerBiomeX = 189 - bannerBiomeW;
+        int biomeScaledW = Math.round(canvas.textWidth(biomeName) * 0.80F);
+        bannerBiomeW = Math.max(38, Math.min(72, 13 + biomeScaledW + 4));
+        bannerBiomeX = 270 - bannerBiomeW;
         canvas.fill(bannerBiomeX, 23, bannerBiomeX + bannerBiomeW, 33, MneraTheme.biomePillBg(biomeKey));
         canvas.outline(bannerBiomeX, 23, bannerBiomeW, 10, MneraTheme.biomeAccentColor(biomeKey) & 0x00FFFFFF | 0xAA000000);
-        canvas.blit(GUI_TEX, bannerBiomeX + 1, 23, MneraTheme.hubBiomeU(biomeKey), MneraTheme.HUB_BIOME_V, 10, 10);
+        canvas.blit(GUI_TEX, bannerBiomeX + 1, 23, MneraTheme.hubBiomeU(biomeKey), MneraTheme.HUB_BIOME_V, 10, 10, TEX_SIZE, TEX_SIZE);
         MneraTheme.drawFitString(
                 canvas,
                 biomeName,
                 bannerBiomeX + 12,
                 25,
-                Math.max(12, bannerBiomeW - 14),
-                0.56F,
+                Math.max(20, bannerBiomeW - 14),
+                0.62F,
                 0xFFEAF7FF
         );
 
@@ -542,47 +549,47 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 "gui.mnera.hub.level", level, Component.translatable("level.mnera." + level)
         ).getString();
         String titleLine = name.isEmpty() ? lvlText : (name + "  " + lvlText);
-        MneraTheme.drawFitString(canvas, titleLine, 30, 24, Math.max(40, bannerBiomeX - 33), 0.58F, MneraTheme.GOLD_TEXT);
+        MneraTheme.drawFitString(canvas, titleLine, 32, 24, Math.max(80, bannerBiomeX - 36), 0.68F, MneraTheme.GOLD_TEXT);
 
         // Line 2: Population + Funds (+ bonus star) on left; Weekly Calendar + countdown pill on right
         if (depop) {
             MneraTheme.drawFitString(
                     canvas,
                     Component.translatable("gui.mnera.hub.paused_depopulated").getString(),
-                    30, 35, 158, 0.56F, MneraTheme.DANGER_TEXT
+                    32, 35, 236, 0.65F, MneraTheme.DANGER_TEXT
             );
         } else {
             String stats = Component.translatable("gui.mnera.hub.population", pop).getString()
                     + " | " + Component.translatable("gui.mnera.hub.village_funds", MneraTheme.formatCompactNumber(funds)).getString()
                     + (bonusActive ? " ★" : "");
             MneraTheme.drawFitString(
-                    canvas, stats, 30, 35, 101, 0.54F,
+                    canvas, stats, 32, 35, 162, 0.65F,
                     bonusActive ? MneraTheme.MINT_TEXT : MneraTheme.CYAN_TEXT
             );
 
-            // Weekly calendar countdown pill (133..189, y=34..44)
-            canvas.fill(133, 34, 189, 44, 0xFF0C1826);
-            canvas.outline(133, 34, 56, 10, 0xFF28435C);
-            canvas.blit(GUI_TEX, 134, 33, MneraTheme.HUB_CALENDAR_U, MneraTheme.HUB_SPRITE_V, 12, 12);
+            // Weekly calendar countdown pill (199..270, y=34..44)
+            canvas.fill(199, 34, 270, 44, 0xFF0C1826);
+            canvas.outline(199, 34, 71, 10, 0xFF28435C);
+            canvas.blit(GUI_TEX, 200, 33, MneraTheme.HUB_CALENDAR_U, MneraTheme.HUB_SPRITE_V, 12, 12, TEX_SIZE, TEX_SIZE);
             String countdown = MneraTheme.formatRestockCountdown(refreshRem);
-            MneraTheme.drawFitString(canvas, countdown, 148, 36, 39, 0.56F, 0xFFFFDF7A);
+            MneraTheme.drawFitString(canvas, countdown, 214, 36, 54, 0.65F, 0xFFFFDF7A);
         }
 
-        // Right Badge Strip (191..237): Season 12x12 (only when active) + CPI arrow 10x10 + Chunk-Loader 16x16
+        // Right Badge Strip (274..320): Season 12x12 (only when active) + CPI arrow 10x10 + Chunk-Loader 16x16
         int seasonU = MneraTheme.hubSeasonU(season);
         if (seasonU >= 0) {
-            canvas.blit(GUI_TEX, 192, 27, seasonU, MneraTheme.HUB_SPRITE_V, 12, 12);
+            canvas.blit(GUI_TEX, 274, 27, seasonU, MneraTheme.HUB_SPRITE_V, 12, 12, TEX_SIZE, TEX_SIZE);
         }
 
         int cpiU = MneraTheme.hubCpiArrowU(infl);
-        canvas.blit(GUI_TEX, 207, 28, cpiU, MneraTheme.HUB_SPRITE_V, 10, 10);
+        canvas.blit(GUI_TEX, 289, 28, cpiU, MneraTheme.HUB_SPRITE_V, 10, 10, TEX_SIZE, TEX_SIZE);
 
         if (chunkLoaded) {
-            canvas.blit(GUI_TEX, 220, 25, MneraTheme.HUB_CHUNK_LOADER_U, MneraTheme.HUB_SPRITE_V, 16, 16);
+            canvas.blit(GUI_TEX, 303, 25, MneraTheme.HUB_CHUNK_LOADER_U, MneraTheme.HUB_SPRITE_V, 16, 16, TEX_SIZE, TEX_SIZE);
         } else {
-            canvas.fill(221, 26, 235, 40, 0xFF0E1824);
-            canvas.outline(220, 25, 16, 16, 0xFF263B52);
-            canvas.fill(226, 31, 230, 35, 0xFF2C4257);
+            canvas.fill(304, 26, 318, 40, 0xFF0E1824);
+            canvas.outline(303, 25, 16, 16, 0xFF263B52);
+            canvas.fill(309, 31, 313, 35, 0xFF2C4257);
         }
     }
 
@@ -592,14 +599,14 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         if (orderPage >= totalPages) {
             orderPage = totalPages - 1;
         }
-        String pageLabel = (orderPage + 1) + "/" + totalPages;
-        MneraTheme.drawCenteredFitString(canvas, pageLabel, 152, 50, 52, 12, 0.70F, 0xFFB8D0E8);
+        String pageLabel = (orderPage + 1) + " / " + totalPages;
+        MneraTheme.drawCenteredFitString(canvas, pageLabel, 210, 51, 70, 14, 0.75F, 0xFFB8D0E8);
 
         if (orders.isEmpty()) {
             MneraTheme.drawCenteredFitString(
                     canvas,
                     Component.translatable("gui.mnera.hub.no_orders").getString(),
-                    14, 76, 220, 40, 0.70F, MneraTheme.MUTED_TEXT
+                    16, 82, 300, 48, 0.80F, MneraTheme.MUTED_TEXT
             );
             return;
         }
@@ -607,7 +614,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         int start = orderPage * ORDERS_PER_PAGE;
         for (int i = 0; i < ORDERS_PER_PAGE && start + i < orders.size(); i++) {
             Map<String, Object> o = orders.get(start + i);
-            int rowY = 65 + i * 23; // 65, 88, 111 (height 21px -> bottom 132)
+            int rowY = 68 + i * 26; // 68, 94, 120 (height 24px -> bottom 144)
             boolean villageSells = "VILLAGE_SELLS".equals(JsonLite.getString(o, "side", ""));
             String itemId = JsonLite.getString(o, "itemId", "");
             int totalQty = Math.max(1, JsonLite.getInt(o, "totalQty", 1));
@@ -624,22 +631,22 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             int border = done ? 0xFF2C3A47 : (villageSells ? 0xFF34597D : 0xFF7D5D2D);
             int stripe = done ? MneraTheme.STRIPE_DONE : (villageSells ? MneraTheme.STRIPE_SELL : MneraTheme.STRIPE_BUY);
 
-            canvas.fill(10, rowY, 237, rowY + 21, bg);
-            canvas.fill(12, rowY + 1, 236, rowY + 2, topHilite);
-            canvas.outline(10, rowY, 227, 21, border);
-            canvas.fill(10, rowY + 1, 12, rowY + 20, stripe);
+            canvas.fill(11, rowY, 320, rowY + 24, bg);
+            canvas.fill(13, rowY + 1, 319, rowY + 2, topHilite);
+            canvas.outline(11, rowY, 309, 24, border);
+            canvas.fill(11, rowY + 1, 13, rowY + 23, stripe);
 
-            // Item icon (14, rowY + 2)
+            // Item icon (15, rowY + 4)
             ItemStack preview = MneraNative.stack(itemId, 1);
-            canvas.drawItem(preview, 14, rowY + 2);
+            canvas.drawItem(preview, 15, rowY + 4);
 
             // Auto-Fulfill 14x14 sprite rendered & clickable ONLY on Buy orders!
-            int contentRight = villageSells ? 181 : 165;
+            int contentRight = villageSells ? 240 : 222;
             if (!villageSells) {
                 canvas.blit(
-                        GUI_TEX, 168, rowY + 3,
+                        GUI_TEX, 226, rowY + 4,
                         auto ? MneraTheme.HUB_AUTO_ON_U : MneraTheme.HUB_AUTO_OFF_U,
-                        MneraTheme.HUB_SPRITE_V, 14, 14
+                        MneraTheme.HUB_SPRITE_V, 14, 14, TEX_SIZE, TEX_SIZE
                 );
             }
 
@@ -654,73 +661,73 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                             villageSells ? "gui.mnera.order.tag.season_sell" : "gui.mnera.order.tag.season_buy"
                     ).getString()
                     : "";
-            int biomePillW = biomeSpec ? MneraTheme.measureOrderTagPillWidth(canvas, biomeLbl, 0.56F) : 0;
-            int seasonPillW = seasonal ? MneraTheme.measureOrderTagPillWidth(canvas, seasonLbl, 0.56F) : 0;
+            int biomePillW = biomeSpec ? MneraTheme.measureOrderTagPillWidth(canvas, biomeLbl, 0.68F, 58) : 0;
+            int seasonPillW = seasonal ? MneraTheme.measureOrderTagPillWidth(canvas, seasonLbl, 0.68F, 58) : 0;
             int totalTagW = (biomeSpec ? biomePillW + 4 : 0)
-                    + (seasonal ? seasonPillW + (biomeSpec ? 2 : 4) : 0);
+                    + (seasonal ? seasonPillW + (biomeSpec ? 3 : 4) : 0);
 
             String itemName = MneraNative.localizedItemName(itemId);
-            int nameMaxW = Math.max(34, (contentRight - 33) - totalTagW);
+            int nameMaxW = Math.max(60, (contentRight - 35) - totalTagW);
             MneraTheme.drawFitString(
-                    canvas, itemName, 33, rowY + 2, nameMaxW, 0.56F,
+                    canvas, itemName, 35, rowY + 3, nameMaxW, 0.68F,
                     done ? 0xFF7B8C9E : MneraTheme.ICE_WHITE
             );
             int renderedNameW = Math.min(nameMaxW, canvas.textWidth(itemName));
-            int tagCursorX = 33 + renderedNameW + 4;
+            int tagCursorX = 35 + renderedNameW + 4;
             if (biomeSpec && tagCursorX + biomePillW <= contentRight) {
                 MneraTheme.drawOrderTagPill(
-                        canvas, GUI_TEX, tagCursorX, rowY + 1, biomePillW,
+                        canvas, GUI_TEX, tagCursorX, rowY + 2, biomePillW,
                         MneraTheme.HUB_TAG_BIOME_U, MneraTheme.HUB_TAG_V,
-                        biomeLbl, 0.56F, 0xFF112C1F, 0xFF3AC478, 0xFFA6FFCA
+                        biomeLbl, 0.68F, 0xFF112C1F, 0xFF3AC478, 0xFFA6FFCA
                 );
                 orderTagTips.add(new TagTipRect(
-                        tagCursorX, rowY + 1, biomePillW, 9,
+                        tagCursorX, rowY + 2, biomePillW, 9,
                         villageSells ? "gui.mnera.order.tooltip.biome_sell" : "gui.mnera.order.tooltip.biome_buy"
                 ));
-                tagCursorX += biomePillW + 2;
+                tagCursorX += biomePillW + 3;
             }
             if (seasonal && tagCursorX + seasonPillW <= contentRight) {
                 MneraTheme.drawOrderTagPill(
-                        canvas, GUI_TEX, tagCursorX, rowY + 1, seasonPillW,
+                        canvas, GUI_TEX, tagCursorX, rowY + 2, seasonPillW,
                         MneraTheme.HUB_TAG_SEASON_U, MneraTheme.HUB_TAG_V,
-                        seasonLbl, 0.56F, 0xFF102A3A, 0xFF39B5DE, 0xFFAEEFFF
+                        seasonLbl, 0.68F, 0xFF102A3A, 0xFF39B5DE, 0xFFAEEFFF
                 );
                 orderTagTips.add(new TagTipRect(
-                        tagCursorX, rowY + 1, seasonPillW, 9,
+                        tagCursorX, rowY + 2, seasonPillW, 9,
                         villageSells ? "gui.mnera.order.tooltip.season_sell" : "gui.mnera.order.tooltip.season_buy"
                 ));
             }
 
-            // Line 2: Progress on left + Unit price right-aligned
+            // Line 2: Progress on left + Unit price right-aligned (clear gap above bottom progress bar)
             String progStr = Component.translatable("gui.mnera.hub.order_progress", fulfilled, totalQty).getString();
             String priceStr = Component.translatable("gui.mnera.hub.unit_price", unitPrice).getString();
-            int priceAlloc = Math.min(62, Math.max(42, (contentRight - 33) / 2));
-            int progMaxW = Math.max(32, (contentRight - 33) - priceAlloc - 3);
+            int priceAlloc = Math.min(82, Math.max(54, (contentRight - 35) / 2));
+            int progMaxW = Math.max(50, (contentRight - 35) - priceAlloc - 4);
             MneraTheme.drawFitString(
-                    canvas, progStr, 33, rowY + 11, progMaxW, 0.56F,
+                    canvas, progStr, 35, rowY + 13, progMaxW, 0.68F,
                     done ? MneraTheme.MINT_TEXT : 0xFFACCBE6
             );
             MneraTheme.drawRightFitString(
-                    canvas, priceStr, contentRight, rowY + 11, priceAlloc, 0.56F,
+                    canvas, priceStr, contentRight, rowY + 13, priceAlloc, 0.68F,
                     done ? 0xFF998F6A : MneraTheme.GOLD_TEXT
             );
 
-            // Crisp 2px bottom progress bar across card width (12..236, rowY+18..rowY+20)
-            canvas.fill(12, rowY + 18, 236, rowY + 20, 0xFF0A111A);
+            // Crisp 2px bottom progress bar across card width (13..318, rowY+21..rowY+23)
+            canvas.fill(13, rowY + 21, 318, rowY + 23, 0xFF0A111A);
             double ratio = Math.min(1.0, Math.max(0.0, fulfilled / (double) totalQty));
-            int barW = (int) Math.round(224.0 * ratio);
+            int barW = (int) Math.round(305.0 * ratio);
             if (barW > 0) {
                 int barCol = done ? 0xFF3CE87A : (villageSells ? MneraTheme.STRIPE_SELL : MneraTheme.STRIPE_BUY);
-                canvas.fill(12, rowY + 18, 12 + barW, rowY + 20, barCol);
+                canvas.fill(13, rowY + 21, 13 + barW, rowY + 23, barCol);
             }
 
-            // Styled Buy/Deliver CTA button (184, rowY+3, 51x14)
-            boolean hoverBtn = !done && pmx >= 184 && pmx < 235 && pmy >= rowY + 3 && pmy < rowY + 17;
+            // Styled Buy/Deliver CTA button (244, rowY+4, 72x15)
+            boolean hoverBtn = !done && pmx >= 244 && pmx < 316 && pmy >= rowY + 4 && pmy < rowY + 19;
             String btnLbl = done
                     ? Component.translatable("gui.mnera.confirm").getString()
                     : Component.translatable(villageSells ? "gui.mnera.hub.buy" : "gui.mnera.hub.deliver").getString();
             MneraTheme.drawBevelButtonBox(
-                    canvas, 184, rowY + 3, 51, 14,
+                    canvas, 244, rowY + 4, 72, 15,
                     villageSells ? MneraTheme.ButtonStyle.HUB_PRIMARY : MneraTheme.ButtonStyle.HUB_BUY,
                     !done, hoverBtn, btnLbl
             );
@@ -730,18 +737,18 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
     private void paintWarehouseTab(ScreenCanvas canvas, Map<String, Object> snap, int pmx, int pmy) {
         int page = JsonLite.getInt(snap, "whPage", whPage);
         int totalPages = Math.max(1, JsonLite.getInt(snap, "whTotalPages", 1));
-        MneraTheme.drawCenteredFitString(canvas, (page + 1) + "/" + totalPages, 193, 50, 28, 12, 0.65F, 0xFFCAE6FF);
+        MneraTheme.drawCenteredFitString(canvas, (page + 1) + "/" + totalPages, 270, 51, 32, 14, 0.72F, 0xFFCAE6FF);
 
         boolean outbound = "OUTBOUND".equals(JsonLite.getString(snap, "whZone", whZone));
         int slotU = outbound ? MneraTheme.HUB_SLOT_OUTBOUND_U : MneraTheme.HUB_SLOT_INBOUND_U;
 
         List<Object> slots = JsonLite.asArray(snap.get("whSlots"));
-        for (int idx = 0; idx < 36; idx++) {
-            int row = idx / 12;
-            int col = idx % 12;
-            int sx = 16 + col * 18;
-            int sy = 67 + row * 20;
-            canvas.blit(GUI_TEX, sx, sy, slotU, MneraTheme.HUB_SPRITE_V, 18, 18);
+        for (int idx = 0; idx < WH_PAGE_SIZE; idx++) {
+            int row = idx / WH_COLS;
+            int col = idx % WH_COLS;
+            int sx = WH_GRID_X + col * 18;
+            int sy = WH_GRID_Y + row * WH_ROW_STEP;
+            canvas.blit(GUI_TEX, sx, sy, slotU, MneraTheme.HUB_SPRITE_V, 18, 18, TEX_SIZE, TEX_SIZE);
 
             if (slots != null && idx < slots.size()) {
                 Map<String, Object> sm = JsonLite.asObject(slots.get(idx));
@@ -773,36 +780,36 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         int tier = JsonLite.getInt(snap, "industrialTier", 0);
         long refreshRem = liveRefreshRemaining(snap);
 
-        // Framed left ledger stats card (10..119, 50..133)
-        canvas.fill(10, 50, 119, 133, 0xFF0D1622);
-        canvas.outline(10, 50, 109, 83, 0xFF284059);
+        // Framed left ledger stats card (11..163, 51..145)
+        canvas.fill(11, 51, 163, 145, 0xFF0D1622);
+        canvas.outline(11, 51, 152, 94, 0xFF284059);
 
         int cpiColor = MneraTheme.inflationColor(infl);
         String inflText = Component.translatable("gui.mnera.economy." + infl.toLowerCase(Locale.ROOT)).getString();
         String cpiLine = Component.translatable("gui.mnera.hub.status.cpi", String.format(Locale.ROOT, "%.2f", cpi)).getString()
                 + " (" + inflText + ")";
-        MneraTheme.drawFitString(canvas, cpiLine, 13, 52, 103, 0.56F, cpiColor);
-        canvas.fill(12, 61, 117, 62, 0xFF1A2C40);
+        MneraTheme.drawFitString(canvas, cpiLine, 15, 54, 144, 0.65F, cpiColor);
+        canvas.fill(13, 64, 161, 65, 0xFF1A2C40);
 
         MneraTheme.drawFitString(
                 canvas,
                 Component.translatable("gui.mnera.economy.money_short", MneraTheme.formatCompactNumber(money)).getString(),
-                13, 63, 103, 0.56F, 0xFFE2EFFA
+                15, 67, 144, 0.65F, 0xFFE2EFFA
         );
         MneraTheme.drawFitString(
                 canvas,
                 Component.translatable("gui.mnera.economy.goods_short", MneraTheme.formatCompactNumber(goods)).getString(),
-                13, 73, 103, 0.56F, 0xFFE2EFFA
+                15, 78, 144, 0.65F, 0xFFE2EFFA
         );
         MneraTheme.drawFitString(
                 canvas,
                 Component.translatable("gui.mnera.economy.village_liquidity", String.format(Locale.ROOT, "%.2fx", liq)).getString(),
-                13, 83, 103, 0.56F, 0xFFFFDF7F
+                15, 89, 144, 0.65F, 0xFFFFDF7F
         );
         String envLine = Component.translatable("biome.mnera." + biomeKey).getString()
                 + " · " + Component.translatable("season.mnera." + season.toLowerCase(Locale.ROOT)).getString();
-        MneraTheme.drawFitString(canvas, envLine, 13, 93, 103, 0.56F, 0xFF9BE8FF);
-        MneraTheme.drawFitString(canvas, Component.translatable("tier.mnera." + tier).getString(), 13, 103, 103, 0.54F, 0xFFB8D4F0);
+        MneraTheme.drawFitString(canvas, envLine, 15, 100, 144, 0.65F, 0xFF9BE8FF);
+        MneraTheme.drawFitString(canvas, Component.translatable("tier.mnera." + tier).getString(), 15, 111, 144, 0.62F, 0xFFB8D4F0);
 
         int unempPct = JsonLite.getInt(snap, "unemploymentPct", 0);
         int unempCount = JsonLite.getInt(snap, "unemployedCount", 0);
@@ -814,21 +821,21 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         MneraTheme.drawFitString(
                 canvas,
                 Component.translatable("gui.mnera.hub.unemployment", unempPct, unempCount, workforce).getString(),
-                13, 113, 103, 0.52F, bonusActive ? MneraTheme.MINT_TEXT : 0xFFE0ECF8
+                15, 122, 144, 0.60F, bonusActive ? MneraTheme.MINT_TEXT : 0xFFE0ECF8
         );
         String bonusLine = bonusActive
                 ? Component.translatable("gui.mnera.hub.unemployment_bonus", qtyPct).getString()
                 : Component.translatable("gui.mnera.aid.bonus_inactive", thresholdPct).getString();
-        MneraTheme.drawFitString(canvas, bonusLine, 13, 123, 103, 0.48F, bonusActive ? 0xFF56EC8B : MneraTheme.MUTED_TEXT);
+        MneraTheme.drawFitString(canvas, bonusLine, 15, 133, 144, 0.54F, bonusActive ? 0xFF56EC8B : MneraTheme.MUTED_TEXT);
 
-        // Right Chart Header + upgraded CPI Chart (122..237, 60..133)
+        // Right Chart Header + Spacious CPI Chart (167..320, 63..145)
         String chartTitle = Component.translatable("gui.mnera.economy.cpi_chart").getString();
-        MneraTheme.drawFitString(canvas, chartTitle, 123, 51, 56, 0.62F, 0xFFB8D2EB);
+        MneraTheme.drawFitString(canvas, chartTitle, 168, 53, 74, 0.72F, 0xFFB8D2EB);
         String restockStr = Component.translatable(
                 "gui.mnera.hub.refresh_label", MneraTheme.formatRestockCountdown(refreshRem)
         ).getString();
-        MneraTheme.drawRightFitString(canvas, restockStr, 237, 51, 56, 0.54F, 0xFFFFDF7A);
-        CpiChartRenderer.drawChart(canvas, 122, 60, 115, 73, extractCpiHistory(snap), false);
+        MneraTheme.drawRightFitString(canvas, restockStr, 319, 53, 74, 0.65F, 0xFFFFDF7A);
+        CpiChartRenderer.drawChart(canvas, 167, 63, 153, 82, extractCpiHistory(snap), false);
     }
 
     private void paintGrowthSettingsTab(ScreenCanvas canvas, Map<String, Object> snap, int pmx, int pmy) {
@@ -839,15 +846,15 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             long bal = JsonLite.getLong(snap, "villageBalance", 0L);
             boolean canUp = JsonLite.getBoolean(snap, "canUpgrade", false);
 
-            // Framed growth summary card (10..237, 64..115)
-            canvas.fill(10, 64, 237, 115, 0xFF0E1824);
-            canvas.outline(10, 64, 227, 51, 0xFF2B445E);
+            // Framed growth summary card (11..320, 68..128)
+            canvas.fill(11, 68, 320, 128, 0xFF0E1824);
+            canvas.outline(11, 68, 309, 60, 0xFF2B445E);
 
             if (level >= 10) {
                 MneraTheme.drawFitString(
                         canvas,
                         Component.translatable("gui.mnera.hub.max_level").getString(),
-                        14, 67, 219, 0.60F, MneraTheme.GOLD_TEXT
+                        15, 71, 301, 0.72F, MneraTheme.GOLD_TEXT
                 );
             } else {
                 int reqPop = JsonLite.getInt(snap, "nextMinPop", 0);
@@ -859,9 +866,12 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                         MneraTheme.formatCompactNumber(vol) + "/" + MneraTheme.formatCompactNumber(reqVol),
                         MneraTheme.formatCompactNumber(bal) + "/" + MneraTheme.formatCompactNumber(reqBal)
                 ).getString();
-                MneraTheme.drawFitString(canvas, reqLine, 14, 67, 219, 0.56F, canUp ? MneraTheme.MINT_TEXT : 0xFFE0ECF8);
+                MneraTheme.drawFitString(canvas, reqLine, 15, 71, 301, 0.70F, canUp ? MneraTheme.MINT_TEXT : 0xFFE0ECF8);
             }
-            canvas.fill(12, 76, 235, 77, 0xFF1A2D42);
+            canvas.fill(13, 82, 318, 83, 0xFF1A2D42);
+
+            boolean paused = JsonLite.getBoolean(snap, "expansionPaused", false);
+            String pauseText = Component.translatable(paused ? "gui.mnera.expansion.pause.on" : "gui.mnera.expansion.pause.off").getString();
 
             Map<String, Object> build = JsonLite.asObject(snap.get("activeBuild"));
             Map<String, Object> desire = JsonLite.asObject(snap.get("expansionDesire"));
@@ -872,14 +882,15 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 MneraTheme.drawFitString(
                         canvas,
                         Component.translatable("gui.mnera.expansion.building", pName, pct).getString(),
-                        14, 79, 219, 0.60F, 0xFF64E8FF
+                        15, 86, 200, 0.72F, 0xFF64E8FF
                 );
-                canvas.fill(14, 92, 233, 102, 0xFF0A121C);
-                canvas.outline(14, 92, 219, 10, 0xFF315678);
-                int fillW = Math.max(0, (int) Math.round(217.0 * pct / 100.0));
+                MneraTheme.drawRightFitString(canvas, pauseText, 316, 86, 98, 0.65F, paused ? 0xFFFF8866 : 0xFF7BE89A);
+                canvas.fill(15, 100, 316, 112, 0xFF0A121C);
+                canvas.outline(15, 100, 301, 12, 0xFF315678);
+                int fillW = Math.max(0, (int) Math.round(299.0 * pct / 100.0));
                 if (fillW > 0) {
-                    canvas.fill(15, 93, 15 + fillW, 101, 0xFF36D988);
-                    canvas.fill(15, 93, 15 + fillW, 95, 0xFF72FFB8);
+                    canvas.fill(16, 101, 16 + fillW, 111, 0xFF36D988);
+                    canvas.fill(16, 101, 16 + fillW, 103, 0xFF72FFB8);
                 }
             } else if (desire != null) {
                 String pType = JsonLite.getString(desire, "projectType", "SMALL_COTTAGE").toLowerCase(Locale.ROOT);
@@ -890,7 +901,8 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                         auto ? "gui.mnera.hub.auto_short.on" : "gui.mnera.hub.auto_short.off"
                 ).getString();
                 String header = pName.getString() + " (" + budget + " UC) " + autoTxt;
-                MneraTheme.drawFitString(canvas, header, 14, 78, 219, 0.58F, 0xFFFFE066);
+                MneraTheme.drawFitString(canvas, header, 15, 85, 204, 0.68F, 0xFFFFE066);
+                MneraTheme.drawRightFitString(canvas, pauseText, 316, 85, 96, 0.62F, paused ? 0xFFFF8866 : 0xFF7BE89A);
                 Map<String, Object> req = JsonLite.asObject(desire.get("required"));
                 Map<String, Object> del = JsonLite.asObject(desire.get("delivered"));
                 for (MaterialCell cell : layoutExpansionMaterials(req)) {
@@ -904,7 +916,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                             cell.x() + 18,
                             cell.y() + 4,
                             cell.textW(),
-                            0.50F,
+                            0.58F,
                             have >= need ? MneraTheme.MINT_TEXT : 0xFFFFCC66
                     );
                 }
@@ -912,29 +924,23 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 MneraTheme.drawFitString(
                         canvas,
                         Component.translatable("gui.mnera.expansion.none").getString(),
-                        14, 86, 219, 0.60F, MneraTheme.MUTED_TEXT
+                        15, 96, 301, 0.72F, MneraTheme.MUTED_TEXT
                 );
+                MneraTheme.drawFitString(canvas, pauseText, 15, 114, 301, 0.68F, paused ? 0xFFFF8866 : 0xFF7BE89A);
             }
-
-            boolean paused = JsonLite.getBoolean(snap, "expansionPaused", false);
-            MneraTheme.drawFitString(
-                    canvas,
-                    Component.translatable(paused ? "gui.mnera.expansion.pause.on" : "gui.mnera.expansion.pause.off").getString(),
-                    14, 106, 219, 0.56F, paused ? 0xFFFF8866 : 0xFF7BE89A
-            );
         } else if (growthSubTab == 1) {
             paintAidSubTab(canvas, snap, pmx, pmy);
         } else {
-            // Settings & Nearby Logistics framed card (10..237, 81..113)
-            canvas.fill(10, 81, 237, 113, 0xFF0E1824);
-            canvas.outline(10, 81, 227, 32, 0xFF2B445E);
+            // Settings & Nearby Logistics framed card (11..320, 90..126)
+            canvas.fill(11, 90, 320, 126, 0xFF0E1824);
+            canvas.outline(11, 90, 309, 36, 0xFF2B445E);
 
             int minR = JsonLite.getInt(snap, "minRadius", 16);
             int maxR = JsonLite.getInt(snap, "maxRadius", 64);
             MneraTheme.drawFitString(
                     canvas,
                     Component.translatable("gui.mnera.expansion.radius", minR, maxR).getString(),
-                    14, 84, 219, 0.60F, 0xFFAEC8E0
+                    16, 94, 300, 0.72F, 0xFFAEC8E0
             );
 
             List<Object> stations = JsonLite.asArray(snap.get("treraStations"));
@@ -945,7 +951,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             MneraTheme.drawFitString(
                     canvas,
                     Component.translatable("gui.mnera.terminal.trera_nearby", treraSummary).getString(),
-                    14, 94, 219, 0.58F, 0xFF64E8FF
+                    16, 105, 300, 0.70F, 0xFF64E8FF
             );
 
             boolean canManage = JsonLite.getBoolean(snap, "canManage", false);
@@ -953,7 +959,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 MneraTheme.drawFitString(
                         canvas,
                         Component.translatable("status.mnera.hub.not_owner").getString(),
-                        14, 104, 219, 0.56F, 0xFFFF8866
+                        16, 116, 300, 0.68F, 0xFFFF8866
                 );
             }
         }
@@ -961,9 +967,9 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
     private void paintAidSubTab(ScreenCanvas canvas, Map<String, Object> snap, int pmx, int pmy) {
         Map<String, Object> spec = selectedWorkplace(snap);
-        // Profession display box (24..106, 63..77)
-        canvas.fill(24, 63, 106, 77, 0xFF101E2E);
-        canvas.outline(24, 63, 82, 14, 0xFF3E6F9E);
+        // Profession display box (29..147, 68..84, height 16px cleanly encloses 16x16 icon!)
+        canvas.fill(29, 68, 147, 84, 0xFF101E2E);
+        canvas.outline(29, 68, 118, 16, 0xFF3E6F9E);
         if (spec != null) {
             String wsBlockId = JsonLite.getString(spec, "workstationBlockId", "");
             String profId = JsonLite.getString(spec, "professionId", "");
@@ -971,10 +977,10 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             String fallback = JsonLite.getString(spec, "displayNameFallback", "");
             ItemStack wsStack = MneraNative.stack(wsBlockId, 1);
             if (!wsStack.isEmpty()) {
-                canvas.drawItem(wsStack, 25, 62);
+                canvas.drawItem(wsStack, 30, 68);
             }
             String profLabel = localizedProfessionName(arch, profId, fallback);
-            MneraTheme.drawFitString(canvas, profLabel, 43, 66, 61, 0.56F, MneraTheme.ICE_WHITE);
+            MneraTheme.drawFitString(canvas, profLabel, 49, 72, 94, 0.68F, MneraTheme.ICE_WHITE);
 
             long cost = aidLarge
                     ? JsonLite.getLong(spec, "costLargeUc", 0L)
@@ -983,7 +989,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                     ? JsonLite.getBoolean(spec, "largeUnlocked", false)
                     : JsonLite.getBoolean(spec, "smallUnlocked", true);
             String costLine = Component.translatable("gui.mnera.aid.cost", cost).getString();
-            MneraTheme.drawFitString(canvas, costLine, 10, 79, 102, 0.56F, unlocked ? MneraTheme.GOLD_TEXT : 0xFFFF7766);
+            MneraTheme.drawFitString(canvas, costLine, 11, 87, 148, 0.68F, unlocked ? MneraTheme.GOLD_TEXT : 0xFFFF7766);
         }
 
         double gatherMult = JsonLite.getDouble(snap, "gatherSpeedMult", 1.0);
@@ -993,7 +999,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 String.format(Locale.ROOT, "%.2f", gatherMult),
                 unemployed
         ).getString();
-        MneraTheme.drawFitString(canvas, rateLine, 114, 79, 122, 0.56F, MneraTheme.CYAN_TEXT);
+        MneraTheme.drawFitString(canvas, rateLine, 164, 87, 156, 0.68F, MneraTheme.CYAN_TEXT);
 
         boolean bonusActive = JsonLite.getBoolean(snap, "bonusActive", false);
         int qtyPct = JsonLite.getInt(snap, "qtyBonusPct", 0);
@@ -1001,18 +1007,18 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         String bonusLine = bonusActive
                 ? Component.translatable("gui.mnera.aid.bonus_active", qtyPct).getString()
                 : Component.translatable("gui.mnera.aid.bonus_inactive", thresholdPct).getString();
-        MneraTheme.drawFitString(canvas, bonusLine, 10, 88, 152, 0.52F, bonusActive ? MneraTheme.MINT_TEXT : 0xFF9BB4CC);
+        MneraTheme.drawFitString(canvas, bonusLine, 11, 97, 222, 0.62F, bonusActive ? MneraTheme.MINT_TEXT : 0xFF9BB4CC);
 
         List<Map<String, Object>> queue = aidProjects(snap);
         int maxQueue = Math.max(1, JsonLite.getInt(snap, "maxAidQueue", 3));
         String qHeader = Component.translatable("gui.mnera.aid.queue_header", queue.size(), maxQueue).getString();
-        MneraTheme.drawRightFitString(canvas, qHeader, 236, 88, 72, 0.56F, MneraTheme.GOLD_TEXT);
+        MneraTheme.drawRightFitString(canvas, qHeader, 320, 97, 84, 0.68F, MneraTheme.GOLD_TEXT);
 
         if (queue.isEmpty()) {
             MneraTheme.drawCenteredFitString(
                     canvas,
                     Component.translatable("gui.mnera.aid.queue_empty").getString(),
-                    14, 100, 218, 28, 0.65F, MneraTheme.MUTED_TEXT
+                    16, 110, 300, 32, 0.75F, MneraTheme.MUTED_TEXT
             );
             return;
         }
@@ -1020,7 +1026,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         int shown = Math.min(3, queue.size());
         for (int i = 0; i < shown; i++) {
             Map<String, Object> proj = queue.get(i);
-            int ry = 97 + i * 12;
+            int ry = 107 + i * 13; // 107, 120, 133 (height 12px -> bottom 145)
             String status = JsonLite.getString(proj, "status", "COLLECTING");
             int pct = Math.max(0, Math.min(100, JsonLite.getInt(proj, "progressPct", 0)));
             boolean canCancel = JsonLite.getBoolean(proj, "canCancel", false);
@@ -1036,28 +1042,28 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                     : ("NO_SITE".equals(status) ? 0xFF2B1C16 : 0xFF14212E);
             int border = "BUILDING".equals(status) ? 0xFF4BE2FF
                     : ("NO_SITE".equals(status) ? 0xFFFF8855 : 0xFF395E84);
-            canvas.fill(10, ry, 236, ry + 11, bg);
-            canvas.outline(10, ry, 226, 11, border);
+            canvas.fill(11, ry, 320, ry + 12, bg);
+            canvas.outline(11, ry, 309, 12, border);
 
-            int barMaxW = canCancel ? 180 : 224;
+            int barMaxW = canCancel ? 248 : 307;
             int barW = (int) Math.round(barMaxW * pct / 100.0);
             if (barW > 0) {
                 int barColor = "BUILDING".equals(status) ? 0xFF39D98A : 0xFF4CA8FF;
-                canvas.fill(11, ry + 9, 11 + barW, ry + 10, barColor);
+                canvas.fill(12, ry + 10, 12 + barW, ry + 11, barColor);
             }
 
-            MneraTheme.drawFitString(canvas, profName + " [" + sizeShort + "]", 13, ry + 1, 92, 0.54F, MneraTheme.ICE_WHITE);
+            MneraTheme.drawFitString(canvas, profName + " [" + sizeShort + "]", 14, ry + 2, 126, 0.65F, MneraTheme.ICE_WHITE);
             MneraTheme.drawFitString(
                     canvas,
                     aidStatusText(status, pct),
-                    107, ry + 1, canCancel ? 83 : 126, 0.54F,
+                    142, ry + 2, canCancel ? 116 : 174, 0.65F,
                     "NO_SITE".equals(status) ? 0xFFFFAA66 : ("BUILDING".equals(status) ? MneraTheme.MINT_TEXT : 0xFFFFDF7F)
             );
 
             if (canCancel) {
-                boolean hoverCancel = pmx >= 192 && pmx < 235 && pmy >= ry + 1 && pmy < ry + 10;
+                boolean hoverCancel = pmx >= 262 && pmx < 318 && pmy >= ry + 1 && pmy < ry + 11;
                 MneraTheme.drawBevelButtonBox(
-                        canvas, 192, ry + 1, 43, 9,
+                        canvas, 262, ry + 1, 56, 10,
                         MneraTheme.ButtonStyle.HUB_DANGER, true, hoverCancel,
                         Component.translatable("gui.mnera.aid.cancel_btn").getString()
                 );
@@ -1066,7 +1072,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
     }
 
     private void paintStatusLcd(ScreenCanvas canvas, Map<String, Object> snap) {
-        // Bottom-right Status LCD (179, 166, 61x49) — gilded top hairline baked at y=167..168
+        // Bottom-right Status LCD (183, 176, 140x53) — gilded top hairline baked at y=177..178
         long bankBal = JsonLite.getLong(snap, "playerBankBalance", 0L);
         int inUsed = JsonLite.getInt(snap, "inboundUsed", 0);
         int outUsed = JsonLite.getInt(snap, "outboundUsed", 0);
@@ -1089,11 +1095,11 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 cl ? 0xFF5EFFDB : 0xFF728699
         };
         for (int i = 0; i < rows.length; i++) {
-            int ry = 170 + i * 9;
+            int ry = 181 + i * 9;
             if (i > 0) {
-                canvas.fill(181, ry - 1, 238, ry, 0xFF172536);
+                canvas.fill(185, ry - 1, 321, ry, 0xFF172536);
             }
-            MneraTheme.drawFitString(canvas, rows[i], 182, ry, 55, 0.56F, colors[i]);
+            MneraTheme.drawFitString(canvas, rows[i], 187, ry, 132, 0.75F, colors[i]);
         }
     }
 
@@ -1106,7 +1112,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             List<Map<String, Object>> orders = filteredOrders();
             int start = orderPage * ORDERS_PER_PAGE;
             for (int i = 0; i < ORDERS_PER_PAGE && start + i < orders.size(); i++) {
-                int rowY = 65 + i * 23;
+                int rowY = 68 + i * 26;
                 Map<String, Object> o = orders.get(start + i);
                 String orderId = JsonLite.getString(o, "id", "");
                 boolean villageSells = "VILLAGE_SELLS".equals(JsonLite.getString(o, "side", ""));
@@ -1115,13 +1121,13 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                 boolean done = fulfilled >= totalQty;
 
                 // Auto-Fulfill toggle ONLY active on Village Buy Orders!
-                if (!villageSells && pmx >= 168 && pmx < 182 && pmy >= rowY + 3 && pmy < rowY + 17) {
+                if (!villageSells && pmx >= 226 && pmx < 240 && pmy >= rowY + 4 && pmy < rowY + 18) {
                     Map<String, Object> args = viewArgs();
                     args.put("orderId", orderId);
                     sendAction("TOGGLE_ORDER_AUTO", args);
                     return true;
                 }
-                if (!done && pmx >= 184 && pmx < 235 && pmy >= rowY + 3 && pmy < rowY + 17) {
+                if (!done && pmx >= 244 && pmx < 316 && pmy >= rowY + 4 && pmy < rowY + 19) {
                     int chosenQty = shift ? 64 : QTY_PRESETS[qtyPresetIdx];
                     Map<String, Object> args = viewArgs();
                     args.put("orderId", orderId);
@@ -1133,11 +1139,11 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             }
         } else if (activeTab == 1) {
             List<Object> slots = JsonLite.asArray(menu.snapshot().get("whSlots"));
-            for (int idx = 0; idx < 36; idx++) {
-                int row = idx / 12;
-                int col = idx % 12;
-                int sx = 16 + col * 18;
-                int sy = 67 + row * 20;
+            for (int idx = 0; idx < WH_PAGE_SIZE; idx++) {
+                int row = idx / WH_COLS;
+                int col = idx % WH_COLS;
+                int sx = WH_GRID_X + col * 18;
+                int sy = WH_GRID_Y + row * WH_ROW_STEP;
                 if (pmx >= sx && pmx < sx + 18 && pmy >= sy && pmy < sy + 18) {
                     int absSlot = -1;
                     if (slots != null && idx < slots.size()) {
@@ -1159,10 +1165,10 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             List<Map<String, Object>> queue = aidProjects(menu.snapshot());
             int shown = Math.min(3, queue.size());
             for (int i = 0; i < shown; i++) {
-                int ry = 97 + i * 12;
+                int ry = 107 + i * 13;
                 Map<String, Object> proj = queue.get(i);
                 if (JsonLite.getBoolean(proj, "canCancel", false)
-                        && pmx >= 192 && pmx < 235 && pmy >= ry + 1 && pmy < ry + 10) {
+                        && pmx >= 262 && pmx < 318 && pmy >= ry + 1 && pmy < ry + 11) {
                     String projId = JsonLite.getString(proj, "projectId", "");
                     if (!projId.isEmpty()) {
                         Map<String, Object> args = viewArgs();
@@ -1193,17 +1199,17 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             List<Map<String, Object>> orders = filteredOrders();
             int start = orderPage * ORDERS_PER_PAGE;
             for (int i = 0; i < ORDERS_PER_PAGE && start + i < orders.size(); i++) {
-                int rowY = 65 + i * 23;
+                int rowY = 68 + i * 26;
                 Map<String, Object> o = orders.get(start + i);
                 boolean villageSells = "VILLAGE_SELLS".equals(JsonLite.getString(o, "side", ""));
-                if (!villageSells && pmx >= 168 && pmx < 182 && pmy >= rowY + 3 && pmy < rowY + 17) {
+                if (!villageSells && pmx >= 226 && pmx < 240 && pmy >= rowY + 4 && pmy < rowY + 18) {
                     boolean auto = JsonLite.getBoolean(o, "autoFulfill", false);
                     canvas.drawTooltip(List.of(Component.translatable(
                             auto ? "gui.mnera.hub.auto_fulfill.on" : "gui.mnera.hub.auto_fulfill.off"
                     )), mouseX, mouseY);
                     return;
                 }
-                if (pmx >= 14 && pmx < 30 && pmy >= rowY + 2 && pmy < rowY + 18) {
+                if (pmx >= 15 && pmx < 31 && pmy >= rowY + 4 && pmy < rowY + 20) {
                     String itemId = JsonLite.getString(o, "itemId", "");
                     String ench = JsonLite.getString(o, "enchantSpec", "");
                     String optTag = JsonLite.getString(o, "optionalTag", "");
@@ -1226,11 +1232,11 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         // 2. Warehouse slot hover tooltips
         if (activeTab == 1) {
             List<Object> slots = JsonLite.asArray(snap.get("whSlots"));
-            for (int idx = 0; idx < 36; idx++) {
-                int row = idx / 12;
-                int col = idx % 12;
-                int sx = 16 + col * 18;
-                int sy = 67 + row * 20;
+            for (int idx = 0; idx < WH_PAGE_SIZE; idx++) {
+                int row = idx / WH_COLS;
+                int col = idx % WH_COLS;
+                int sx = WH_GRID_X + col * 18;
+                int sy = WH_GRID_Y + row * WH_ROW_STEP;
                 if (pmx >= sx && pmx < sx + 18 && pmy >= sy && pmy < sy + 18) {
                     if (slots != null && idx < slots.size()) {
                         Map<String, Object> sm = JsonLite.asObject(slots.get(idx));
@@ -1283,7 +1289,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         if (activeTab == 3 && growthSubTab == 1) {
             Map<String, Object> spec = selectedWorkplace(snap);
             if (spec != null && JsonLite.getBoolean(spec, "aidLimitReached", false)
-                    && pmx >= 186 && pmx < 236 && pmy >= 63 && pmy < 77) {
+                    && pmx >= 257 && pmx < 320 && pmy >= 68 && pmy < 84) {
                 int aidMax = JsonLite.getInt(spec, "aidMax", WorkplaceCatalog.MAX_AID_BUILDS_PER_PROFESSION);
                 canvas.drawTooltip(
                         List.of(Component.translatable("status.mnera.aid.profession_limit", aidMax)
@@ -1295,8 +1301,8 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             List<Map<String, Object>> queue = aidProjects(snap);
             int shown = Math.min(3, queue.size());
             for (int i = 0; i < shown; i++) {
-                int ry = 97 + i * 12;
-                if (pmx >= 10 && pmx < 192 && pmy >= ry && pmy < ry + 11) {
+                int ry = 107 + i * 13;
+                if (pmx >= 11 && pmx < 262 && pmy >= ry && pmy < ry + 12) {
                     List<Component> tip = buildAidMaterialsTooltip(queue.get(i));
                     if (!tip.isEmpty()) {
                         canvas.drawTooltip(tip, mouseX, mouseY);
@@ -1319,7 +1325,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
         // 6. Banner Weekly Calendar countdown tooltip
         if (!JsonLite.getBoolean(snap, "depopPaused", false)
-                && pmx >= 133 && pmx < 190 && pmy >= 33 && pmy < 45) {
+                && pmx >= 199 && pmx < 270 && pmy >= 33 && pmy < 45) {
             long refreshRem = liveRefreshRemaining(snap);
             List<Component> lines = new ArrayList<>();
             lines.add(Component.translatable(
@@ -1337,7 +1343,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
         // 7. Banner Population / Unemployment & Bonus tooltip
         if (!JsonLite.getBoolean(snap, "depopPaused", false)
-                && pmx >= 30 && pmx < 132 && pmy >= 33 && pmy < 45) {
+                && pmx >= 32 && pmx < 196 && pmy >= 33 && pmy < 45) {
             int unempPct = JsonLite.getInt(snap, "unemploymentPct", 0);
             int unempCount = JsonLite.getInt(snap, "unemployedCount", 0);
             int workforce = JsonLite.getInt(snap, "workforceCount", 0);
@@ -1359,7 +1365,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
         // 8. Banner Season badge tooltip (only when a season mod is active)
         String bannerSeason = JsonLite.getString(snap, "season", "NONE");
-        if (MneraTheme.hubSeasonU(bannerSeason) >= 0 && pmx >= 192 && pmx < 204 && pmy >= 27 && pmy < 39) {
+        if (MneraTheme.hubSeasonU(bannerSeason) >= 0 && pmx >= 274 && pmx < 286 && pmy >= 27 && pmy < 39) {
             canvas.drawTooltip(List.of(Component.translatable(
                     "gui.mnera.hub.season_tooltip",
                     Component.translatable("season.mnera." + bannerSeason.toLowerCase(Locale.ROOT))
@@ -1368,7 +1374,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         }
 
         // 9. Banner CPI trend arrow tooltip
-        if (pmx >= 207 && pmx < 217 && pmy >= 28 && pmy < 38) {
+        if (pmx >= 289 && pmx < 299 && pmy >= 28 && pmy < 38) {
             double cpi = JsonLite.getDouble(snap, "cpi", 1.0);
             String infl = JsonLite.getString(snap, "inflationState", "STABLE").toLowerCase(Locale.ROOT);
             canvas.drawTooltip(List.of(
@@ -1380,7 +1386,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         }
 
         // 10. Banner Chunk-Loader badge tooltip
-        if (pmx >= 220 && pmx < 236 && pmy >= 25 && pmy < 41) {
+        if (pmx >= 303 && pmx < 319 && pmy >= 25 && pmy < 41) {
             boolean cl = JsonLite.getBoolean(snap, "chunkLoaderActive", false);
             canvas.drawTooltip(List.of(Component.translatable(
                     cl ? "gui.mnera.hub.chunk_loader.active" : "gui.mnera.hub.chunk_loader.inactive"
@@ -1454,34 +1460,25 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         int count = req.size();
         List<MaterialCell> cells = new ArrayList<>(count);
         if (count <= 6) {
-            int step;
-            int textW;
-            if (count <= 4) {
-                step = 55;
-                textW = 35;
-            } else if (count == 5) {
-                step = 44;
-                textW = 24;
-            } else {
-                step = Math.max(36, 220 / count);
-                textW = Math.max(18, step - 19);
-            }
+            int step = Math.max(46, Math.min(72, 300 / Math.max(1, count)));
+            int textW = Math.max(24, step - 20);
             int idx = 0;
             for (String itemId : req.keySet()) {
-                int x = 14 + idx * step;
-                cells.add(new MaterialCell(itemId, x, 89, textW, Math.min(step - 1, 18 + textW)));
+                int x = 15 + idx * step;
+                cells.add(new MaterialCell(itemId, x, 100, textW, Math.min(step - 2, 18 + textW)));
                 idx++;
             }
         } else {
             int perRow = (count + 1) / 2;
-            int step = Math.max(36, 220 / Math.min(6, perRow));
-            int textW = Math.max(18, step - 19);
+            int step = Math.max(44, Math.min(62, 300 / Math.max(1, perRow)));
+            int textW = Math.max(22, step - 20);
             int idx = 0;
             for (String itemId : req.keySet()) {
                 int col = idx % perRow;
-                int y = (idx < perRow) ? 87 : 98;
-                int x = 14 + col * step;
-                cells.add(new MaterialCell(itemId, x, y, textW, Math.min(step - 1, 18 + textW)));
+                // Strictly non-overlapping 16px rows inside card y=84..128 (y=94..110 and y=111..127)
+                int y = (idx < perRow) ? 94 : 111;
+                int x = 15 + col * step;
+                cells.add(new MaterialCell(itemId, x, y, textW, Math.min(step - 2, 18 + textW)));
                 idx++;
             }
         }

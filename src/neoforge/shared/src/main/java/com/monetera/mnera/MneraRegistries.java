@@ -116,7 +116,7 @@ public final class MneraRegistries {
             props -> new MneraTooltipBlockItem(
                     MINT_MACHINE_BLOCK.get(),
                     props,
-                    List.of()
+                    List.of("tooltip.mnera.electrical.lv")
             ),
             Item.Properties::new
     );
@@ -127,7 +127,7 @@ public final class MneraRegistries {
             props -> new MneraTooltipBlockItem(
                     ATM_MACHINE_BLOCK.get(),
                     props,
-                    List.of()
+                    List.of("tooltip.mnera.electrical.lv")
             ),
             Item.Properties::new
     );

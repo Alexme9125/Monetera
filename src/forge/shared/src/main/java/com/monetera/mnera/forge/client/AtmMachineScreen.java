@@ -28,17 +28,20 @@ import net.minecraft.world.entity.player.Inventory;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Forge 1.19.2 screen for {@code mnera:atm_machine} matching {@code gui/atm_machine.png} (220x214).
- * Supports Personal/Company banking, denomination withdrawal, transfers, transaction log, and
- * pluggable declarative {@link com.monetera.mnera.api.service.CommercialServiceModule} services.
+ * Forge screen for {@code mnera:atm_machine} matching {@code gui/atm_machine.png} (328x234 in a
+ * 512x256 Machinera-styled brushed-steel atlas). Unified layout with NeoForge: generous hardware
+ * buttons that never scroll or clip in zh_cn or en_us.
  */
 public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
 
     private static final ResourceLocation TEXTURE = MneraIds.id("textures/gui/atm_machine.png");
+    private static final int TEX_W = MneraUiWidgets.ATM_TEX_W;
+    private static final int TEX_H = MneraUiWidgets.ATM_TEX_H;
     private static final int TAB_LOG = 0;
     private static final int TAB_COMPANY = 1;
     private static final int TAB_TRANSFER = 2;
     private static final int TAB_SERVICES = 3;
+    private static final int LOG_ROWS_PER_PAGE = 5;
     private static final int MAX_SVC_INPUTS = 2;
     private static final int MAX_SVC_BUTTONS = 2;
 
@@ -50,8 +53,7 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
     private EditBox amountBox;
     private EditBox targetBox;
     private MneraUiWidgets.CompactButton denomBtn;
-    private MneraUiWidgets.CompactButton modeBtn;
-    private MneraUiWidgets.CompactButton companyPanelBtn;
+    private MneraUiWidgets.CompactButton switchAcctBtn;
 
     // Right LCD 4-tab switcher (Log / Company / Transfer / Services)
     private MneraUiWidgets.CompactButton tabLogBtn;
@@ -85,52 +87,71 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
 
     public AtmMachineScreen(AtmMachineMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
-        this.imageWidth = 220;
-        this.imageHeight = 214;
-        this.titleLabelX = 8;
+        this.imageWidth = 328;
+        this.imageHeight = 234;
+        this.titleLabelX = 12;
         this.titleLabelY = 6;
-        this.inventoryLabelX = 29;
-        this.inventoryLabelY = 122;
+        this.inventoryLabelX = 83;
+        this.inventoryLabelY = 144;
     }
 
     @Override
     protected void init() {
         super.init();
+        this.titleLabelX = Math.max(8, (imageWidth - font.width(title)) / 2);
 
-        // Controls panel (35, 56, 72x68)
-        amountBox = new EditBox(font, leftPos + 37, topPos + 58, 68, 11, Component.translatable("gui.mnera.atm.amount_placeholder"));
+        // Top LCD quick account switcher (246, 24, 66x16)
+        switchAcctBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
+                leftPos + 246, topPos + 24, 66, 16,
+                Component.translatable("gui.mnera.atm.btn.switch_acct"),
+                btn -> toggleSettlementMode(),
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
+        ));
+
+        // Left Controls Bay (32, 50, 94x86)
+        amountBox = new EditBox(
+                font, leftPos + 35, topPos + 54, 88, 14,
+                Component.translatable("gui.mnera.atm.amount_placeholder")
+        );
         amountBox.setMaxLength(12);
         amountBox.setValue("100");
         addRenderableWidget(amountBox);
 
-        targetBox = new EditBox(font, leftPos + 37, topPos + 71, 68, 11, Component.translatable("gui.mnera.atm.recipient_placeholder"));
-        targetBox.setMaxLength(32);
-        addRenderableWidget(targetBox);
-
-        // Row 1: Deposit / Deposit All / Withdraw (100% localized)
+        // Row 2: Deposit & Deposit All
         addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 36, topPos + 84, 22, 12, Component.translatable("gui.mnera.atm.btn.deposit_short"),
-                btn -> sendAction(C2SAtmActionPacket.Action.DEPOSIT_SLOT, 0L, "")
+                leftPos + 35, topPos + 71, 48, 15,
+                Component.translatable("gui.mnera.atm.deposit"),
+                btn -> sendAction(C2SAtmActionPacket.Action.DEPOSIT_SLOT, 0L, ""),
+                MneraUiWidgets.ButtonTheme.ATM_PRIMARY
         ));
         addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 59, topPos + 84, 22, 12, Component.translatable("gui.mnera.atm.btn.deposit_all_short"),
-                btn -> sendAction(C2SAtmActionPacket.Action.DEPOSIT_ALL, 0L, "")
-        ));
-        addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 82, topPos + 84, 24, 12, Component.translatable("gui.mnera.atm.btn.withdraw_short"),
-                btn -> sendAction(C2SAtmActionPacket.Action.WITHDRAW_AMOUNT, parseAmount(100L), "")
+                leftPos + 85, topPos + 71, 38, 15,
+                Component.translatable("gui.mnera.atm.btn.deposit_all_short"),
+                btn -> sendAction(C2SAtmActionPacket.Action.DEPOSIT_ALL, 0L, ""),
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
 
-        // Row 2: Denomination picker & exact withdraw
+        // Row 3: Withdraw Amount
         addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 36, topPos + 97, 11, 12, Component.translatable("gui.mnera.prev"),
+                leftPos + 35, topPos + 89, 88, 15,
+                Component.translatable("gui.mnera.atm.withdraw"),
+                btn -> sendAction(C2SAtmActionPacket.Action.WITHDRAW_AMOUNT, parseAmount(100L), ""),
+                MneraUiWidgets.ButtonTheme.ATM_PRIMARY
+        ));
+
+        // Row 4: Denomination picker & exact withdraw
+        addRenderableWidget(new MneraUiWidgets.CompactButton(
+                leftPos + 35, topPos + 107, 16, 15,
+                Component.translatable("gui.mnera.prev"),
                 btn -> {
                     selectedDenomIndex = Math.floorMod(selectedDenomIndex - 1, CurrencyDenomination.values().length);
                     updateButtonLabels();
-                }
+                },
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
         denomBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 48, topPos + 97, 46, 12, Component.translatable("gui.mnera.atm.withdraw_denom", 100),
+                leftPos + 53, topPos + 107, 52, 15,
+                Component.literal(CurrencyDenomination.values()[selectedDenomIndex].value() + "x"),
                 btn -> {
                     CurrencyDenomination denom = CurrencyDenomination.values()[selectedDenomIndex];
                     long raw = parseAmount(1L);
@@ -141,91 +162,111 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
                     MneraForgeNetwork.sendToServer(new C2SAtmActionPacket(
                             menu.getAtmPos(), C2SAtmActionPacket.Action.WITHDRAW_DENOM, cnt, selectedDenomIndex, "", ""
                     ));
-                }
+                },
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
         addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 95, topPos + 97, 11, 12, Component.translatable("gui.mnera.next"),
+                leftPos + 107, topPos + 107, 16, 15,
+                Component.translatable("gui.mnera.next"),
                 btn -> {
                     selectedDenomIndex = Math.floorMod(selectedDenomIndex + 1, CurrencyDenomination.values().length);
                     updateButtonLabels();
-                }
+                },
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
 
-        // Row 3: Transfer / Personal-Company switch / Company quick-jump
-        addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 36, topPos + 110, 23, 12, Component.translatable("gui.mnera.atm.btn.send"),
-                btn -> sendAction(C2SAtmActionPacket.Action.TRANSFER, parseAmount(0L), targetBox.getValue())
-        ));
-        modeBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 60, topPos + 110, 26, 12, Component.translatable("gui.mnera.atm.btn.switch_acct"),
-                btn -> toggleSettlementMode()
-        ));
-        companyPanelBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 87, topPos + 110, 19, 12, Component.translatable("gui.mnera.atm.btn.company"),
-                btn -> switchRightTab(rightTab == TAB_COMPANY ? TAB_LOG : TAB_COMPANY)
-        ));
-
-        // Right LCD (111, 56, 75x68) 4-tab bar: Log / Company / Send / Services
+        // Right LCD (130, 50, 162x86) 4-tab strip: Log / Company / Transfer / Services
         tabLogBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 112, topPos + 57, 18, 11, Component.translatable("gui.mnera.atm.btn.log"),
-                btn -> switchRightTab(TAB_LOG)
+                leftPos + 131, topPos + 51, 33, 15,
+                Component.translatable("gui.mnera.atm.btn.log"),
+                btn -> switchRightTab(TAB_LOG),
+                MneraUiWidgets.ButtonTheme.ATM_TAB
         ));
         tabCompanyBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 131, topPos + 57, 18, 11, Component.translatable("gui.mnera.atm.btn.company"),
-                btn -> switchRightTab(TAB_COMPANY)
+                leftPos + 165, topPos + 51, 37, 15,
+                Component.translatable("gui.mnera.atm.btn.company"),
+                btn -> switchRightTab(TAB_COMPANY),
+                MneraUiWidgets.ButtonTheme.ATM_TAB
         ));
         tabTransferBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 150, topPos + 57, 18, 11, Component.translatable("gui.mnera.atm.btn.send"),
-                btn -> switchRightTab(TAB_TRANSFER)
+                leftPos + 203, topPos + 51, 36, 15,
+                Component.translatable("gui.mnera.atm.btn.send"),
+                btn -> switchRightTab(TAB_TRANSFER),
+                MneraUiWidgets.ButtonTheme.ATM_TAB
         ));
         tabServicesBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 169, topPos + 57, 17, 11,
-                MneraUiWidgets.translatableOrFallback("gui.mnera.services.tab_short", "Svc"),
-                btn -> switchRightTab(TAB_SERVICES)
+                leftPos + 240, topPos + 51, 50, 15,
+                Component.translatable("gui.mnera.atm.btn.services"),
+                btn -> switchRightTab(TAB_SERVICES),
+                MneraUiWidgets.ButtonTheme.ATM_TAB
         ));
+
+        // Shared input box for Company (y=71) & Transfer (y=81) inside Right LCD
+        targetBox = new EditBox(
+                font, leftPos + 134, topPos + 71, 152, 14,
+                Component.translatable("gui.mnera.atm.recipient_placeholder")
+        );
+        targetBox.setMaxLength(32);
+        addRenderableWidget(targetBox);
 
         // Tab 0 (Log): pagination
         logPrevBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 157, topPos + 111, 12, 11, Component.translatable("gui.mnera.prev"),
-                btn -> logPage = Math.max(0, logPage - 1)
+                leftPos + 135, topPos + 120, 22, 13,
+                Component.translatable("gui.mnera.atm.btn.up"),
+                btn -> logPage = Math.max(0, logPage - 1),
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
         logNextBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 171, topPos + 111, 12, 11, Component.translatable("gui.mnera.next"),
-                btn -> logPage = Math.min(5, logPage + 1)
+                leftPos + 160, topPos + 120, 22, 13,
+                Component.translatable("gui.mnera.atm.btn.down"),
+                btn -> logPage = Math.min(20, logPage + 1),
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
 
         // Tab 1 (Company): create / join / leave
         createCoBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 114, topPos + 72, 69, 12, Component.translatable("gui.mnera.account.create_company"),
-                btn -> sendAction(C2SAtmActionPacket.Action.CREATE_COMPANY, 0L, targetBox.getValue())
+                leftPos + 134, topPos + 88, 74, 15,
+                Component.translatable("gui.mnera.atm.btn.new_company"),
+                btn -> sendAction(C2SAtmActionPacket.Action.CREATE_COMPANY, 0L, targetBox.getValue()),
+                MneraUiWidgets.ButtonTheme.ATM_PRIMARY
         ));
         joinCoBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 114, topPos + 86, 69, 12, Component.translatable("gui.mnera.account.join_company"),
-                btn -> sendAction(C2SAtmActionPacket.Action.JOIN_COMPANY, 0L, targetBox.getValue())
+                leftPos + 212, topPos + 88, 74, 15,
+                Component.translatable("gui.mnera.atm.btn.join_company"),
+                btn -> sendAction(C2SAtmActionPacket.Action.JOIN_COMPANY, 0L, targetBox.getValue()),
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
         leaveCoBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 114, topPos + 100, 69, 12, Component.translatable("gui.mnera.account.leave_company"),
-                btn -> sendAction(C2SAtmActionPacket.Action.LEAVE_COMPANY, 0L, sync == null ? "" : sync.activeCompanyId)
+                leftPos + 134, topPos + 106, 152, 15,
+                Component.translatable("gui.mnera.atm.btn.leave_company"),
+                btn -> sendAction(C2SAtmActionPacket.Action.LEAVE_COMPANY, 0L, sync == null ? "" : sync.activeCompanyId),
+                MneraUiWidgets.ButtonTheme.ATM_DANGER
         ));
 
         // Tab 2 (Transfer): confirm transfer CTA
         transferConfirmBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 114, topPos + 98, 69, 13, Component.translatable("gui.mnera.atm.transfer"),
-                btn -> sendAction(C2SAtmActionPacket.Action.TRANSFER, parseAmount(0L), targetBox.getValue())
+                leftPos + 134, topPos + 99, 152, 16,
+                Component.translatable("gui.mnera.atm.transfer"),
+                btn -> sendAction(C2SAtmActionPacket.Action.TRANSFER, parseAmount(0L), targetBox.getValue()),
+                MneraUiWidgets.ButtonTheme.ATM_PRIMARY
         ));
 
         // Tab 3 (Services): service switcher + pooled inputs & declarative action buttons
         svcPrevBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 113, topPos + 70, 10, 10, Component.translatable("gui.mnera.prev"),
-                btn -> stepService(-1)
+                leftPos + 134, topPos + 69, 14, 12,
+                Component.translatable("gui.mnera.prev"),
+                btn -> stepService(-1),
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
         svcNextBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
-                leftPos + 174, topPos + 70, 10, 10, Component.translatable("gui.mnera.next"),
-                btn -> stepService(1)
+                leftPos + 274, topPos + 69, 14, 12,
+                Component.translatable("gui.mnera.next"),
+                btn -> stepService(1),
+                MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
         for (int i = 0; i < MAX_SVC_INPUTS; i++) {
             final int slot = i;
-            EditBox box = new EditBox(font, leftPos + 114, topPos + 97, 69, 11, Component.empty());
+            EditBox box = new EditBox(font, leftPos + 134, topPos + 104, 152, 12, Component.empty());
             box.setMaxLength(48);
             box.setResponder(val -> {
                 if (svcInputIds[slot] != null && !svcInputIds[slot].isEmpty()) {
@@ -238,8 +279,9 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
         for (int i = 0; i < MAX_SVC_BUTTONS; i++) {
             final int idx = i;
             MneraUiWidgets.CompactButton b = new MneraUiWidgets.CompactButton(
-                    leftPos + 114, topPos + 111, 69, 11, Component.empty(),
-                    btn -> invokeServiceButton(idx)
+                    leftPos + 134, topPos + 119, 152, 14, Component.empty(),
+                    btn -> invokeServiceButton(idx),
+                    MneraUiWidgets.ButtonTheme.ATM_STEEL
             );
             b.visible = false;
             svcButtons[i] = addRenderableWidget(b);
@@ -324,11 +366,10 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
                     svcInputs[i].setValue(initial);
                 }
                 svcFieldValues.putIfAbsent(spec.fieldId(), initial);
-                // Place inputs cleanly above the action button bar (y=111)
-                int iy = inputCount == 1 ? (topPos + 98) : (topPos + 85 + i * 13);
-                ForgeUiCompat.setX(svcInputs[i], leftPos + 114);
+                int iy = inputCount == 1 ? (topPos + 104) : (topPos + 90 + i * 14);
+                ForgeUiCompat.setX(svcInputs[i], leftPos + 134);
                 ForgeUiCompat.setY(svcInputs[i], iy);
-                svcInputs[i].setWidth(69);
+                svcInputs[i].setWidth(152);
             } else {
                 svcInputSpecs[i] = null;
                 svcInputIds[i] = null;
@@ -340,10 +381,10 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
             if (i < btnCount) {
                 ServiceButton spec = buttons.get(i);
                 svcButtonSpecs[i] = spec;
-                int bx = btnCount == 1 ? (leftPos + 114) : (leftPos + 114 + i * 35);
-                int bw = btnCount == 1 ? 69 : 34;
+                int bx = btnCount == 1 ? (leftPos + 134) : (leftPos + 134 + i * 78);
+                int bw = btnCount == 1 ? 152 : 74;
                 ForgeUiCompat.setX(svcButtons[i], bx);
-                ForgeUiCompat.setY(svcButtons[i], topPos + 111);
+                ForgeUiCompat.setY(svcButtons[i], topPos + 119);
                 svcButtons[i].setWidth(bw);
                 svcButtons[i].setMessage(Component.literal(MneraUiWidgets.resolveServiceText(spec.labelKey())));
                 svcButtons[i].active = spec.enabled();
@@ -376,9 +417,8 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
 
     private void updateButtonLabels() {
         CurrencyDenomination denom = CurrencyDenomination.values()[selectedDenomIndex];
-        denomBtn.setMessage(Component.translatable("gui.mnera.atm.withdraw_denom", denom.value()));
-        companyPanelBtn.setHighlighted(rightTab == TAB_COMPANY);
-        modeBtn.setHighlighted(sync != null && sync.companyMode);
+        denomBtn.setMessage(Component.literal(denom.value() + "x"));
+        switchAcctBtn.setHighlighted(sync != null && sync.companyMode);
 
         tabLogBtn.setHighlighted(rightTab == TAB_LOG);
         tabCompanyBtn.setHighlighted(rightTab == TAB_COMPANY);
@@ -387,6 +427,15 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
 
         logPrevBtn.visible = rightTab == TAB_LOG;
         logNextBtn.visible = rightTab == TAB_LOG;
+
+        boolean showTarget = rightTab == TAB_COMPANY || rightTab == TAB_TRANSFER;
+        targetBox.visible = showTarget;
+        if (showTarget) {
+            ForgeUiCompat.setX(targetBox, leftPos + 134);
+            ForgeUiCompat.setY(targetBox, topPos + (rightTab == TAB_COMPANY ? 71 : 81));
+        } else {
+            ForgeUiCompat.setEditBoxFocused(targetBox, false);
+        }
 
         createCoBtn.visible = rightTab == TAB_COMPANY;
         joinCoBtn.visible = rightTab == TAB_COMPANY;
@@ -436,12 +485,12 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
     }
 
     private static void applyButtonStyle(MneraUiWidgets.CompactButton btn, ServiceButton.ButtonStyle style) {
-        btn.setHighlighted(style == ServiceButton.ButtonStyle.PRIMARY || style == ServiceButton.ButtonStyle.SUCCESS);
+        btn.setHighlighted(false);
+        btn.clearAccentColor();
         switch (style) {
-            case PRIMARY -> btn.setAccentColor(0xFF245A92);
-            case SUCCESS -> btn.setAccentColor(0xFF1F6E42);
-            case DANGER -> btn.setAccentColor(0xFF8C252A);
-            case SECONDARY -> btn.clearAccentColor();
+            case PRIMARY, SUCCESS -> btn.setTheme(MneraUiWidgets.ButtonTheme.ATM_PRIMARY);
+            case DANGER -> btn.setTheme(MneraUiWidgets.ButtonTheme.ATM_DANGER);
+            case SECONDARY -> btn.setTheme(MneraUiWidgets.ButtonTheme.ATM_STEEL);
         }
     }
 
@@ -487,43 +536,44 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
 
     @Override
     protected void renderBgUi(ForgeUiGraphics g, float partialTick, int mouseX, int mouseY) {
-        g.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight);
+        g.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, TEX_W, TEX_H);
 
-        // Mini EU bar (196,56,14x30) -> fill sprite (224,0,12x28)
+        // Right Power Column: Machinera lit bolt (348,0,10x14) + segmented EU fill (332,0,12x26)
         int eu = menu.getStoredEu();
         int maxEu = menu.getMaxEu();
-        if (eu > 0) {
-            int fillH = Math.min(28, Math.max(1, (eu * 28) / maxEu));
-            g.blit(TEXTURE, leftPos + 197, topPos + 57 + (28 - fillH), 224, 28 - fillH, 12, fillH);
+        if (eu > 0 && maxEu > 0) {
+            g.blit(TEXTURE, leftPos + 304, topPos + 50, 348, 0, 10, 14, TEX_W, TEX_H);
+            int fillH = Math.min(26, Math.max(1, (eu * 26) / maxEu));
+            g.blit(TEXTURE, leftPos + 303, topPos + 67 + (26 - fillH), 332, 26 - fillH, 12, fillH, TEX_W, TEX_H);
         }
 
-        // Personal (224,32,16x16) or Guild (224,52,16x16) icon inside Top LCD
+        // Personal (332,32,16x16) or Guild (332,52,16x16) icon inside Top LCD
         boolean co = sync != null && sync.companyMode;
-        g.blit(TEXTURE, leftPos + 12, topPos + 25, 224, co ? 52 : 32, 16, 16);
+        g.blit(TEXTURE, leftPos + 15, topPos + 24, 332, co ? 52 : 32, 16, 16, TEX_W, TEX_H);
     }
 
     @Override
     protected void renderLabelsUi(ForgeUiGraphics g, int mouseX, int mouseY) {
-        g.drawString(font, title, titleLabelX, titleLabelY, 0x303840, false);
-        g.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0x404040, false);
+        g.drawString(font, title, titleLabelX, titleLabelY, 0x263340, false);
+        g.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0x263340, false);
 
-        // Top LCD (8, 18, 204x32)
+        // Top LCD (10, 18, 308x28)
         if (sync != null) {
             String acctHeader = sync.companyMode
                     ? Component.translatable("gui.mnera.account.company_named", sync.activeCompanyName).getString()
                     : Component.translatable("gui.mnera.account.personal").getString();
-            g.drawString(font, font.plainSubstrByWidth(acctHeader, 110), 32, 21, 0x55FFFF, false);
+            MneraUiWidgets.drawFittedString(g, font, acctHeader, 36, 21, 142, 0.70F, 0x8DE6EE);
             String balStr = Component.translatable("gui.mnera.atm.balance", sync.activeBalance()).getString();
-            g.drawString(font, balStr, 32, 31, 0x66FF88, false);
+            MneraUiWidgets.drawFittedString(g, font, balStr, 36, 33, 120, 0.70F, 0xFFE066);
             if (sync.companyMode && !sync.activeCompanyInvite.isEmpty()) {
-                g.drawString(font, sync.activeCompanyInvite, 146, 21, 0xFFCC44, false);
+                MneraUiWidgets.drawFittedString(g, font, sync.activeCompanyInvite, 182, 21, 58, 0.70F, 0x9AF5B0);
             }
             if (!sync.feedback.isEmpty()) {
-                MneraUiWidgets.drawFittedStringScaled(g, font, sync.feedback, 32, 41, 176, 1.0F, 0.65F, 0xFFDD77, false);
+                MneraUiWidgets.drawFittedStringScaled(g, font, sync.feedback, 158, 33, 84, 1.0F, 0.65F, 0xFFDD77, false);
             }
         }
 
-        // Right LCD (111, 56, 75x68) below tab strip (y=70..122)
+        // Right LCD (130, 50, 162x86) below tab strip (y=67..135)
         switch (rightTab) {
             case TAB_LOG -> renderRightLogTab(g);
             case TAB_COMPANY -> renderRightCompanyTab(g);
@@ -539,33 +589,37 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
             MneraUiWidgets.drawFittedString(
                     g, font,
                     Component.translatable("gui.mnera.atm.no_history").getString(),
-                    114, 73, 69, 0.60F, 0x8899AA
+                    136, 74, 150, 0.70F, 0x8AA4BF
             );
             return;
         }
-        int start = logPage * 5;
-        for (int i = 0; i < 5 && start + i < sync.logs.size(); i++) {
-            String entry = sync.logs.get(start + i);
-            int col = entry.startsWith("+") ? 0x66FF88 : 0xFF8877;
-            MneraUiWidgets.drawFittedString(g, font, entry, 114, 70 + i * 8, 69, 0.58F, col);
+        int totalPages = Math.max(1, (sync.logs.size() + LOG_ROWS_PER_PAGE - 1) / LOG_ROWS_PER_PAGE);
+        if (logPage >= totalPages) {
+            logPage = totalPages - 1;
         }
+        int start = logPage * LOG_ROWS_PER_PAGE;
+        for (int i = 0; i < LOG_ROWS_PER_PAGE && start + i < sync.logs.size(); i++) {
+            String entry = sync.logs.get(start + i);
+            int col = entry.startsWith("+") ? 0x5CE88A : 0xFF7A70;
+            MneraUiWidgets.drawFittedString(g, font, entry, 136, 70 + i * 10, 150, 0.68F, col);
+        }
+        MneraUiWidgets.drawFittedString(g, font, (logPage + 1) + " / " + totalPages, 188, 123, 96, 0.75F, 0x92A8B8);
     }
 
     private void renderRightCompanyTab(ForgeUiGraphics g) {
         int count = sync == null ? 0 : sync.companies.size();
         String coLine = Component.translatable("gui.mnera.account.company").getString() + ": " + count;
-        MneraUiWidgets.drawFittedString(g, font, coLine, 114, 114, 69, 0.58F, 0xA8C8E0);
+        MneraUiWidgets.drawFittedString(g, font, coLine, 136, 124, 150, 0.75F, 0xB0C4DE);
     }
 
     private void renderRightTransferTab(ForgeUiGraphics g) {
-        String recipient = targetBox == null ? "" : targetBox.getValue().trim();
+        String hint = Component.translatable("gui.mnera.atm.recipient_placeholder").getString();
+        MneraUiWidgets.drawFittedString(g, font, hint, 136, 70, 150, 0.75F, 0x92A8B8);
         long amt = parseAmount(0L);
-        String toLbl = recipient.isEmpty()
-                ? Component.translatable("gui.mnera.atm.recipient_placeholder").getString()
-                : recipient;
-        MneraUiWidgets.drawFittedString(g, font, toLbl, 114, 72, 69, 0.58F, recipient.isEmpty() ? 0x8899AA : 0x66EEFF);
-        String amtLbl = amt > 0L ? (amt + " UC") : Component.translatable("gui.mnera.atm.amount_placeholder").getString();
-        MneraUiWidgets.drawFittedString(g, font, amtLbl, 114, 83, 69, 0.60F, amt > 0L ? 0xFFE066 : 0x8899AA);
+        String amtLbl = amt > 0L
+                ? Component.translatable("gui.mnera.atm.amount_placeholder").getString() + ": " + amt
+                : Component.translatable("gui.mnera.atm.amount_placeholder").getString();
+        MneraUiWidgets.drawFittedString(g, font, amtLbl, 136, 120, 150, 0.75F, amt > 0L ? 0xFFE066 : 0x8AA4BF);
     }
 
     private void renderRightServicesTab(ForgeUiGraphics g) {
@@ -573,7 +627,7 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
             MneraUiWidgets.drawCenteredFittedString(
                     g, font,
                     MneraUiWidgets.translatableOrFallback("gui.mnera.services.empty", "No services").getString(),
-                    113, 86, 71, 0.72F, 0.50F, 0x8899AA
+                    134, 92, 152, 0.90F, 0.60F, 0x8AA4BF
             );
             return;
         }
@@ -581,38 +635,38 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
         String titleStr = view != null && !view.titleKey().isBlank()
                 ? MneraUiWidgets.resolveServiceText(view.titleKey())
                 : serviceSync.selectedServiceId;
-        int titleX = serviceSync.services.size() > 1 ? 124 : 114;
-        int titleW = serviceSync.services.size() > 1 ? 49 : 69;
-        MneraUiWidgets.drawCenteredFittedString(g, font, titleStr, titleX, 71, titleW, 0.76F, 0.48F, 0x66EEFF);
+        int titleX = serviceSync.services.size() > 1 ? 150 : 135;
+        int titleW = serviceSync.services.size() > 1 ? 122 : 150;
+        MneraUiWidgets.drawCenteredFittedString(g, font, titleStr, titleX, 71, titleW, 0.95F, 0.60F, 0x8DE6EE);
 
         if (view == null) {
             return;
         }
         int inputCount = Math.min(MAX_SVC_INPUTS, collectInputs(view).size());
-        int contentMaxY = inputCount == 0 ? 109 : (inputCount == 1 ? 96 : 84);
-        int y = 81;
+        int contentMaxY = inputCount == 0 ? 117 : (inputCount == 1 ? 102 : 88);
+        int y = 82;
 
-        if (!view.bannerMessageKey().isBlank() && y + 7 <= contentMaxY) {
+        if (!view.bannerMessageKey().isBlank() && y + 8 <= contentMaxY) {
             MneraUiWidgets.drawFittedString(
                     g, font,
                     MneraUiWidgets.resolveServiceText(view.bannerMessageKey()),
-                    114, y, 69, 0.52F, view.bannerIsError() ? 0xFF7766 : 0x66FF99
+                    135, y, 150, 0.65F, view.bannerIsError() ? 0xFF7766 : 0x66FF99
             );
-            y += 8;
+            y += 9;
         }
 
         for (ServiceMetric m : collectMetrics(view)) {
-            if (y + 7 > contentMaxY) {
+            if (y + 8 > contentMaxY) {
                 break;
             }
             String line = MneraUiWidgets.resolveServiceText(m.labelKey()) + ": " + m.valueText();
             int col = MneraUiWidgets.parseRgbHex(m.accentColorHex(), 0xDDEEFF);
-            MneraUiWidgets.drawFittedString(g, font, line, 114, y, 69, 0.52F, col);
-            y += 8;
+            MneraUiWidgets.drawFittedString(g, font, line, 135, y, 150, 0.65F, col);
+            y += 9;
         }
 
         for (ServiceRow r : collectRows(view)) {
-            if (y + 7 > contentMaxY) {
+            if (y + 8 > contentMaxY) {
                 break;
             }
             String line = MneraUiWidgets.resolveServiceText(r.titleKey());
@@ -620,9 +674,9 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
                 line = line + " " + r.rightBadgeText();
             }
             MneraUiWidgets.drawFittedString(
-                    g, font, line, 114, y, 69, 0.52F, r.highlight() ? 0xFFE066 : 0xC8DCE8
+                    g, font, line, 135, y, 150, 0.65F, r.highlight() ? 0xFFE066 : 0xC8DCE8
             );
-            y += 8;
+            y += 9;
         }
     }
 
@@ -632,7 +686,7 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
 
         int relX = mouseX - leftPos;
         int relY = mouseY - topPos;
-        if (relX >= 196 && relX <= 210 && relY >= 56 && relY <= 86) {
+        if (relX >= 302 && relX <= 316 && relY >= 50 && relY <= 94) {
             int eu = menu.getStoredEu();
             g.renderTooltip(
                     font,
@@ -660,7 +714,7 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
         if (amountBox.isFocused() && amountBox.keyPressed(keyCode, scanCode, modifiers)) {
             return true;
         }
-        if (targetBox.isFocused() && targetBox.keyPressed(keyCode, scanCode, modifiers)) {
+        if (targetBox.visible && targetBox.isFocused() && targetBox.keyPressed(keyCode, scanCode, modifiers)) {
             return true;
         }
         for (EditBox box : svcInputs) {
@@ -669,7 +723,7 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
                 return true;
             }
         }
-        if (amountBox.isFocused() || targetBox.isFocused()) {
+        if (amountBox.isFocused() || (targetBox.visible && targetBox.isFocused())) {
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

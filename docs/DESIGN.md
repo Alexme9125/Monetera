@@ -335,8 +335,6 @@ $$P_{\text{final}}(i, v, s) = \text{round}\!\Big(P_{\text{base}}(i) \cdot I_{\te
 | **Vanilla** | `minecraft:sugar_cane`, `minecraft:cocoa_beans`, `minecraft:bamboo` | Summer | Warm-Season Crop (Lv 2–6) |
 | **Vanilla** | `minecraft:brown_mushroom`, `minecraft:red_mushroom`, `minecraft:kelp`, `minecraft:glow_berries` | All Seasons (Winter bonus) | Year-Round / Cave / Marine |
 | **Machinera (`mhera`)** | `mhera:sticky_resin` | Spring, Summer, Autumn | Industrial Forestry (Lv 1–5) |
-| **Machinera (`mhera`)** | `mhera:hops` | Summer, Autumn | Machinera Specialty Crop (Lv 3–7) |
-| **Machinera (`mhera`)** | `mhera:coffee_beans` | Summer | Machinera Specialty Crop (Lv 4–8) |
 | **Machinera (`mhera`)** | `mhera:terra_wart` | All Seasons | Machinera Rare Crop (Lv 6–9) |
 | **Farmer's Delight (`farmersdelight`)** | `farmersdelight:onion` | Spring, Autumn | FD Crop (Lv 1–6) |
 | **Farmer's Delight (`farmersdelight`)** | `farmersdelight:cabbage`, `farmersdelight:cabbage_leaf` | Spring, Autumn, Winter | FD Cold-Hardy Crop (Lv 1–6) |

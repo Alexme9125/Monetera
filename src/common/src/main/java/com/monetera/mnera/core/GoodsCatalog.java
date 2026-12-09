@@ -463,14 +463,6 @@ public final class GoodsCatalog {
         add(TradeGood.builder("mnera:mhera_rubber", "mhera:rubber", GoodsCategory.INDUSTRIAL, 10)
                 .requiredModId("mhera").levelRange(3, 6).industrialTier(IndustrialTier.TIER_1)
                 .sellable(true).buyable(false).quantityRange(6, 18).build());
-        add(TradeGood.builder("mnera:mhera_hops", "mhera:hops", GoodsCategory.AGRICULTURE, 12)
-                .requiredModId("mhera").levelRange(3, 7).industrialTier(IndustrialTier.TIER_1)
-                .sellable(true).buyable(false).quantityRange(6, 16)
-                .harvestSeasons(Season.SUMMER, Season.AUTUMN).build());
-        add(TradeGood.builder("mnera:mhera_coffee_beans", "mhera:coffee_beans", GoodsCategory.AGRICULTURE, 18)
-                .requiredModId("mhera").levelRange(4, 8).industrialTier(IndustrialTier.TIER_1)
-                .sellable(true).buyable(false).quantityRange(4, 14)
-                .harvestSeasons(Season.SUMMER).build());
         add(TradeGood.builder("mnera:mhera_terra_wart", "mhera:terra_wart", GoodsCategory.AGRICULTURE, 45)
                 .requiredModId("mhera").levelRange(6, 9).industrialTier(IndustrialTier.TIER_2)
                 .sellable(true).buyable(false).quantityRange(3, 10)

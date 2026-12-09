@@ -11,7 +11,12 @@ import net.minecraft.world.item.ItemStack;
 public interface ScreenCanvas {
 
     /** Draws a textured rectangle from {@code assets/mnera/textures/gui/<guiName>.png} (256x256). */
-    void blit(String guiName, int x, int y, int u, int v, int width, int height);
+    default void blit(String guiName, int x, int y, int u, int v, int width, int height) {
+        blit(guiName, x, y, u, v, width, height, 256, 256);
+    }
+
+    /** Draws a textured rectangle from {@code assets/mnera/textures/gui/<guiName>.png} with explicit atlas dimensions. */
+    void blit(String guiName, int x, int y, int u, int v, int width, int height, int texWidth, int texHeight);
 
     /** Fills a panel-local rectangle {@code [x1, y1) .. [x2, y2)} with an ARGB color. */
     void fill(int x1, int y1, int x2, int y2, int argbColor);

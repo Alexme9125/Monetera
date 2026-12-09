@@ -475,6 +475,7 @@
   "tooltip.mnera.cooperation_hub.bound": "绑定村庄：%s",
   "tooltip.mnera.cooperation_hub.line1": "合作村庄的商贸与仓储中心。",
   "tooltip.mnera.cooperation_hub.line2": "收货区接收外部输入，发货区供外部提取。",
+  "tooltip.mnera.electrical.lv": "电压等级1  最大电压32 EU/p",
   "tooltip.mnera.mint_machine.line1": "通电压铸全套面值通用货币，支持金属与工业合金。",
   "tooltip.mnera.mint_machine.line2": "可接入外部电力或放入电池供电，支持升级组件与终端充电。",
   "tooltip.mnera.mint_machine.line3": "过度增发货币会推高市场物价。",

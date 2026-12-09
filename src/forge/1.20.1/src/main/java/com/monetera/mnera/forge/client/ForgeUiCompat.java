@@ -58,11 +58,21 @@ public final class ForgeUiCompat {
         }
 
         @Override
-        public void blit(ResourceLocation texture, int x, int y, int u, int v, int width, int height) {
+        public void blit(
+                ResourceLocation texture,
+                int x,
+                int y,
+                int u,
+                int v,
+                int width,
+                int height,
+                int texWidth,
+                int texHeight
+        ) {
             if (width <= 0 || height <= 0) {
                 return;
             }
-            g.blit(texture, x, y, u, v, width, height);
+            g.blit(texture, x, y, (float) u, (float) v, width, height, texWidth, texHeight);
         }
 
         @Override

@@ -68,16 +68,16 @@ public class CooperationHubMenu extends AbstractContainerMenu {
         this.blockEntity = be;
         this.upgradeContainer = be != null ? be.upgradeContainer : new SimpleContainer(CooperationHubBlockEntity.UPGRADE_SLOTS);
 
-        // Physical cash payment slot (181,144)
-        addSlot(new Slot(cashContainer, 0, 181, 144) {
+        // Physical cash payment slot (185,156)
+        addSlot(new Slot(cashContainer, 0, 185, 156) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
             }
         });
 
-        // 2 Upgrade slots (203,144) & (223,144)
-        addSlot(new Slot(upgradeContainer, 0, 203, 144) {
+        // 2 Upgrade slots (213,156) & (233,156)
+        addSlot(new Slot(upgradeContainer, 0, 213, 156) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
@@ -88,7 +88,7 @@ public class CooperationHubMenu extends AbstractContainerMenu {
                 return 1;
             }
         });
-        addSlot(new Slot(upgradeContainer, 1, 223, 144) {
+        addSlot(new Slot(upgradeContainer, 1, 233, 156) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
@@ -100,14 +100,14 @@ public class CooperationHubMenu extends AbstractContainerMenu {
             }
         });
 
-        // Player inventory (8,140) + hotbar (8,198)
+        // Player inventory (10,154) + hotbar (10,212)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(playerInv, col + row * 9 + 9, 8 + col * 18, 140 + row * 18));
+                addSlot(new Slot(playerInv, col + row * 9 + 9, 10 + col * 18, 154 + row * 18));
             }
         }
         for (int col = 0; col < 9; col++) {
-            addSlot(new Slot(playerInv, col, 8 + col * 18, 198));
+            addSlot(new Slot(playerInv, col, 10 + col * 18, 212));
         }
     }
 
