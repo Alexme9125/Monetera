@@ -29,7 +29,7 @@ side="BOTH"
 [[dependencies.mnera]]
 modId="mhera"
 type="optional"
-versionRange="[3.0.1,)"
+versionRange="[3.1.0,)"
 ordering="AFTER"
 side="BOTH"
 

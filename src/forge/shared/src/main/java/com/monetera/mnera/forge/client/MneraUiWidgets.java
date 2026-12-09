@@ -21,31 +21,36 @@ import net.minecraft.util.Mth;
  */
 public final class MneraUiWidgets {
 
-    // --- Cooperation Hub (cooperation_hub.png, 256x256) Sprite Atlas UVs ---
+    // --- Industrial ATM (atm_machine.png, 512x256) Dimensions ---
+    public static final int ATM_TEX_W = 512;
+    public static final int ATM_TEX_H = 256;
+
+    // --- Cooperation Hub (cooperation_hub.png, 512x512) Sprite Atlas UVs ---
+    public static final int HUB_TEX_SIZE = 512;
     public static final int HUB_SLOT_NEUTRAL_U = 0;
     public static final int HUB_SLOT_INBOUND_U = 20;
     public static final int HUB_SLOT_OUTBOUND_U = 40;
-    public static final int HUB_SLOT_V = 226;
+    public static final int HUB_SLOT_V = 248;
 
-    public static final int HUB_SEASON_V = 226;
+    public static final int HUB_SEASON_V = 248;
     public static final int HUB_CPI_UP_U = 120;
     public static final int HUB_CPI_DOWN_U = 132;
     public static final int HUB_CPI_STABLE_U = 144;
-    public static final int HUB_CPI_V = 226;
+    public static final int HUB_CPI_V = 248;
 
     public static final int HUB_AUTO_ON_U = 158;
     public static final int HUB_AUTO_OFF_U = 174;
-    public static final int HUB_AUTO_V = 226;
+    public static final int HUB_AUTO_V = 248;
 
     public static final int HUB_CHUNK_LOADER_U = 192;
     public static final int HUB_MAYOR_CROWN_U = 212;
     public static final int HUB_CALENDAR_U = 232;
-    public static final int HUB_BADGE_V = 226;
+    public static final int HUB_BADGE_V = 248;
 
-    public static final int HUB_BIOME_V = 244;
+    public static final int HUB_BIOME_V = 266;
     public static final int HUB_TAG_BIOME_U = 86;
     public static final int HUB_TAG_SEASON_U = 96;
-    public static final int HUB_TAG_V = 246;
+    public static final int HUB_TAG_V = 268;
 
     // --- Comm Terminal (comm_terminal.png, 256x256) Sprite Atlas UVs ---
     public static final int PDA_BATTERY_GREEN_V = 216;
@@ -64,7 +69,7 @@ public final class MneraUiWidgets {
     private MneraUiWidgets() {
     }
 
-    /** Dual-theme button styling presets matching Cooperation Hub (Gilded Bronze) & Comm Terminal (Tactical PDA). */
+    /** Theme presets matching Cooperation Hub (Gilded Bronze), Comm Terminal (Tactical PDA), and Machinera ATM. */
     public enum ButtonTheme {
         DEFAULT,
         HUB_TAB,
@@ -76,7 +81,11 @@ public final class MneraUiWidgets {
         PDA_SUBTAB,
         PDA_ACTION,
         PDA_PRIMARY,
-        PDA_DANGER
+        PDA_DANGER,
+        ATM_STEEL,
+        ATM_PRIMARY,
+        ATM_DANGER,
+        ATM_TAB
     }
 
     /** Returns the U coordinate of the 10x10 biome emblem in {@code cooperation_hub.png} (at {@code v=244}). */
@@ -389,7 +398,7 @@ public final class MneraUiWidgets {
             // Crisp top highlight bevel & bottom shadow bevel
             if (this.height >= 8 && this.width >= 6) {
                 if (p.topBar != 0) {
-                    int barH = (theme == ButtonTheme.HUB_TAB || theme == ButtonTheme.PDA_TAB) && this.height >= 13 ? 2 : 1;
+                    int barH = (theme == ButtonTheme.HUB_TAB || theme == ButtonTheme.PDA_TAB || theme == ButtonTheme.ATM_TAB) && this.height >= 13 ? 2 : 1;
                     g.fill(bx + 1, by + 1, bx + this.width - 1, by + 1 + barH, p.topBar);
                     if (barH == 2 && p.topBarHi != 0) {
                         g.fill(bx + 2, by + 1, bx + this.width - 2, by + 2, p.topBarHi);
@@ -406,10 +415,10 @@ public final class MneraUiWidgets {
                 }
             }
 
-            renderCenteredLabel(g, p.textRgb);
+            renderCenteredLabel(g, p.textRgb, p.textShadow);
         }
 
-        protected void renderCenteredLabel(ForgeUiGraphics g, int textColor) {
+        protected void renderCenteredLabel(ForgeUiGraphics g, int textColor, boolean shadow) {
             Font font = Minecraft.getInstance().font;
             String raw = this.getMessage().getString();
             if (raw.isEmpty()) {
@@ -430,24 +439,31 @@ public final class MneraUiWidgets {
             float scaledH = font.lineHeight * scale;
             float tx = bx + (this.width - scaledW) * 0.5F;
             float ty = by + (this.height - scaledH) * 0.5F + 0.5F;
+            boolean drawShadow = shadow && this.active;
             if (Math.abs(scale - 1.0F) < 0.005F) {
                 int ix = Math.round(tx);
                 int iy = Math.max(by + 1, Math.round(ty));
-                g.drawString(font, label, ix, iy, textColor, this.active);
+                g.drawString(font, label, ix, iy, textColor, drawShadow);
             } else {
                 g.pushPose();
                 g.translate(tx, ty, 0.0F);
                 g.scale(scale, scale, 1.0F);
-                g.drawString(font, label, 0, 0, textColor, this.active);
+                g.drawString(font, label, 0, 0, textColor, drawShadow);
                 g.popPose();
             }
         }
 
-        private record Palette(int bg, int border, int topBevel, int bottomShadow, int topBar, int topBarHi, int hoverGlow, int textRgb) {
+        private record Palette(int bg, int border, int topBevel, int bottomShadow, int topBar, int topBarHi, int hoverGlow, int textRgb, boolean textShadow) {
+            Palette(int bg, int border, int topBevel, int bottomShadow, int topBar, int topBarHi, int hoverGlow, int textRgb) {
+                this(bg, border, topBevel, bottomShadow, topBar, topBarHi, hoverGlow, textRgb, true);
+            }
         }
 
         private Palette resolvePalette(boolean hover) {
             if (!this.active) {
+                if (theme.name().startsWith("ATM_")) {
+                    return new Palette(0xFF98A3AF, 0xFF47515E, 0xFFB4BEC8, 0xFF6B7684, 0, 0, 0, 0x5D6875, false);
+                }
                 boolean pda = theme.name().startsWith("PDA_");
                 return pda
                         ? new Palette(0xFF0E1924, 0xFF192A3A, 0xFF152534, 0xFF070E15, 0, 0, 0, 0x5B7387)
@@ -516,6 +532,22 @@ public final class MneraUiWidgets {
                     int bg = hover ? brighten(base, 20) : base;
                     yield new Palette(bg, hover || this.highlighted ? 0xFFFF707C : 0xFFB03A46, brighten(bg, 24), darken(bg, 28), 0, 0, 0x44FF707C, 0xFFEEF0);
                 }
+                case ATM_STEEL -> this.highlighted
+                        ? new Palette(0xFF1A2B38, 0xFF22D3EE, 0xFF22D3EE, 0xFF0E1B24, 0, 0, 0, 0x8DE6EE, false)
+                        : (hover
+                        ? new Palette(0xFFBECAD6, 0xFF181D24, 0xFFEEF4FA, 0xFF6B7A8C, 0, 0, 0, 0x1A2430, false)
+                        : new Palette(0xFFA6B3C0, 0xFF181D24, 0xFFDCE4EC, 0xFF5A6675, 0, 0, 0, 0x263340, false));
+                case ATM_PRIMARY -> hover
+                        ? new Palette(0xFFADC2D4, 0xFF181D24, 0xFFE6F2FC, 0xFF5C7186, 0, 0, 0, 0x101B26, false)
+                        : new Palette(0xFF94A8BA, 0xFF181D24, 0xFFCFE0EE, 0xFF4D5E70, 0, 0, 0, 0x1A2836, false);
+                case ATM_DANGER -> hover
+                        ? new Palette(0xFFD4AAAA, 0xFF181D24, 0xFFF4DADA, 0xFF8C5C5C, 0, 0, 0, 0x2B0D0D, false)
+                        : new Palette(0xFFC49B9B, 0xFF181D24, 0xFFE6C8C8, 0xFF7A5050, 0, 0, 0, 0x3B1616, false);
+                case ATM_TAB -> this.highlighted
+                        ? new Palette(0xFF1A2B38, 0xFF22D3EE, 0, 0xFF0E1B24, 0xFF22D3EE, 0xFF8DE6EE, 0, 0x8DE6EE, false)
+                        : (hover
+                        ? new Palette(0xFFB8C4D0, 0xFF181D24, 0xFFE8F0F8, 0xFF687788, 0, 0, 0, 0x1B2632, false)
+                        : new Palette(0xFF9FAAB6, 0xFF181D24, 0xFFD4DDE6, 0xFF5A6675, 0, 0, 0, 0x263340, false));
                 case DEFAULT -> this.highlighted
                         ? new Palette(hover ? brighten(accentColor, 16) : accentColor, 0xFF88CCFF, brighten(accentColor, 26), darken(accentColor, 26), 0, 0, 0x3388CCFF, 0xFFFFFF)
                         : (hover

@@ -51,46 +51,46 @@ public final class AtmMachineMenu extends AbstractContainerMenu {
         this.pos = container instanceof BlockEntity be ? be.getBlockPos() : BlockPos.ZERO;
         addDataSlots(data);
 
-        // Slot 0: Coin Deposit (14, 62)
-        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_DEPOSIT, 14, 62) {
+        // Slot 0: Coin Deposit (11, 60)
+        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_DEPOSIT, 11, 60) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack));
             }
         });
 
-        // Slot 1: Coin Withdrawal output (14, 88)
-        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_WITHDRAW, 14, 88) {
+        // Slot 1: Coin Withdrawal output (11, 96)
+        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_WITHDRAW, 11, 96) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
             }
         });
 
-        // Slot 2: Terminal charging (195, 90)
-        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_TERMINAL, 195, 90) {
+        // Slot 2: Terminal charging (301, 98)
+        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_TERMINAL, 301, 98) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return stack.getItem() instanceof CommTerminalItem;
             }
         });
 
-        // Slot 3: Fuel / battery (195, 110)
-        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_FUEL, 195, 110) {
+        // Slot 3: Fuel / battery (301, 118)
+        addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_FUEL, 301, 118) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return container.canPlaceItem(AtmMachineBlockEntity.SLOT_FUEL, stack);
             }
         });
 
-        // Player Inventory (29, 132) + Hotbar (29, 190)
+        // Player Inventory (83, 154) + Hotbar (83, 210)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(playerInventory, col + row * 9 + 9, 29 + col * 18, 132 + row * 18));
+                addSlot(new Slot(playerInventory, col + row * 9 + 9, 83 + col * 18, 154 + row * 18));
             }
         }
         for (int col = 0; col < 9; col++) {
-            addSlot(new Slot(playerInventory, col, 29 + col * 18, 190));
+            addSlot(new Slot(playerInventory, col, 83 + col * 18, 210));
         }
     }
 

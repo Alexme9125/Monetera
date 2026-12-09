@@ -11,11 +11,17 @@ import net.minecraft.network.chat.Component;
  */
 public final class MneraTheme {
 
-    // --- Hub Texture Constants (cooperation_hub.png, 256x256) ---
+    // --- Industrial ATM Texture Constants (atm_machine.png, 512x256) ---
+    public static final String ATM_TEX = "atm_machine";
+    public static final int ATM_TEX_W = 512;
+    public static final int ATM_TEX_H = 256;
+
+    // --- Hub Texture Constants (cooperation_hub.png, 512x512) ---
     public static final String HUB_TEX = "cooperation_hub";
-    public static final int HUB_SPRITE_V = 226;
-    public static final int HUB_BIOME_V = 244;
-    public static final int HUB_TAG_V = 246;
+    public static final int HUB_TEX_SIZE = 512;
+    public static final int HUB_SPRITE_V = 248;
+    public static final int HUB_BIOME_V = 266;
+    public static final int HUB_TAG_V = 268;
     public static final int HUB_SLOT_NEUTRAL_U = 0;
     public static final int HUB_SLOT_INBOUND_U = 20;
     public static final int HUB_SLOT_OUTBOUND_U = 40;
@@ -56,7 +62,7 @@ public final class MneraTheme {
     private MneraTheme() {
     }
 
-    /** Preset visual themes for custom-rendered {@code StyledButton} controls across Hub & PDA screens. */
+    /** Preset visual themes for custom-rendered {@code StyledButton} controls across Hub, PDA & ATM screens. */
     public enum ButtonStyle {
         HUB_TAB,
         HUB_SUBTAB,
@@ -69,7 +75,11 @@ public final class MneraTheme {
         PDA_ACTION,
         PDA_PRIMARY,
         PDA_BUY,
-        PDA_DANGER
+        PDA_DANGER,
+        ATM_STEEL,
+        ATM_PRIMARY,
+        ATM_DANGER,
+        ATM_TAB
     }
 
     /** Resolved ARGB chrome colors for a single button render state. */
@@ -79,8 +89,19 @@ public final class MneraTheme {
             int bottomBevel,
             int border,
             int accentBar,
-            int textColor
+            int textColor,
+            boolean textShadow
     ) {
+        public ButtonVisual(
+                int fill,
+                int topBevel,
+                int bottomBevel,
+                int border,
+                int accentBar,
+                int textColor
+        ) {
+            this(fill, topBevel, bottomBevel, border, accentBar, textColor, true);
+        }
     }
 
     /** Resolves exact beveled industrial chrome colors for a button style and interactive state. */
@@ -91,6 +112,20 @@ public final class MneraTheme {
             boolean selected
     ) {
         if (!active) {
+            if (style == ButtonStyle.ATM_STEEL
+                    || style == ButtonStyle.ATM_PRIMARY
+                    || style == ButtonStyle.ATM_DANGER
+                    || style == ButtonStyle.ATM_TAB) {
+                return new ButtonVisual(
+                        0xFF98A3AF,
+                        0xFFB4BEC8,
+                        0xFF6B7684,
+                        0xFF47515E,
+                        0,
+                        0xFF5D6875,
+                        false
+                );
+            }
             return new ButtonVisual(
                     0xFF1A222C,
                     0xFF212B36,
@@ -149,6 +184,22 @@ public final class MneraTheme {
             case PDA_DANGER -> hovered
                     ? new ButtonVisual(0xFF6B2228, 0xFF99353E, 0xFF421418, 0xFFFF7580, 0, 0xFFFFFFFF)
                     : new ButtonVisual(0xFF47181C, 0xFF6B262C, 0xFF2B0E11, 0xFFA6414A, 0, 0xFFFFE0E3);
+            case ATM_STEEL -> selected
+                    ? new ButtonVisual(0xFF1A2B38, 0xFF22D3EE, 0xFF0E1B24, 0xFF22D3EE, 0, 0xFF8DE6EE, false)
+                    : (hovered
+                            ? new ButtonVisual(0xFFBECAD6, 0xFFEEF4FA, 0xFF6B7A8C, 0xFF181D24, 0, 0xFF1A2430, false)
+                            : new ButtonVisual(0xFFA6B3C0, 0xFFDCE4EC, 0xFF5A6675, 0xFF181D24, 0, 0xFF263340, false));
+            case ATM_PRIMARY -> hovered
+                    ? new ButtonVisual(0xFFADC2D4, 0xFFE6F2FC, 0xFF5C7186, 0xFF181D24, 0, 0xFF101B26, false)
+                    : new ButtonVisual(0xFF94A8BA, 0xFFCFE0EE, 0xFF4D5E70, 0xFF181D24, 0, 0xFF1A2836, false);
+            case ATM_DANGER -> hovered
+                    ? new ButtonVisual(0xFFD4AAAA, 0xFFF4DADA, 0xFF8C5C5C, 0xFF181D24, 0, 0xFF2B0D0D, false)
+                    : new ButtonVisual(0xFFC49B9B, 0xFFE6C8C8, 0xFF7A5050, 0xFF181D24, 0, 0xFF3B1616, false);
+            case ATM_TAB -> selected
+                    ? new ButtonVisual(0xFF1A2B38, 0xFF22D3EE, 0xFF0E1B24, 0xFF22D3EE, 0xFF22D3EE, 0xFF8DE6EE, false)
+                    : (hovered
+                            ? new ButtonVisual(0xFFB8C4D0, 0xFFE8F0F8, 0xFF687788, 0xFF181D24, 0, 0xFF1B2632, false)
+                            : new ButtonVisual(0xFF9FAAB6, 0xFFD4DDE6, 0xFF5A6675, 0xFF181D24, 0, 0xFF263340, false));
         };
     }
 
@@ -415,11 +466,16 @@ public final class MneraTheme {
 
     /** Measures pixel width of a compact 8x8-icon + scaled-label tag pill. */
     public static int measureOrderTagPillWidth(ScreenCanvas canvas, String label, float textScale) {
+        return measureOrderTagPillWidth(canvas, label, textScale, 44);
+    }
+
+    /** Measures pixel width of a compact 8x8-icon + scaled-label tag pill with custom max width. */
+    public static int measureOrderTagPillWidth(ScreenCanvas canvas, String label, float textScale, int maxWidth) {
         if (label == null || label.isEmpty()) {
             return 10;
         }
         int scaledText = Math.max(8, Math.round(canvas.textWidth(label) * textScale));
-        return Math.min(44, 11 + scaledText + 3);
+        return Math.min(maxWidth, 11 + scaledText + 3);
     }
 
     /**
@@ -440,8 +496,9 @@ public final class MneraTheme {
             int borderColor,
             int textColor
     ) {
+        int texSize = HUB_TEX.equals(guiTex) ? HUB_TEX_SIZE : 256;
         canvas.fill(x, y, x + w, y + 9, bgColor);
-        canvas.blit(guiTex, x + 1, y + 1, iconU, iconV, 8, 8);
+        canvas.blit(guiTex, x + 1, y + 1, iconU, iconV, 8, 8, texSize, texSize);
         canvas.outline(x, y, w, 9, borderColor);
         if (label != null && !label.isEmpty() && w > 12) {
             int maxTextW = Math.max(4, w - 12);

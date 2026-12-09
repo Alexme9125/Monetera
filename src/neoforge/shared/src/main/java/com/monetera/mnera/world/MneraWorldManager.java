@@ -3549,7 +3549,7 @@ public final class MneraWorldManager {
         CooperationHubStorage storage = v.getStorage();
         root.put("inboundUsed", storage.getUsedSlotCount(CooperationHubStorage.Zone.INBOUND));
         root.put("outboundUsed", storage.getUsedSlotCount(CooperationHubStorage.Zone.OUTBOUND));
-        CooperationHubStorage.PageResult pageRes = storage.getPage(zone, page, 36, search);
+        CooperationHubStorage.PageResult pageRes = storage.getPage(zone, page, 64, search);
         root.put("whZone", zone.name());
         root.put("whPage", pageRes.pageIndex());
         root.put("whTotalPages", pageRes.totalPages());

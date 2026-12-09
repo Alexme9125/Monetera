@@ -106,13 +106,15 @@ public final class MneraForgeRegistries {
     public static final RegistryObject<Item> MINT_MACHINE_ITEM =
             ITEMS.register("mint_machine", () -> new MneraBlockItem(
                     MINT_MACHINE_BLOCK.get(),
-                    tabProps()
+                    tabProps(),
+                    "tooltip.mnera.electrical.lv"
             ));
 
     public static final RegistryObject<Item> ATM_MACHINE_ITEM =
             ITEMS.register("atm_machine", () -> new MneraBlockItem(
                     ATM_MACHINE_BLOCK.get(),
-                    tabProps()
+                    tabProps(),
+                    "tooltip.mnera.electrical.lv"
             ));
 
     public static final RegistryObject<Item> COOPERATION_HUB_ITEM =

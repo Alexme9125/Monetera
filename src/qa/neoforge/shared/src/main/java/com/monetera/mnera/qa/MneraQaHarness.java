@@ -1714,7 +1714,7 @@ public final class MneraQaHarness {
                         .getAvailableGoods(MneraNative::itemExists)
                         .stream().map(TradeGood::itemId).collect(Collectors.toSet());
                 for (String ic2Good : List.of(
-                        "mhera:resin", "mhera:hops", "mhera:coffee_beans",
+                        "mhera:resin", "mhera:terra_wart",
                         "mhera:tin_ingot", "mhera:alloy", "mhera:iridium_shard")) {
                     checks.check("catalog.ic2_good_active." + ic2Good, availableIds.contains(ic2Good));
                 }

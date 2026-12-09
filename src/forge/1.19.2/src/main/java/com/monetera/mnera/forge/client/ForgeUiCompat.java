@@ -67,14 +67,24 @@ public final class ForgeUiCompat {
         }
 
         @Override
-        public void blit(ResourceLocation texture, int x, int y, int u, int v, int width, int height) {
+        public void blit(
+                ResourceLocation texture,
+                int x,
+                int y,
+                int u,
+                int v,
+                int width,
+                int height,
+                int texWidth,
+                int texHeight
+        ) {
             if (width <= 0 || height <= 0) {
                 return;
             }
             RenderSystem.setShader(GameRenderer::getPositionTexShader);
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             RenderSystem.setShaderTexture(0, texture);
-            GuiComponent.blit(poseStack, x, y, 0, (float) u, (float) v, width, height, 256, 256);
+            GuiComponent.blit(poseStack, x, y, 0, (float) u, (float) v, width, height, texWidth, texHeight);
         }
 
         @Override

@@ -9,41 +9,46 @@ import com.monetera.mnera.platform.MneraNative;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 /**
- * Pixel-exact GUI screen for the Industrial ATM ({@code gui/atm_machine.png}, 220x214).
- * Fully localized across zh_cn and en_us with Personal &amp; Company banking, transfers,
- * denomination exchange, localized transaction logs, and Comm Terminal charging.
+ * Spacious Machinera-styled GUI screen for the Industrial ATM ({@code gui/atm_machine.png},
+ * 328x234 in a 512x256 atlas). Fully localized across zh_cn and en_us with brushed-steel hardware
+ * buttons wide enough to eliminate text scrolling in both languages.
  */
 public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
 
-    private static final String GUI_TEX = "atm_machine";
+    private static final String GUI_TEX = MneraTheme.ATM_TEX;
+    private static final int TEX_W = MneraTheme.ATM_TEX_W;
+    private static final int TEX_H = MneraTheme.ATM_TEX_H;
+    private static final int LOG_ROWS_PER_PAGE = 5;
     private static final CurrencyDenomination[] DENOMS = CurrencyDenomination.values();
 
     private int rightTab = 0; // 0=Log, 1=Company, 2=Transfer, 3=Services
     private int selectedDenomIdx = 5; // default X100
     private int logScroll = 0;
+    private String lastAmountText = "100";
+    private String lastSecondaryText = "";
 
     private EditBox amountInput;
     private EditBox secondaryInput; // company name / invite code / transfer recipient
-    private Button denomWithdrawBtn;
+    private StyledButton denomWithdrawBtn;
     private final ServicePanelRenderer servicePanel = new ServicePanelRenderer();
 
     public AtmMachineScreen(AtmMachineMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 220, 214);
-        this.titleLabelX = 8;
-        this.titleLabelY = 5;
-        this.inventoryLabelX = 29;
-        this.inventoryLabelY = 121;
+        super(menu, playerInventory, title, 328, 234);
+        this.titleLabelX = 12;
+        this.titleLabelY = 6;
+        this.inventoryLabelX = 83;
+        this.inventoryLabelY = 144;
     }
 
     @Override
     protected void init() {
         super.init();
+        this.titleLabelX = Math.max(8, (imageWidth - font.width(headerTitle())) / 2);
         rebuildControls();
         sendAction("REQUEST_SYNC", Map.of());
     }
@@ -57,59 +62,93 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
     }
 
     private void rebuildControls() {
+        if (amountInput != null) {
+            lastAmountText = amountInput.getValue();
+        }
+        if (secondaryInput != null) {
+            lastSecondaryText = secondaryInput.getValue();
+        }
         clearWidgets();
         clearEditBoxes();
         servicePanel.clearWidgets();
 
-        // Top LCD quick switch Personal/Company button (160, 21, 48x12)
-        addRenderableWidget(Button.builder(
+        // Button 0: Top LCD quick switch Personal/Company button (246, 24, 66x16)
+        addStyledButton(
+                leftPos + 246,
+                topPos + 24,
+                66,
+                16,
                 Component.translatable("gui.mnera.atm.btn.switch_acct"),
+                MneraTheme.ButtonStyle.ATM_STEEL,
                 b -> cycleActiveAccount()
-        ).bounds(leftPos + 160, topPos + 21, 48, 12).build());
+        );
 
-        // Left Controls box (35, 56, 72x68):
-        // Row 1: Amount input (37, 58, 68x12)
+        // Left Controls Bay (32, 50, 94x86):
+        // Row 1: Amount input (35, 54, 88x14)
         amountInput = addTrackedEditBox(new EditBox(
-                font, leftPos + 37, topPos + 58, 68, 12,
+                font, leftPos + 35, topPos + 54, 88, 14,
                 Component.translatable("gui.mnera.atm.amount_placeholder")
         ));
         amountInput.setMaxLength(10);
-        amountInput.setValue("100");
+        amountInput.setValue(lastAmountText);
         addRenderableWidget(amountInput);
 
-        // Row 2: Deposit (37, 72, 42x12) & Deposit All (81, 72, 24x12)
-        addRenderableWidget(Button.builder(
+        // Row 2: Deposit (35, 71, 48x15) & Deposit All (85, 71, 38x15) -> Buttons 1..2
+        addStyledButton(
+                leftPos + 35,
+                topPos + 71,
+                48,
+                15,
                 Component.translatable("gui.mnera.atm.deposit"),
+                MneraTheme.ButtonStyle.ATM_PRIMARY,
                 b -> sendAction("DEPOSIT_SLOT", Map.of())
-        ).bounds(leftPos + 37, topPos + 72, 42, 12).build());
-
-        addRenderableWidget(Button.builder(
+        );
+        addStyledButton(
+                leftPos + 85,
+                topPos + 71,
+                38,
+                15,
                 Component.translatable("gui.mnera.atm.btn.deposit_all_short"),
+                MneraTheme.ButtonStyle.ATM_STEEL,
                 b -> sendAction("DEPOSIT_ALL", Map.of())
-        ).bounds(leftPos + 81, topPos + 72, 24, 12).build());
+        );
 
-        // Row 3: Withdraw Amount (37, 86, 68x12)
-        addRenderableWidget(Button.builder(
+        // Row 3: Withdraw Amount (35, 89, 88x15) -> Button 3
+        addStyledButton(
+                leftPos + 35,
+                topPos + 89,
+                88,
+                15,
                 Component.translatable("gui.mnera.atm.withdraw"),
+                MneraTheme.ButtonStyle.ATM_PRIMARY,
                 b -> {
                     long amt = parsePositiveLong(amountInput.getValue(), 0L);
                     if (amt > 0L) {
                         sendAction("WITHDRAW_AMOUNT", Map.of("amount", amt));
                     }
                 }
-        ).bounds(leftPos + 37, topPos + 86, 68, 12).build());
+        );
 
-        // Row 4: Cycle Denom (<) + Withdraw Denom (e.g. "100x") + (>)
-        addRenderableWidget(Button.builder(
+        // Row 4: Cycle Denom (<) + Withdraw Denom ("100x") + (>) -> Buttons 4..6
+        addStyledButton(
+                leftPos + 35,
+                topPos + 107,
+                16,
+                15,
                 Component.translatable("gui.mnera.prev"),
+                MneraTheme.ButtonStyle.ATM_STEEL,
                 b -> {
                     selectedDenomIdx = (selectedDenomIdx - 1 + DENOMS.length) % DENOMS.length;
                     updateDenomButtonLabel();
                 }
-        ).bounds(leftPos + 37, topPos + 100, 12, 12).build());
-
-        denomWithdrawBtn = addRenderableWidget(Button.builder(
+        );
+        denomWithdrawBtn = addStyledButton(
+                leftPos + 53,
+                topPos + 107,
+                52,
+                15,
                 Component.literal(DENOMS[selectedDenomIdx].value() + "x"),
+                MneraTheme.ButtonStyle.ATM_STEEL,
                 b -> {
                     CurrencyDenomination denom = DENOMS[selectedDenomIdx];
                     long rawInput = parsePositiveLong(amountInput.getValue(), 1L);
@@ -122,92 +161,167 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
                             "count", cnt
                     ));
                 }
-        ).bounds(leftPos + 50, topPos + 100, 42, 12).build());
-
-        addRenderableWidget(Button.builder(
+        );
+        addStyledButton(
+                leftPos + 107,
+                topPos + 107,
+                16,
+                15,
                 Component.translatable("gui.mnera.next"),
+                MneraTheme.ButtonStyle.ATM_STEEL,
                 b -> {
                     selectedDenomIdx = (selectedDenomIdx + 1) % DENOMS.length;
                     updateDenomButtonLabel();
                 }
-        ).bounds(leftPos + 93, topPos + 100, 12, 12).build());
+        );
 
-        // Right LCD tabs (111, 56, 75x68) -> Buttons 7..9 keep exact QA indices; Button 10 = Services
-        addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.log"), b -> {
-            rightTab = 0;
-            rebuildControls();
-        }).bounds(leftPos + 112, topPos + 57, 18, 11).build());
+        // Right LCD tabs (130, 50, 162x86) -> Buttons 7..10 preserve QA button indices
+        addStyledButton(
+                leftPos + 131,
+                topPos + 51,
+                33,
+                15,
+                Component.translatable("gui.mnera.atm.btn.log"),
+                MneraTheme.ButtonStyle.ATM_TAB,
+                b -> {
+                    rightTab = 0;
+                    rebuildControls();
+                }
+        ).setSelected(rightTab == 0);
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.company"), b -> {
-            rightTab = 1;
-            rebuildControls();
-        }).bounds(leftPos + 131, topPos + 57, 19, 11).build());
+        addStyledButton(
+                leftPos + 165,
+                topPos + 51,
+                37,
+                15,
+                Component.translatable("gui.mnera.atm.btn.company"),
+                MneraTheme.ButtonStyle.ATM_TAB,
+                b -> {
+                    rightTab = 1;
+                    rebuildControls();
+                }
+        ).setSelected(rightTab == 1);
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.send"), b -> {
-            rightTab = 2;
-            rebuildControls();
-        }).bounds(leftPos + 151, topPos + 57, 17, 11).build());
+        addStyledButton(
+                leftPos + 203,
+                topPos + 51,
+                36,
+                15,
+                Component.translatable("gui.mnera.atm.btn.send"),
+                MneraTheme.ButtonStyle.ATM_TAB,
+                b -> {
+                    rightTab = 2;
+                    rebuildControls();
+                }
+        ).setSelected(rightTab == 2);
 
-        // Button 10: Declarative Commercial Services ("Services" / "商业服务") tab
-        addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.services"), b -> {
-            rightTab = 3;
-            rebuildControls();
-            sendAction("REQUEST_SYNC", Map.of());
-        }).bounds(leftPos + 169, topPos + 57, 17, 11).build());
+        addStyledButton(
+                leftPos + 240,
+                topPos + 51,
+                50,
+                15,
+                Component.translatable("gui.mnera.atm.btn.services"),
+                MneraTheme.ButtonStyle.ATM_TAB,
+                b -> {
+                    rightTab = 3;
+                    rebuildControls();
+                    sendAction("REQUEST_SYNC", Map.of());
+                }
+        ).setSelected(rightTab == 3);
 
+        secondaryInput = null;
         if (rightTab == 0) {
-            addRenderableWidget(Button.builder(
+            addStyledButton(
+                    leftPos + 135,
+                    topPos + 120,
+                    22,
+                    13,
                     Component.translatable("gui.mnera.atm.btn.up"),
-                    b -> logScroll = Math.max(0, logScroll - 4)
-            ).bounds(leftPos + 114, topPos + 111, 16, 11).build());
-
-            addRenderableWidget(Button.builder(
+                    MneraTheme.ButtonStyle.ATM_STEEL,
+                    b -> logScroll = Math.max(0, logScroll - LOG_ROWS_PER_PAGE)
+            );
+            addStyledButton(
+                    leftPos + 160,
+                    topPos + 120,
+                    22,
+                    13,
                     Component.translatable("gui.mnera.atm.btn.down"),
-                    b -> logScroll += 4
-            ).bounds(leftPos + 132, topPos + 111, 16, 11).build());
+                    MneraTheme.ButtonStyle.ATM_STEEL,
+                    b -> logScroll += LOG_ROWS_PER_PAGE
+            );
         } else if (rightTab == 1) {
             secondaryInput = addTrackedEditBox(new EditBox(
-                    font, leftPos + 113, topPos + 70, 71, 12,
+                    font, leftPos + 134, topPos + 71, 152, 14,
                     Component.translatable("gui.mnera.atm.company_name_placeholder")
             ));
             secondaryInput.setMaxLength(24);
+            secondaryInput.setValue(lastSecondaryText);
             addRenderableWidget(secondaryInput);
 
-            addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.new_company"), b -> {
-                String txt = secondaryInput.getValue().trim();
-                if (!txt.isEmpty()) {
-                    sendAction("CREATE_COMPANY", Map.of("name", txt));
-                }
-            }).bounds(leftPos + 113, topPos + 84, 35, 12).build());
-
-            addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.join_company"), b -> {
-                String txt = secondaryInput.getValue().trim();
-                if (!txt.isEmpty()) {
-                    sendAction("JOIN_COMPANY", Map.of("code", txt));
-                }
-            }).bounds(leftPos + 150, topPos + 84, 34, 12).build());
-
-            addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.btn.leave_company"), b -> {
-                sendAction("LEAVE_COMPANY", Map.of());
-            }).bounds(leftPos + 113, topPos + 98, 71, 12).build());
+            addStyledButton(
+                    leftPos + 134,
+                    topPos + 88,
+                    74,
+                    15,
+                    Component.translatable("gui.mnera.atm.btn.new_company"),
+                    MneraTheme.ButtonStyle.ATM_PRIMARY,
+                    b -> {
+                        String txt = secondaryInput.getValue().trim();
+                        if (!txt.isEmpty()) {
+                            sendAction("CREATE_COMPANY", Map.of("name", txt));
+                        }
+                    }
+            );
+            addStyledButton(
+                    leftPos + 212,
+                    topPos + 88,
+                    74,
+                    15,
+                    Component.translatable("gui.mnera.atm.btn.join_company"),
+                    MneraTheme.ButtonStyle.ATM_STEEL,
+                    b -> {
+                        String txt = secondaryInput.getValue().trim();
+                        if (!txt.isEmpty()) {
+                            sendAction("JOIN_COMPANY", Map.of("code", txt));
+                        }
+                    }
+            );
+            addStyledButton(
+                    leftPos + 134,
+                    topPos + 106,
+                    152,
+                    15,
+                    Component.translatable("gui.mnera.atm.btn.leave_company"),
+                    MneraTheme.ButtonStyle.ATM_DANGER,
+                    b -> sendAction("LEAVE_COMPANY", Map.of())
+            );
         } else if (rightTab == 2) {
             secondaryInput = addTrackedEditBox(new EditBox(
-                    font, leftPos + 113, topPos + 72, 71, 12,
+                    font, leftPos + 134, topPos + 81, 152, 14,
                     Component.translatable("gui.mnera.atm.recipient_placeholder")
             ));
             secondaryInput.setMaxLength(32);
+            secondaryInput.setValue(lastSecondaryText);
             addRenderableWidget(secondaryInput);
 
-            addRenderableWidget(Button.builder(Component.translatable("gui.mnera.atm.transfer"), b -> {
-                String rec = secondaryInput.getValue().trim();
-                long amt = parsePositiveLong(amountInput.getValue(), 0L);
-                if (!rec.isEmpty() && amt > 0L) {
-                    sendAction("TRANSFER", Map.of("recipient", rec, "amount", amt));
-                }
-            }).bounds(leftPos + 113, topPos + 88, 71, 14).build());
+            addStyledButton(
+                    leftPos + 134,
+                    topPos + 99,
+                    152,
+                    16,
+                    Component.translatable("gui.mnera.atm.transfer"),
+                    MneraTheme.ButtonStyle.ATM_PRIMARY,
+                    b -> {
+                        String rec = secondaryInput.getValue().trim();
+                        long amt = parsePositiveLong(amountInput.getValue(), 0L);
+                        if (!rec.isEmpty() && amt > 0L) {
+                            sendAction("TRANSFER", Map.of("recipient", rec, "amount", amt));
+                        }
+                    }
+            );
         } else if (rightTab == 3) {
             servicePanel.buildInputWidgets(
-                    menu.snapshot(), font, leftPos, topPos, 112, 69, 74, 54, true,
+                    menu.snapshot(), font, leftPos, topPos, 132, 67, 158, 68, true,
                     box -> {
                         addTrackedEditBox(box);
                         addRenderableWidget(box);
@@ -254,7 +368,7 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
 
     @Override
     protected void paintPanel(ScreenCanvas canvas, int mouseX, int mouseY) {
-        canvas.blit(GUI_TEX, 0, 0, 0, 0, imageWidth, imageHeight);
+        canvas.blit(GUI_TEX, 0, 0, 0, 0, imageWidth, imageHeight, TEX_W, TEX_H);
 
         Map<String, Object> snap = menu.snapshot();
         String scope = JsonLite.getString(snap, "activeScope", "PERSONAL");
@@ -265,17 +379,17 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
         }
         long balance = JsonLite.getLong(snap, "activeBalance", 0L);
 
-        // Top LCD badge: Personal (224,32) or Company (224,52)
-        canvas.blit(GUI_TEX, 12, 26, 224, isCompany ? 52 : 32, 16, 16);
+        // Top LCD badge: Personal (332,32) or Company (332,52)
+        canvas.blit(GUI_TEX, 15, 24, 332, isCompany ? 52 : 32, 16, 16, TEX_W, TEX_H);
 
-        drawFitString(canvas, label, 32, 22, 124, 0xFF7BE8FF);
+        drawFitString(canvas, label, 36, 21, 142, 0xFF8DE6EE);
         drawFitString(
                 canvas,
                 Component.translatable("gui.mnera.atm.balance", balance).getString(),
-                32, 34, 124, 0xFFFFE066
+                36, 33, 200, 0xFFFFE066
         );
 
-        // Show company invite code in top LCD right corner if active
+        // Show company invite code in top LCD right of account label if active
         if (isCompany) {
             String activeCo = JsonLite.getString(snap, "activeCompanyId", "");
             List<Object> cos = JsonLite.asArray(snap.get("companies"));
@@ -284,58 +398,68 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
                     Map<String, Object> cm = JsonLite.asObject(obj);
                     if (cm != null && activeCo.equals(JsonLite.getString(cm, "id", ""))) {
                         String code = JsonLite.getString(cm, "inviteCode", "");
-                        canvas.drawClippedString(code, 160, 36, 48, 0xFF9AF5B0);
+                        drawFitString(canvas, code, 182, 21, 58, 0xFF9AF5B0);
                         break;
                     }
                 }
             }
         }
 
-        // Mini EU bar (196, 56, 14x30) -> inner (197, 57, 12x28) from UV (224, 0, 12x28)
+        // Right Power Column: Machinera lit bolt (348,0,10x14) + segmented EU fill (332,0,12x26)
         int eu = menu.storedEu();
         int maxEu = menu.maxEu();
         if (eu > 0 && maxEu > 0) {
-            int filledH = Math.max(1, Math.min(28, (int) Math.round(28.0 * eu / (double) maxEu)));
-            int off = 28 - filledH;
-            canvas.blit(GUI_TEX, 197, 57 + off, 224, off, 12, filledH);
+            canvas.blit(GUI_TEX, 304, 50, 348, 0, 10, 14, TEX_W, TEX_H);
+            int filledH = Math.max(1, Math.min(26, (int) Math.round(26.0 * eu / (double) maxEu)));
+            int off = 26 - filledH;
+            canvas.blit(GUI_TEX, 303, 67 + off, 332, off, 12, filledH, TEX_W, TEX_H);
         }
 
-        // Right LCD content
+        // Right LCD content (132, 67, 158x68)
         if (rightTab == 0) {
             List<Object> logs = JsonLite.asArray(snap.get("logs"));
             if (logs == null || logs.isEmpty()) {
                 drawFitString(
                         canvas,
                         Component.translatable("gui.mnera.atm.no_history").getString(),
-                        114, 72, 69, 0xFF7B8E9F
+                        136, 74, 150, 0xFF8AA4BF
                 );
             } else {
-                int clamped = Math.min(logScroll, Math.max(0, logs.size() - 4));
+                int maxScroll = Math.max(0, logs.size() - LOG_ROWS_PER_PAGE);
+                int clamped = Math.min(logScroll, maxScroll);
                 logScroll = clamped;
                 int y = 70;
-                for (int i = clamped; i < Math.min(logs.size(), clamped + 4); i++) {
+                for (int i = clamped; i < Math.min(logs.size(), clamped + LOG_ROWS_PER_PAGE); i++) {
                     Map<String, Object> lm = JsonLite.asObject(logs.get(i));
                     if (lm == null) {
                         continue;
                     }
                     long delta = JsonLite.getLong(lm, "delta", 0L);
                     String typeLbl = localizedTxType(JsonLite.getString(lm, "type", ""));
-                    String line = typeLbl + " " + (delta >= 0 ? "+" : "") + delta;
-                    drawFitString(canvas, line, 114, y, 70, delta >= 0 ? 0xFF5CE88A : 0xFFFF7A70);
+                    String line = typeLbl + " " + (delta >= 0 ? "+" : "") + delta + " UC";
+                    drawFitString(canvas, line, 136, y, 150, delta >= 0 ? 0xFF5CE88A : 0xFFFF7A70);
                     y += 10;
                 }
+                int curPage = (clamped / LOG_ROWS_PER_PAGE) + 1;
+                int totalPages = Math.max(1, (logs.size() + LOG_ROWS_PER_PAGE - 1) / LOG_ROWS_PER_PAGE);
+                drawFitString(canvas, curPage + " / " + totalPages, 188, 123, 96, 0xFF92A8B8);
             }
         } else if (rightTab == 1) {
             List<Object> cos = JsonLite.asArray(snap.get("companies"));
             int count = cos == null ? 0 : cos.size();
             String coLine = Component.translatable("gui.mnera.account.company").getString() + ": " + count;
-            drawFitString(canvas, coLine, 114, 112, 70, 0xFFB0C4DE);
+            drawFitString(canvas, coLine, 136, 124, 150, 0xFFB0C4DE);
         } else if (rightTab == 2) {
-            String hint = Component.translatable("gui.mnera.atm.amount_placeholder").getString();
-            drawFitString(canvas, hint, 114, 106, 70, 0xFF8AA4BF);
+            String recHint = Component.translatable("gui.mnera.atm.recipient_placeholder").getString();
+            drawFitString(canvas, recHint, 136, 70, 150, 0xFF92A8B8);
+            long amt = parsePositiveLong(amountInput == null ? "" : amountInput.getValue(), 0L);
+            String amtText = amt > 0L
+                    ? Component.translatable("gui.mnera.atm.amount_placeholder").getString() + ": " + amt
+                    : Component.translatable("gui.mnera.atm.amount_placeholder").getString();
+            drawFitString(canvas, amtText, 136, 120, 150, amt > 0L ? 0xFFFFE066 : 0xFF8AA4BF);
         } else if (rightTab == 3) {
             servicePanel.paint(
-                    canvas, snap, 112, 69, 74, 54,
+                    canvas, snap, 132, 67, 158, 68,
                     mouseX - leftPos, mouseY - topPos, true, this::sendAction
             );
         }
@@ -356,7 +480,7 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
         if (rightTab == 3 && servicePanel.paintTooltips(canvas, px, py, mouseX, mouseY)) {
             return;
         }
-        if (px >= 196 && px < 210 && py >= 56 && py < 86) {
+        if (px >= 302 && px < 316 && py >= 50 && py < 94) {
             int eu = menu.storedEu();
             int maxEu = menu.maxEu();
             canvas.drawTooltip(

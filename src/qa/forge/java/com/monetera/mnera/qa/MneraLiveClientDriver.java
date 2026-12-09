@@ -631,7 +631,7 @@ final class MneraLiveClientDriver {
                         !sync.orders.isEmpty() && sync.cpiHistory.length >= 2,
                         "orders=" + sync.orders.size() + ", cpiPts=" + sync.cpiHistory.length);
                 // Execute first Sell Order via Tab 0 Buy button so localized trade feedback also renders!
-                boolean clickedBuy = screen.mouseClicked(screen.getGuiLeft() + 190.0, screen.getGuiTop() + 72.0, 0);
+                boolean clickedBuy = screen.mouseClicked(screen.getGuiLeft() + 270.0, screen.getGuiTop() + 79.0, 0);
                 qa.check("client.hub_tab0_order_clicked", clickedBuy, "clicked row 0 action button");
                 subStep = 2;
                 dirTicks = 0;
@@ -658,9 +658,9 @@ final class MneraLiveClientDriver {
                     return;
                 }
                 qa.check("client.screenshot." + shot, true, "saved " + capturedScreenshots.get(shot));
-                // Click Tab 1 (Warehouse) at (leftPos + 8 + 58 + 20, topPos + 12)
+                // Click Tab 1 (Warehouse) inside (88, 5, 78x14)
                 CooperationHubScreen screen = (CooperationHubScreen) mc.screen;
-                boolean clickedTab1 = screen.mouseClicked(screen.getGuiLeft() + 86.0, screen.getGuiTop() + 12.0, 0);
+                boolean clickedTab1 = screen.mouseClicked(screen.getGuiLeft() + 127.0, screen.getGuiTop() + 12.0, 0);
                 qa.check("client.hub_tab1_warehouse_clicked", clickedTab1, "switched to Warehouse tab");
                 subStep = 4;
                 dirTicks = 0;
@@ -680,9 +680,9 @@ final class MneraLiveClientDriver {
                     return;
                 }
                 qa.check("client.screenshot." + shot, true, "saved " + capturedScreenshots.get(shot));
-                // Click Tab 2 (Macro Economy + 48-point CPI Line Chart!) at (leftPos + 8 + 2*58 + 20, topPos + 12)
+                // Click Tab 2 (Macro Economy + 48-point CPI Line Chart!) inside (167, 5, 78x14)
                 CooperationHubScreen screen = (CooperationHubScreen) mc.screen;
-                boolean clickedTab2 = screen.mouseClicked(screen.getGuiLeft() + 144.0, screen.getGuiTop() + 12.0, 0);
+                boolean clickedTab2 = screen.mouseClicked(screen.getGuiLeft() + 206.0, screen.getGuiTop() + 12.0, 0);
                 qa.check("client.hub_tab2_cpi_chart_clicked", clickedTab2, "switched to Macro Economy tab");
                 subStep = 6;
                 dirTicks = 0;
@@ -702,9 +702,9 @@ final class MneraLiveClientDriver {
                     return;
                 }
                 qa.check("client.screenshot." + shot, true, "saved " + capturedScreenshots.get(shot));
-                // Click Tab 3 (Growth/Expansion/Settings) at (leftPos + 8 + 3*58 + 20, topPos + 12)
+                // Click Tab 3 (Growth/Expansion/Settings) inside (246, 5, 77x14)
                 CooperationHubScreen screen = (CooperationHubScreen) mc.screen;
-                boolean clickedTab3 = screen.mouseClicked(screen.getGuiLeft() + 202.0, screen.getGuiTop() + 12.0, 0);
+                boolean clickedTab3 = screen.mouseClicked(screen.getGuiLeft() + 284.0, screen.getGuiTop() + 12.0, 0);
                 qa.check("client.hub_tab3_expansion_clicked", clickedTab3, "switched to Growth/Expansion tab");
                 subStep = 8;
                 dirTicks = 0;

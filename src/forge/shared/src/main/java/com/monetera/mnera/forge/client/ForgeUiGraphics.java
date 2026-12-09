@@ -14,7 +14,12 @@ import net.minecraft.world.item.ItemStack;
 public interface ForgeUiGraphics {
 
     /** Draws a textured rectangle from a 256x256 texture atlas. */
-    void blit(ResourceLocation texture, int x, int y, int u, int v, int width, int height);
+    default void blit(ResourceLocation texture, int x, int y, int u, int v, int width, int height) {
+        blit(texture, x, y, u, v, width, height, 256, 256);
+    }
+
+    /** Draws a textured rectangle from a texture atlas with explicit dimensions. */
+    void blit(ResourceLocation texture, int x, int y, int u, int v, int width, int height, int texWidth, int texHeight);
 
     /** Fills a solid or translucent rectangle {@code [x1, y1) .. [x2, y2)} with an ARGB color. */
     void fill(int x1, int y1, int x2, int y2, int argbColor);

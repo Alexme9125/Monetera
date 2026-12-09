@@ -54,16 +54,16 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
         this.localContainer = localContainer;
         this.pos = pos;
 
-        // Per-player Cash Slot (181, 144): isolated from concurrent Hub users and returned on menu close
-        addSlot(new Slot(cashContainer, 0, 181, 144) {
+        // Per-player Cash Slot (185, 156): isolated from concurrent Hub users and returned on menu close
+        addSlot(new Slot(cashContainer, 0, 185, 156) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack));
             }
         });
 
-        // Local Slots 1 & 2: Hub Upgrade Slots (203, 144) and (223, 144), max 1 per slot
-        addSlot(new Slot(localContainer, CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_0, 203, 144) {
+        // Local Slots 1 & 2: Hub Upgrade Slots (213, 156) and (233, 156), max 1 per slot
+        addSlot(new Slot(localContainer, CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_0, 213, 156) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
@@ -74,7 +74,7 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
                 return 1;
             }
         });
-        addSlot(new Slot(localContainer, CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_1, 223, 144) {
+        addSlot(new Slot(localContainer, CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_1, 233, 156) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
@@ -86,14 +86,14 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
             }
         });
 
-        // Player Inventory (8, 140) + Hotbar (8, 198)
+        // Player Inventory (10, 154) + Hotbar (10, 212)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 140 + row * 18));
+                addSlot(new Slot(playerInventory, col + row * 9 + 9, 10 + col * 18, 154 + row * 18));
             }
         }
         for (int col = 0; col < 9; col++) {
-            addSlot(new Slot(playerInventory, col, 8 + col * 18, 198));
+            addSlot(new Slot(playerInventory, col, 10 + col * 18, 212));
         }
     }
 

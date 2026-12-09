@@ -48,7 +48,7 @@ import net.minecraftforge.network.NetworkEvent;
  */
 public final class S2CHubSyncPacket {
 
-    public static final int WAREHOUSE_PAGE_SIZE = 36; // 3 rows x 12 cols cleanly fits 232x86 viewport
+    public static final int WAREHOUSE_PAGE_SIZE = 64; // 4 rows x 16 cols cleanly fits 316x101 viewport
 
     public record OrderDto(
             String orderId,
