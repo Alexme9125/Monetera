@@ -8,6 +8,27 @@ Monetera (`mnera`) is a Minecraft mod built around currency minting, personal an
 
 If you also install [Machinera (`mhera`)](https://github.com/spectrum527/Machinera) or [Transitera (`trera`)](https://github.com/spectrum527/Transitera), optional integration activates automatically: the Industrial Minting Machine connects directly to EU cables and accepts Machinera upgrades, `1x` coins unify onto `mhera:coin`, Machinera alloys, iridium shards, and crops enter village trade, and the Cooperation Hub supports Transitera chunk loading and automated cargo routes.
 
+## Gallery
+
+Click an image to view it at full size.
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="docs/gallery/01-machine-wall.png"><img src="docs/gallery/01-machine-wall.png" alt="Machine wall" width="260"></a><br>
+      Machine wall
+    </td>
+    <td align="center">
+      <a href="docs/gallery/en/02-gui-industrial-mint.png"><img src="docs/gallery/en/02-gui-industrial-mint.png" alt="Industrial Minting Machine" width="260"></a><br>
+      Industrial Minting Machine
+    </td>
+    <td align="center">
+      <a href="docs/gallery/en/03-gui-cooperation-hub.png"><img src="docs/gallery/en/03-gui-cooperation-hub.png" alt="Village Cooperation Hub" width="260"></a><br>
+      Village Cooperation Hub
+    </td>
+  </tr>
+</table>
+
 ## Downloads and installation
 
 Pick the JAR that matches your Minecraft version and mod loader, then drop it into your instance's `mods/` folder. Multiplayer requires the mod on both client and server.

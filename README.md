@@ -8,6 +8,23 @@
 
 如果存档里同时安装了 [机电纪元（`mhera`）](https://github.com/spectrum527/Machinera) 或 [物流纪元（`trera`）](https://github.com/spectrum527/Transitera)，联动功能会自动启用：工业铸币机接入 EU 电网并支持机电纪元升级，`1x` 货币自动统一为 `mhera:coin`，村庄贸易池加入合金、铱碎片和机电纪元农林特产，合作枢纽也兼容物流纪元的区块加载升级与自动货运。
 
+## 游戏画廊
+
+中文界面截图启用了 Modern UI；点击图片可查看原图。
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="docs/gallery/01-machine-wall.png"><img src="docs/gallery/01-machine-wall.png" alt="设备墙" width="260"></a><br>
+      设备墙
+    </td>
+    <td align="center">
+      <a href="docs/gallery/zh-cn/01-gui-cooperation-hub.png"><img src="docs/gallery/zh-cn/01-gui-cooperation-hub.png" alt="村庄合作枢纽（Modern UI）" width="260"></a><br>
+      村庄合作枢纽（Modern UI）
+    </td>
+  </tr>
+</table>
+
 ## 下载与安装
 
 按当前 Minecraft 版本和加载器挑好对应的 JAR 文件，放进游戏实例的 `mods/` 目录即可。多人联机需要客户端和服务端同时安装。
