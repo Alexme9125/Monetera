@@ -29,21 +29,21 @@
 
 按当前 Minecraft 版本和加载器挑好对应的 JAR 文件，放进游戏实例的 `mods/` 目录即可。多人联机需要客户端和服务端同时安装。
 
-[v3.0.1 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v3.0.1) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/SHA256SUMS.txt) · [附属扩展接入指南](docs/ADDON_INTEGRATION.md) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
+[v3.1.0 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v3.1.0) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/SHA256SUMS.txt) · [附属扩展接入指南](docs/ADDON_INTEGRATION.md) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
 
 | Minecraft | 加载器 | Java | 下载 |
 | --- | --- | ---: | --- |
-| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-forge-1.19.2-3.0.1.jar) |
-| 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-forge-1.20.1-3.0.1.jar) |
-| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-neoforge-1.21.1-3.0.1.jar) |
-| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-neoforge-26.1.2-3.0.1.jar) |
-| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-neoforge-26.2-3.0.1.jar) |
+| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-forge-1.19.2-3.1.0.jar) |
+| 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-forge-1.20.1-3.1.0.jar) |
+| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-neoforge-1.21.1-3.1.0.jar) |
+| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-neoforge-26.1.2-3.1.0.jar) |
+| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-neoforge-26.2-3.1.0.jar) |
 
-> **v3.0.1 商业可扩展架构与生态正式版**：五层零 Mixin 商业内核（守恒账本、双阶段事件总线、可组合定价管线与宏观事件、声明式 ATM/终端金融服务面板、开放物流与外设 SPI），以零 Mixin / 零私有反射方式软联动 **机电纪元（`mhera` v3.0.1+）**，保持 100% 独立运行并原生支持 JEI / Jade / EMI / WTHIT / TOP 与百科纪元 SPI。
+> **v3.1.0 商业可扩展架构与生态正式版**：五层零 Mixin 商业内核（守恒账本、双阶段事件总线、可组合定价管线与宏观事件、声明式 ATM/终端金融服务面板、开放物流与外设 SPI），以零 Mixin / 零私有反射方式软联动 **机电纪元（`mhera` v3.1.0+）**，保持 100% 独立运行并原生支持 JEI / Jade / EMI / WTHIT / TOP 与百科纪元 SPI。
 
 所有联动模组都按需安装，未安装时自动跳过，不会影响启动。
 
-- **纪元生态联动**：[机电纪元（`mhera` v3.0.1+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
+- **纪元生态联动**：[机电纪元（`mhera` v3.1.0+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
 - **季节与农业**：静谧四季（Serene Seasons）、节气（Ecliptic Seasons）、农夫乐事（Farmer's Delight）、森罗物语：厨房（Kaleidoscope Cookery）
 - **界面与配方查询**：The One Probe、Jade、WTHIT、JEI、EMI
 
@@ -159,15 +159,15 @@
 
 ### 放入编译期机电纪元参考 JAR
 
-虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元 v3.0.1 的五个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) 发布页](https://github.com/spectrum527/Machinera/releases) 下载对应版本的 5 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
+虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元 v3.1.0 的五个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) 发布页](https://github.com/spectrum527/Machinera/releases) 下载对应版本的 5 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-3.0.1.jar
-├── mhera-forge-1.20.1-3.0.1.jar
-├── mhera-neoforge-1.21.1-3.0.1.jar
-├── mhera-neoforge-26.1.2-3.0.1.jar
-└── mhera-neoforge-26.2-3.0.1.jar
+├── mhera-forge-1.19.2-3.1.0.jar
+├── mhera-forge-1.20.1-3.1.0.jar
+├── mhera-neoforge-1.21.1-3.1.0.jar
+├── mhera-neoforge-26.1.2-3.1.0.jar
+└── mhera-neoforge-26.2-3.1.0.jar
 ```
 
 ### 一键编译全部五个版本
@@ -181,11 +181,11 @@
 
 编译完成后，五个发行 JAR 分别落在各自模块的 `build/libs` 目录。
 
-- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.0.1.jar`
-- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.0.1.jar`
-- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.0.1.jar`
-- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.0.1.jar`
-- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.0.1.jar`
+- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.1.0.jar`
+- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.1.0.jar`
+- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.1.0.jar`
+- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.1.0.jar`
+- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.1.0.jar`
 
 ### 运行打包审计与实机测试（开发者可选）
 

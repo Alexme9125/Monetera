@@ -33,21 +33,21 @@ Click an image to view it at full size.
 
 Pick the JAR that matches your Minecraft version and mod loader, then drop it into your instance's `mods/` folder. Multiplayer requires the mod on both client and server.
 
-[v3.0.1 Release Notes](https://github.com/Alexme9125/Monetera/releases/tag/v3.0.1) · [SHA-256 Checksums](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/SHA256SUMS.txt) · [Addon Integration Guide](docs/ADDON_INTEGRATION.md) · [Live Server & Client-Server Field Test Report](docs/FIELD_TEST_REPORT.md) · [Design Specification](docs/DESIGN.md)
+[v3.1.0 Release Notes](https://github.com/Alexme9125/Monetera/releases/tag/v3.1.0) · [SHA-256 Checksums](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/SHA256SUMS.txt) · [Addon Integration Guide](docs/ADDON_INTEGRATION.md) · [Live Server & Client-Server Field Test Report](docs/FIELD_TEST_REPORT.md) · [Design Specification](docs/DESIGN.md)
 
 | Minecraft | Loader | Java | Download |
 | --- | --- | ---: | --- |
-| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-forge-1.19.2-3.0.1.jar) |
-| 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-forge-1.20.1-3.0.1.jar) |
-| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-neoforge-1.21.1-3.0.1.jar) |
-| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-neoforge-26.1.2-3.0.1.jar) |
-| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.0.1/mnera-neoforge-26.2-3.0.1.jar) |
+| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-forge-1.19.2-3.1.0.jar) |
+| 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-forge-1.20.1-3.1.0.jar) |
+| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-neoforge-1.21.1-3.1.0.jar) |
+| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-neoforge-26.1.2-3.1.0.jar) |
+| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.1.0/mnera-neoforge-26.2-3.1.0.jar) |
 
-> **v3.0.1 Commercial Extensibility & Zero-Mixin Release**: Built around a five-layer commercial extensibility core (conserved ledger, dual-phase event bus, composable pricing pipeline & macro market events, declarative ATM/Terminal financial service panels, and open logistics/peripheral SPIs) with 100% zero-Mixin, zero-private-reflection integration against **Machinera (`mhera` v3.0.1+)**, native JEI / Jade / EMI / WTHIT / TOP & Wikiera SPI support, and full standalone playability.
+> **v3.1.0 Commercial Extensibility & Zero-Mixin Release**: Built around a five-layer commercial extensibility core (conserved ledger, dual-phase event bus, composable pricing pipeline & macro market events, declarative ATM/Terminal financial service panels, and open logistics/peripheral SPIs) with 100% zero-Mixin, zero-private-reflection integration against **Machinera (`mhera` v3.1.0+)**, native JEI / Jade / EMI / WTHIT / TOP & Wikiera SPI support, and full standalone playability.
 
 Monetera detects optional companion mods at startup and ignores any you do not install.
 
-- Era ecosystem companions: [Machinera (`mhera` v3.0.1+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/spectrum527/Advera), [Transitera (`trera`)](https://github.com/spectrum527/Transitera), [Wikiera (`wikiera`)](https://github.com/spectrum527/Wikiera)
+- Era ecosystem companions: [Machinera (`mhera` v3.1.0+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/spectrum527/Advera), [Transitera (`trera`)](https://github.com/spectrum527/Transitera), [Wikiera (`wikiera`)](https://github.com/spectrum527/Wikiera)
 - Seasons and farming: Serene Seasons, Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery
 - HUD and recipe viewers: The One Probe, Jade, WTHIT, JEI, EMI
 
@@ -157,15 +157,15 @@ This repository builds all five targets from one unified Gradle 9.2.1 + ModDevGr
 
 ### Place compile-only Machinera JARs in `.mhera-deps/`
 
-Machinera is optional at runtime, but compiling the isolated soft-integration bridges requires the five Machinera `v3.0.1` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) releases](https://github.com/spectrum527/Machinera/releases) and place them in `.mhera-deps/` at the repository root with these exact filenames:
+Machinera is optional at runtime, but compiling the isolated soft-integration bridges requires the five Machinera `v3.1.0` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) releases](https://github.com/spectrum527/Machinera/releases) and place them in `.mhera-deps/` at the repository root with these exact filenames:
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-3.0.1.jar
-├── mhera-forge-1.20.1-3.0.1.jar
-├── mhera-neoforge-1.21.1-3.0.1.jar
-├── mhera-neoforge-26.1.2-3.0.1.jar
-└── mhera-neoforge-26.2-3.0.1.jar
+├── mhera-forge-1.19.2-3.1.0.jar
+├── mhera-forge-1.20.1-3.1.0.jar
+├── mhera-neoforge-1.21.1-3.1.0.jar
+├── mhera-neoforge-26.1.2-3.1.0.jar
+└── mhera-neoforge-26.2-3.1.0.jar
 ```
 
 ### Build all five targets
@@ -179,11 +179,11 @@ Run this single command from the repository root (on Windows, replace `./gradlew
 
 Built JARs appear at:
 
-- Forge 1.19.2: `src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.0.1.jar`
-- Forge 1.20.1: `src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.0.1.jar`
-- NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.0.1.jar`
-- NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.0.1.jar`
-- NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.0.1.jar`
+- Forge 1.19.2: `src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.1.0.jar`
+- Forge 1.20.1: `src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.1.0.jar`
+- NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.1.0.jar`
+- NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.1.0.jar`
+- NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.1.0.jar`
 
 ### Run static audits and live QA (optional)
 
