@@ -42,7 +42,10 @@ public final class C2SHubActionPacket {
         RELOCATE_HUB,
         TERMINATE_PARTNERSHIP,
         START_AID,
-        CANCEL_AID
+        CANCEL_AID,
+        SELECT_PROJECT,
+        SET_INDUSTRY,
+        SETTLE_BASKET
     }
 
     public final BlockPos hubPos;
@@ -73,18 +76,14 @@ public final class C2SHubActionPacket {
         buf.writeVarInt(pkt.intArgA);
         buf.writeVarInt(pkt.intArgB);
         buf.writeBoolean(pkt.flagArg);
-        buf.writeUtf(pkt.textArg, 96);
+        buf.writeUtf(pkt.textArg, pkt.action == Action.SETTLE_BASKET ? 4096 : 96);
     }
 
     public static C2SHubActionPacket decode(FriendlyByteBuf buf) {
-        return new C2SHubActionPacket(
-                buf.readBlockPos(),
-                buf.readEnum(Action.class),
-                buf.readVarInt(),
-                buf.readVarInt(),
-                buf.readBoolean(),
-                buf.readUtf(96)
-        );
+        BlockPos pos = buf.readBlockPos();
+        Action action = buf.readEnum(Action.class);
+        return new C2SHubActionPacket(pos, action, buf.readVarInt(), buf.readVarInt(), buf.readBoolean(),
+                buf.readUtf(action == Action.SETTLE_BASKET ? 4096 : 96));
     }
 
     public static void handle(C2SHubActionPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -146,6 +145,9 @@ public final class C2SHubActionPacket {
                 );
                 feedback = res.toComponent();
             }
+            case SETTLE_BASKET -> feedback = MoneteraForgeWorldManager.settleBasket(player, vid, pkt.textArg, null);
+            case SET_INDUSTRY -> feedback = MoneteraForgeWorldManager.configureIndustry(player, vid, pkt.textArg);
+            case SELECT_PROJECT -> feedback = MoneteraForgeWorldManager.selectProject(player, vid, pkt.textArg);
             case TOGGLE_ORDER_AUTO -> {
                 MoneteraForgeWorldManager.toggleOrderAutoFulfill(player.getServer(), vid, pkt.textArg);
             }

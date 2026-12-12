@@ -20,14 +20,25 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 final class EceraAndCompatWiringTest {
 
-    private static final Set<String> EXPECTED_ECC2_ITEMS = Set.of(
+    private static final Set<String> EXPECTED_ECOLERA_ITEMS = Set.of(
+            "ecera:culture_medium_cell",
+            "ecera:water_gas_cell",
+            "ecera:methane_ice_cluster",
+            "ecera:natural_gas_cell",
             "ecera:sunnarium",
             "ecera:sunnarium_alloy",
+            "ecera:mt_core",
             "ecera:iridium_ingot",
-            "ecera:natural_gas_cell",
-            "ecera:water_gas_cell",
-            "ecera:culture_medium_cell",
-            "ecera:methane_ice_cluster"
+            "ecera:pv_power_upgrade",
+            "ecera:irradiant_glass_pane",
+            "ecera:sunnarium_part",
+            "ecera:megastructure_component",
+            "ecera:irradiant_uranium",
+            "ecera:irradiant_uranium_rod",
+            "ecera:enriched_sunnarium",
+            "ecera:irradiant_reinforced_plate",
+            "ecera:enriched_sunnarium_alloy",
+            "ecera:quantum_core"
     );
 
     @Test
@@ -73,14 +84,14 @@ final class EceraAndCompatWiringTest {
     void optionalEcc2GoodsAreRegisteredBalancedAndGracefullyFilteredWhenAbsent() {
         GoodsCatalog catalog = GoodsCatalog.createDefault();
 
-        // All 7 expected EcC2 trade goods exist and are guarded by requiredModId="ecera"
+        // All expected Ecolera trade goods exist and are guarded by requiredModId="ecera"
         List<TradeGood> ecc2Goods = catalog.allGoods().stream()
                 .filter(g -> "ecera".equals(g.requiredModId()))
                 .toList();
         Set<String> registeredEcc2Items = ecc2Goods.stream()
                 .map(TradeGood::itemId)
                 .collect(Collectors.toSet());
-        assertEquals(EXPECTED_ECC2_ITEMS, registeredEcc2Items);
+        assertEquals(EXPECTED_ECOLERA_ITEMS, registeredEcc2Items);
 
         for (TradeGood good : ecc2Goods) {
             assertEquals("ecera", good.requiredModId());
@@ -133,7 +144,7 @@ final class EceraAndCompatWiringTest {
                 id -> id.startsWith("ecera:"),
                 "ecera"::equals
         );
-        assertEquals(EXPECTED_ECC2_ITEMS.size(), withEcc2.size());
+        assertEquals(EXPECTED_ECOLERA_ITEMS.size(), withEcc2.size());
 
         Set<String> generatedEcc2Items = new HashSet<>();
         for (int lv : new int[]{4, 6, 8, 10}) {
@@ -245,10 +256,10 @@ final class EceraAndCompatWiringTest {
             assertTrue(en.containsKey(key), "Missing category lang key: " + key);
         }
 
-        // 5. Datagen script exposes GOODS_ECC2 with all 7 items and zero retired item IDs
+        // 5. Datagen script exposes GOODS_ECERA with all items and zero retired item IDs
         String datagen = Files.readString(repoRoot.resolve("src/datagen/generate_resources.py"), StandardCharsets.UTF_8);
         assertTrue(datagen.contains("GOODS_ECERA") && datagen.contains("data(\"goods/ecera\", GOODS_ECERA)"));
-        for (String ecc2Id : EXPECTED_ECC2_ITEMS) {
+        for (String ecc2Id : EXPECTED_ECOLERA_ITEMS) {
             assertTrue(datagen.contains(ecc2Id), "generate_resources.py missing EcC2 trade good: " + ecc2Id);
         }
         assertFalse(datagen.contains("mhera:copper_ingot"));

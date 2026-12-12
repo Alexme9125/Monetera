@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.client;
 
+import com.monetera.mnera.village.CivicProject;
 import com.monetera.mnera.forge.network.S2CHubSyncPacket;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.village.SupplyCycleClock;
@@ -753,6 +754,9 @@ public final class MneraUiWidgets {
     public static String localizedProfessionName(
             String professionId, String archetypeName, String displayNameFallback
     ) {
+        if (CivicProject.isCivic(professionId)) {
+            return Component.translatable(CivicProject.langKey(professionId)).getString();
+        }
         WorkplaceArchetype arch = WorkplaceArchetype.fromNameOrDefault(archetypeName, WorkplaceArchetype.GENERIC);
         if (arch != WorkplaceArchetype.GENERIC) {
             return Component.translatable(arch.langKey()).getString();
@@ -777,12 +781,21 @@ public final class MneraUiWidgets {
         return Component.translatable("profession.mnera.generic").getString();
     }
 
+    /** Public works have a size, but no job site count. */
+    static Component aidSize(String professionId, boolean large) {
+        if (CivicProject.isCivic(professionId)) {
+            return Component.translatable(large ? "gui.mnera.aid.civic_large" : "gui.mnera.aid.civic_small");
+        }
+        return Component.translatable(large ? "gui.mnera.aid.size.large" : "gui.mnera.aid.size.small");
+    }
+
     /** Formats an aid project status string from {@link S2CHubSyncPacket.AidProjectDto}. */
     public static String formatAidStatus(S2CHubSyncPacket.AidProjectDto aid) {
         return switch (aid.statusName()) {
             case "COLLECTING" -> Component.translatable("gui.mnera.aid.status.collecting", aid.progressPct()).getString();
             case "WAITING_SITE" -> Component.translatable("gui.mnera.aid.status.waiting_site").getString();
             case "NO_SITE" -> Component.translatable("gui.mnera.aid.status.no_site").getString();
+            case "BLOCKED" -> Component.translatable("gui.mnera.aid.status.blocked").getString();
             case "BUILDING" -> Component.translatable("gui.mnera.aid.status.building", aid.progressPct()).getString();
             default -> Component.translatable("gui.mnera.aid.status.collecting", aid.progressPct()).getString();
         };
@@ -792,9 +805,7 @@ public final class MneraUiWidgets {
     public static List<Component> buildAidMaterialsTooltip(S2CHubSyncPacket.AidProjectDto aid) {
         List<Component> tips = new ArrayList<>();
         String profName = localizedProfessionName(aid.professionId(), aid.archetypeName(), aid.displayNameFallback());
-        Component sizeComp = Component.translatable(
-                aid.large() ? "gui.mnera.aid.size.large" : "gui.mnera.aid.size.small"
-        );
+        Component sizeComp = aidSize(aid.professionId(), aid.large());
         tips.add(Component.literal(profName + " - ").append(sizeComp).withStyle(ChatFormatting.GOLD));
         tips.add(Component.translatable("gui.mnera.aid.materials_tooltip").withStyle(ChatFormatting.AQUA));
         for (S2CHubSyncPacket.MatDto m : aid.materials()) {

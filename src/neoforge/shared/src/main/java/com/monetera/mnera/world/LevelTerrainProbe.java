@@ -1,27 +1,26 @@
 package com.monetera.mnera.world;
 
 import com.monetera.mnera.platform.MneraNative;
+import com.monetera.mnera.village.Aabb3i;
+import com.monetera.mnera.village.Facing2D;
 import com.monetera.mnera.village.TerrainProbe;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-/**
- * Live {@link ServerLevel} implementation of {@link TerrainProbe} enforcing all
- * Monetera anti-grief and collision-safety guarantees:
- * <ul>
- *   <li>NEVER overwrites any player-placed block ({@link MoneteraSavedData#isPlayerPlaced})</li>
- *   <li>NEVER overwrites any {@link net.minecraft.world.level.block.entity.BlockEntity}
- *       (chests, machines, IC2/LC2 stations, pipes, cables, furnaces)</li>
- *   <li>NEVER overwrites existing village architecture blocks (planks, cobblestone, stone bricks,
- *       doors, beds, fences, paths, glass, terracotta, bells, hubs, workstations)</li>
- *   <li>Only clears whitelisted natural surface clutter (air, grass, ferns, flowers, snow layers,
- *       dead bush, leaves, natural logs)</li>
- * </ul>
- */
+/** Non-loading live terrain queries for expansion, aid and the final placement guard. */
 public final class LevelTerrainProbe implements TerrainProbe {
 
     private final ServerLevel level;
@@ -39,225 +38,174 @@ public final class LevelTerrainProbe implements TerrainProbe {
     }
 
     @Override
-    public int getSurfaceY(int x, int z) {
-        if (!level.hasChunk(x >> 4, z >> 4)) {
-            return minY;
-        }
-        int topY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, Math.min(topY + 2, maxY - 1), z);
-        while (pos.getY() > minY) {
-            BlockState state = level.getBlockState(pos);
-            if (!state.isAir() && !isSurfaceClutter(state, pos)) {
-                return pos.getY();
+    public boolean isLoaded(int x, int y, int z) {
+        return y >= minY && y < maxY && level.hasChunk(x >> 4, z >> 4);
+    }
+
+    @Override
+    public boolean hasBlockingEntity(int x, int y, int z) {
+        if (!isLoaded(x, y, z)) return true;
+        return occupied(new AABB(x, y, z, x + 1, y + 1, z + 1));
+    }
+
+    @Override
+    public boolean hasBlockingEntity(Aabb3i area) {
+        for (int cx = area.minX() >> 4; cx <= area.maxX() >> 4; cx++) {
+            for (int cz = area.minZ() >> 4; cz <= area.maxZ() >> 4; cz++) {
+                if (!level.hasChunk(cx, cz)) return true;
             }
-            pos.move(0, -1, 0);
         }
-        return minY;
+        return occupied(new AABB(area.minX(), area.minY(), area.minZ(),
+                area.maxX() + 1, area.maxY() + 1, area.maxZ() + 1));
+    }
+
+    private boolean occupied(AABB cell) {
+        return !level.getEntitiesOfClass(Entity.class, cell, e -> {
+            if (!e.isAlive() || e.isSpectator()) return false;
+            String id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+            return !"minecraft:item".equals(id) && !"minecraft:experience_orb".equals(id);
+        }).isEmpty();
+    }
+
+    @Override
+    public boolean isVillageStreet(int x, int y, int z) {
+        if (!isLoaded(x, y, z)) return false;
+        var chunks = level.getChunkSource();
+        var local = chunks.getChunkNow(x >> 4, z >> 4);
+        if (local == null) return false;
+        // Reference records point to the real start chunk. Never force a load during a survey.
+        boolean street = false;
+        for (var ref : local.getAllReferences().entrySet()) {
+            if (!MneraNative.isDesertVillage(level, ref.getKey())) continue;
+            for (long origin : ref.getValue()) {
+                var chunk = chunks.getChunkNow(ChunkPos.getX(origin), ChunkPos.getZ(origin));
+                if (chunk == null) return false;
+                var start = chunk.getStartForStructure(ref.getKey());
+                if (start == null || !start.isValid()) return false;
+                for (var piece : start.getPieces()) {
+                    var b = piece.getBoundingBox();
+                    if (x < b.minX() || x > b.maxX() || z < b.minZ() || z > b.maxZ()) continue;
+                    // Rigid house, plaza and decoration bounds veto any overlapping road piece.
+                    if (!(piece instanceof PoolElementStructurePiece pool) || b.getYSpan() != 2
+                            || pool.getElement().getProjection() != StructureTemplatePool.Projection.TERRAIN_MATCHING) {
+                        return false;
+                    }
+                    if (Math.abs(y - b.minY()) <= 3) street = true;
+                }
+            }
+        }
+        return street;
+    }
+
+    @Override
+    public boolean isPlayerPlaced(int x, int y, int z) {
+        return savedData.isPlayerPlaced(dimensionId, x, y, z);
+    }
+
+    @Override
+    public String blockId(int x, int y, int z) {
+        if (!isLoaded(x, y, z)) return "";
+        return id(level.getBlockState(new BlockPos(x, y, z)));
+    }
+
+    private static String id(BlockState state) {
+        return MneraNative.blockId(state);
+    }
+
+    @Override
+    public int blockLight(int x, int y, int z) {
+        return isLoaded(x, y, z) ? level.getBrightness(LightLayer.BLOCK, new BlockPos(x, y, z)) : 0;
+    }
+
+    @Override
+    public int getSurfaceY(int x, int z) {
+        if (!level.hasChunk(x >> 4, z >> 4)) return minY;
+        int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(x, Math.min(top, maxY - 1), z);
+        while (cursor.getY() > minY) {
+            BlockState state = level.getBlockState(cursor);
+            if (!state.isAir() && (!TerrainProbe.isGroundCover(id(state))
+                    || isPlayerPlaced(x, cursor.getY(), z) || !state.getFluidState().isEmpty())) break;
+            cursor.move(0, -1, 0);
+        }
+        return cursor.getY();
+    }
+
+    private boolean protectedAt(BlockPos pos, BlockState state) {
+        return isPlayerPlaced(pos.getX(), pos.getY(), pos.getZ())
+                || state.hasBlockEntity() || level.getBlockEntity(pos) != null;
     }
 
     @Override
     public boolean isNaturalReplaceable(int x, int y, int z) {
-        if (y < minY || y >= maxY || !level.hasChunk(x >> 4, z >> 4)) {
-            return false;
-        }
-        if (isProtectedOrOccupied(x, y, z)) {
-            return false;
-        }
+        if (!isLoaded(x, y, z)) return false;
         BlockPos pos = new BlockPos(x, y, z);
         BlockState state = level.getBlockState(pos);
-        if (state.isAir()) {
-            return true;
-        }
-        if (!state.getFluidState().isEmpty()) {
-            return false;
-        }
-        return isSurfaceClutter(state, pos);
+        return !protectedAt(pos, state) && state.getFluidState().isEmpty()
+                && (state.isAir() || TerrainProbe.isGroundCover(id(state)));
     }
 
     @Override
     public boolean isSolidFoundation(int x, int y, int z) {
-        if (y < minY || y >= maxY || !level.hasChunk(x >> 4, z >> 4)) {
-            return false;
-        }
+        if (!isLoaded(x, y, z)) return false;
         BlockPos pos = new BlockPos(x, y, z);
         BlockState state = level.getBlockState(pos);
-        if (state.isAir() || !state.getFluidState().isEmpty()) {
-            return false;
-        }
-        if (isProtectedOrOccupied(x, y, z) || isSurfaceClutter(state, pos)) {
-            return false;
-        }
-        return state.isSolid() && state.blocksMotion();
+        return !state.isAir() && !protectedAt(pos, state) && state.getFluidState().isEmpty()
+                && TerrainProbe.isGround(id(state)) && state.isFaceSturdy(level, pos, Direction.UP);
+    }
+
+    @Override
+    public boolean isApproachStair(int x, int y, int z, Facing2D towardDoor) {
+        if (!isLoaded(x, y, z)) return false;
+        BlockPos pos = new BlockPos(x, y, z);
+        BlockState state = level.getBlockState(pos);
+        return state.getBlock() instanceof StairBlock && id(state).startsWith("minecraft:")
+                && !protectedAt(pos, state) && state.getFluidState().isEmpty()
+                && state.getValue(StairBlock.HALF) == Half.BOTTOM
+                && state.getValue(StairBlock.FACING).name().equals(towardDoor.name());
+    }
+
+    @Override
+    public boolean isWalkableSurface(int x, int y, int z) {
+        if (!isLoaded(x, y, z)) return false;
+        BlockPos pos = new BlockPos(x, y, z);
+        BlockState state = level.getBlockState(pos);
+        // Walking over a path or an existing bridge is safe even when editing it is forbidden.
+        return state.getFluidState().isEmpty() && !state.is(Blocks.MAGMA_BLOCK) && !state.is(Blocks.CACTUS)
+                && (state.is(Blocks.DIRT_PATH) || state.isFaceSturdy(level, pos, Direction.UP));
     }
 
     @Override
     public boolean isProtectedOrOccupied(int x, int y, int z) {
-        if (y < minY || y >= maxY || !level.hasChunk(x >> 4, z >> 4)) {
-            return true;
-        }
-        if (savedData.isPlayerPlaced(dimensionId, x, y, z)) {
-            return true;
-        }
+        if (!isLoaded(x, y, z)) return true;
         BlockPos pos = new BlockPos(x, y, z);
-        if (level.getBlockEntity(pos) != null) {
-            return true;
-        }
         BlockState state = level.getBlockState(pos);
-        if (state.isAir()) {
-            return false;
-        }
-        if (state.getFluidState().is(FluidTags.LAVA)) {
-            return true;
-        }
-        String id = MneraNative.blockId(state);
-        if (!id.isEmpty() && !id.startsWith("minecraft:")) {
-            return true;
-        }
-        return isExistingStructureBlock(state, id);
+        if (protectedAt(pos, state) || !state.getFluidState().isEmpty()) return true;
+        if (state.isAir()) return false;
+        String id = id(state);
+        return !TerrainProbe.isGround(id) && !TerrainProbe.isGroundCover(id);
+    }
+
+    @Override
+    public boolean isNaturalWaterSource(int x, int y, int z) {
+        if (!isLoaded(x, y, z)) return false;
+        BlockPos pos = new BlockPos(x, y, z);
+        BlockState state = level.getBlockState(pos);
+        return state.is(Blocks.WATER) && state.getFluidState().isSource() && !protectedAt(pos, state);
     }
 
     @Override
     public boolean isProtectedUnderwater(int x, int y, int z) {
-        if (y < minY || y >= maxY || !level.hasChunk(x >> 4, z >> 4)) {
-            return true;
-        }
-        if (savedData.isPlayerPlaced(dimensionId, x, y, z)) {
-            return true;
-        }
-        BlockPos pos = new BlockPos(x, y, z);
-        if (level.getBlockEntity(pos) != null) {
-            return true;
-        }
-        BlockState state = level.getBlockState(pos);
-        if (state.isAir()) {
-            return false;
-        }
-        if (state.getFluidState().is(FluidTags.LAVA)) {
-            return true;
-        }
-        if (state.getFluidState().is(FluidTags.WATER)) {
-            // Waterlogged mod/player structures or kelp/seagrass check: only allow plain water or natural aquatic plants
-            if (state.is(Blocks.WATER) || state.is(Blocks.KELP) || state.is(Blocks.KELP_PLANT)
-                    || state.is(Blocks.SEAGRASS) || state.is(Blocks.TALL_SEAGRASS)) {
-                return false;
-            }
-            return true;
-        }
-        String id = MneraNative.blockId(state);
-        if (!id.isEmpty() && !id.startsWith("minecraft:")) {
-            return true;
-        }
-        return isExistingStructureBlock(state, id);
+        return !isNaturalWaterSource(x, y, z) && isProtectedOrOccupied(x, y, z);
     }
 
     @Override
     public boolean isWaterSurface(int x, int z) {
-        if (!level.hasChunk(x >> 4, z >> 4)) {
-            return false;
-        }
-        int sy = getSurfaceY(x, z);
-        BlockPos pos = new BlockPos(x, sy, z);
-        return level.getFluidState(pos).is(FluidTags.WATER);
+        return isNaturalWaterSource(x, getSurfaceY(x, z), z);
     }
 
     @Override
     public boolean isSkyClear(int x, int fromY, int z) {
-        if (!level.hasChunk(x >> 4, z >> 4)) {
-            return false;
-        }
-        return level.canSeeSky(new BlockPos(x, fromY, z));
-    }
-
-    private boolean isSurfaceClutter(BlockState state, BlockPos pos) {
-        if (!state.getFluidState().isEmpty()
-                || isProtectedOrOccupied(pos.getX(), pos.getY(), pos.getZ())) {
-            return false;
-        }
-        if (state.canBeReplaced()) {
-            return true;
-        }
-        if (state.is(Blocks.SNOW)
-                || state.is(Blocks.DEAD_BUSH)
-                || state.is(Blocks.FERN)
-                || state.is(Blocks.LARGE_FERN)
-                || state.is(Blocks.TALL_GRASS)
-                || state.is(Blocks.VINE)
-                || state.is(Blocks.SUGAR_CANE)
-                || state.is(Blocks.CACTUS)
-                || state.is(Blocks.BROWN_MUSHROOM)
-                || state.is(Blocks.RED_MUSHROOM)
-                || state.is(Blocks.DANDELION)
-                || state.is(Blocks.POPPY)
-                || state.is(Blocks.MOSS_CARPET)
-                || state.is(Blocks.POWDER_SNOW)
-                || state.is(Blocks.SWEET_BERRY_BUSH)) {
-            return true;
-        }
-        String id = MneraNative.blockId(state);
-        if (id.equals("minecraft:short_grass") || id.equals("minecraft:grass")
-                || id.contains("leaf_litter") || id.contains("pink_petals")
-                || id.contains("wildflowers") || id.contains("dry_grass")
-                || id.contains("moss_carpet") || id.contains("powder_snow")
-                || id.contains("sweet_berry_bush")
-                || id.contains("bush") || id.contains("flower") || id.contains("tulip")
-                || id.contains("daisy") || id.contains("orchid") || id.contains("allium")
-                || id.contains("bluet") || id.contains("cornflower") || id.contains("lily")) {
-            return true;
-        }
-        if (MneraNative.blockHasTag(state, "minecraft:leaves")
-                || MneraNative.blockHasTag(state, "minecraft:flowers")
-                || MneraNative.blockHasTag(state, "minecraft:saplings")) {
-            return true;
-        }
-        // Natural (non-player-placed) tree logs may be cleared cleanly
-        if (MneraNative.blockHasTag(state, "minecraft:logs")) {
-            return true;
-        }
-        return false;
-    }
-
-    private static boolean isExistingStructureBlock(BlockState state, String id) {
-        if (MneraNative.blockHasTag(state, "minecraft:planks")
-                || MneraNative.blockHasTag(state, "minecraft:doors")
-                || MneraNative.blockHasTag(state, "minecraft:beds")
-                || MneraNative.blockHasTag(state, "minecraft:fences")
-                || MneraNative.blockHasTag(state, "minecraft:fence_gates")
-                || MneraNative.blockHasTag(state, "minecraft:stairs")
-                || MneraNative.blockHasTag(state, "minecraft:slabs")
-                || MneraNative.blockHasTag(state, "minecraft:walls")
-                || MneraNative.blockHasTag(state, "minecraft:wool")
-                || MneraNative.blockHasTag(state, "minecraft:terracotta")
-                || MneraNative.blockHasTag(state, "minecraft:rails")) {
-            return true;
-        }
-        return id.contains("cobblestone")
-                || id.contains("stone_brick")
-                || id.contains("smooth_sandstone")
-                || id.contains("cut_sandstone")
-                || id.contains("glass")
-                || id.contains("dirt_path")
-                || id.contains("bell")
-                || id.contains("lantern")
-                || id.contains("torch")
-                || id.contains("farmland")
-                || id.contains("hay_block")
-                || id.contains("composter")
-                || id.contains("crafting_table")
-                || id.contains("lectern")
-                || id.contains("smithing_table")
-                || id.contains("cartography_table")
-                || id.contains("fletching_table")
-                || id.contains("loom")
-                || id.contains("stonecutter")
-                || id.contains("grindstone")
-                || id.contains("barrel")
-                || id.contains("blast_furnace")
-                || id.contains("smoker")
-                || id.contains("brewing_stand")
-                || id.contains("cauldron")
-                || id.contains("water_cauldron")
-                || id.contains("bookshelf")
-                || id.contains("iron_bars")
-                || id.contains("bricks");
+        return isLoaded(x, fromY, z) && level.canSeeSky(new BlockPos(x, fromY, z));
     }
 }

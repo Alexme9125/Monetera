@@ -123,6 +123,7 @@ public final class S2CAtmSyncPacket {
         for (int i = rawLogs.size() - 1; i >= 0; i--) {
             BankAccountManager.BankTransactionLog log = rawLogs.get(i);
             String cp = log.counterparty() == null ? "" : log.counterparty();
+            if (log.type() == BankAccountManager.TransactionType.VILLAGE_WAGES) cp = log.memo();
             structuredLogs.add(new TxLogDto(txTypeKey(log.type()), log.delta(), cp));
         }
 
@@ -157,6 +158,7 @@ public final class S2CAtmSyncPacket {
             case TRANSFER_OUT -> "gui.mnera.atm.tx.transfer_out";
             case TRADE_BUY, NEGOTIATION -> "gui.mnera.atm.tx.trade_buy";
             case TRADE_SELL -> "gui.mnera.atm.tx.trade_sell";
+            case VILLAGE_WAGES -> "gui.mnera.atm.tx.village_wages";
         };
     }
 

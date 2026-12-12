@@ -530,7 +530,7 @@ class WeeklySupplyAndBiomeSeasonTest {
         try (Stream<Path> s = Files.list(goodsDir)) {
             jsonFiles = s.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
         }
-        assertEquals(6, jsonFiles.size(), "Expected 6 generated goods JSON files (vanilla, mhera, ecera, avera, fd, kc)");
+        assertEquals(7, jsonFiles.size(), "Expected all generated goods files including Transitera");
 
         for (Path jsonFile : jsonFiles) {
             String text = Files.readString(jsonFile, StandardCharsets.UTF_8);
@@ -549,17 +549,8 @@ class WeeklySupplyAndBiomeSeasonTest {
         for (TradeGood g : datapackOnly.allGoods()) {
             datapackById.put(g.id(), g);
         }
-        assertTrue(datapackById.keySet().containsAll(expectedById.keySet()),
-                "Generated data/mnera/goods/*.json must contain every GoodsCatalog.createDefault() entry");
-        Set<String> allowedOptionalEcosystemMods = Set.of("avera", "ecera", "mhera", "twilightforest", "aether");
-        for (Map.Entry<String, TradeGood> extra : datapackById.entrySet()) {
-            if (!expectedById.containsKey(extra.getKey())) {
-                String reqMod = extra.getValue().requiredModId();
-                assertNotNull(reqMod, "Extra datapack good must declare requiredModId: " + extra.getKey());
-                assertTrue(allowedOptionalEcosystemMods.contains(reqMod),
-                        "Unexpected optional mod gate on extra datapack good " + extra.getKey() + ": " + reqMod);
-            }
-        }
+        assertEquals(expectedById.keySet(), datapackById.keySet(),
+                "Datapack and pure Java default catalog IDs must match in both directions");
         // Optional ecosystem expansion goods must be silently filtered when those optional mods are absent
         List<TradeGood> vanillaOnlyAvailable = datapackOnly.getAvailableGoods(
                 id -> id.startsWith("minecraft:"), mod -> false);

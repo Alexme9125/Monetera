@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.util;
 
+import com.monetera.mnera.village.CivicProject;
 import com.monetera.mnera.forge.world.MoneteraForgeWorldManager;
 import com.monetera.mnera.village.AidConstructionProject;
 import com.monetera.mnera.village.VillageEmploymentStats;
@@ -239,6 +240,9 @@ public final class MneraVillagerHelpers {
             @Nullable WorkplaceArchetype archetype,
             @Nullable String displayNameFallback
     ) {
+        if (CivicProject.isCivic(professionId)) {
+            return Component.translatable(CivicProject.langKey(professionId));
+        }
         if (archetype != null && archetype != WorkplaceArchetype.GENERIC) {
             return Component.translatable(archetype.langKey());
         }
@@ -264,8 +268,9 @@ public final class MneraVillagerHelpers {
             @Nullable WorkplaceSize size
     ) {
         Component prof = professionDisplayComponent(professionId, archetype, displayNameFallback);
-        if (size == null) {
-            return prof;
+        if (size == null) return prof;
+        if (CivicProject.isCivic(professionId)) {
+            return Component.empty().append(prof).append(size == WorkplaceSize.LARGE ? " [L]" : " [S]");
         }
         String projKey = size == WorkplaceSize.LARGE
                 ? "project.mnera.aid_workplace_large"

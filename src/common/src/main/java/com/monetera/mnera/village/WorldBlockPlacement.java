@@ -62,6 +62,12 @@ public record WorldBlockPlacement(BlockPos3i pos, String blockStateSpec) {
                 || id.contains("bush");
     }
 
+    /** Registry name, without the property list of the target block state. */
+    public String blockId() {
+        int bracket = blockStateSpec.indexOf('[');
+        return bracket < 0 ? blockStateSpec : blockStateSpec.substring(0, bracket);
+    }
+
     /**
      * Validates position and block-state spec.
      */

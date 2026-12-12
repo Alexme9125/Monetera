@@ -435,8 +435,10 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
                         continue;
                     }
                     long delta = JsonLite.getLong(lm, "delta", 0L);
-                    String typeLbl = localizedTxType(JsonLite.getString(lm, "type", ""));
+                    String type = JsonLite.getString(lm, "type", "");
+                    String typeLbl = localizedTxType(type);
                     String line = typeLbl + " " + (delta >= 0 ? "+" : "") + delta + " UC";
+                    if ("VILLAGE_WAGES".equals(type)) line += " " + JsonLite.getString(lm, "memo", "");
                     drawFitString(canvas, line, 136, y, 150, delta >= 0 ? 0xFF5CE88A : 0xFFFF7A70);
                     y += 10;
                 }
@@ -498,6 +500,7 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
             case "TRANSFER_OUT" -> "gui.mnera.atm.tx.transfer_out";
             case "TRADE_BUY", "NEGOTIATION" -> "gui.mnera.atm.tx.trade_buy";
             case "TRADE_SELL" -> "gui.mnera.atm.tx.trade_sell";
+            case "VILLAGE_WAGES" -> "gui.mnera.atm.tx.village_wages";
             case "SYSTEM_ADJUST", "COMPANY_DISSOLVE" -> "gui.mnera.atm.tx.system_adjust";
             default -> "gui.mnera.atm.tx.deposit";
         };

@@ -5,6 +5,7 @@ import com.monetera.mnera.blockentity.CooperationHubBlockEntity;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.platform.MneraNative;
+import com.monetera.mnera.village.HubLayout;
 import com.monetera.mnera.world.MneraDataLoader;
 import java.util.Collections;
 import java.util.Map;
@@ -20,12 +21,14 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Container menu for the Village Cooperation Hub ({@code mnera:cooperation_hub}),
- * aligned pixel-for-pixel with {@code gui/cooperation_hub.png} (248x222).
+ * aligned pixel-for-pixel with {@code gui/cooperation_hub.png} (adaptive).
  */
 public final class CooperationHubMenu extends AbstractContainerMenu {
 
     private final Container localContainer;
     private final SimpleContainer cashContainer = new SimpleContainer(1);
+    private final Inventory inventory;
+    private HubLayout geometry = HubLayout.ORIGINAL;
     private final BlockPos pos;
     private Map<String, Object> syncedSnapshot = Collections.emptyMap();
     private int syncRevision = 0;
@@ -54,47 +57,47 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
         this.localContainer = localContainer;
         this.pos = pos;
 
-        // Per-player Cash Slot (185, 156): isolated from concurrent Hub users and returned on menu close
-        addSlot(new Slot(cashContainer, 0, 185, 156) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack));
-            }
-        });
+        this.inventory = playerInventory;
+        for (int i = 0; i < HubLayout.INVENTORY_SLOTS; i++) addSlot(createSlot(i));
+    }
 
-        // Local Slots 1 & 2: Hub Upgrade Slots (213, 156) and (233, 156), max 1 per slot
-        addSlot(new Slot(localContainer, CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_0, 213, 156) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
-            }
-
-            @Override
-            public int getMaxStackSize() {
-                return 1;
-            }
-        });
-        addSlot(new Slot(localContainer, CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_1, 233, 156) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
-            }
-
-            @Override
-            public int getMaxStackSize() {
-                return 1;
-            }
-        });
-
-        // Player Inventory (10, 154) + Hotbar (10, 212)
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(playerInventory, col + row * 9 + 9, 10 + col * 18, 154 + row * 18));
-            }
+    /** Repositions only the client views over the same containers. Server slot IDs never change. */
+    public void layout(HubLayout next) {
+        if (geometry.height() == next.height()) return;
+        geometry = next;
+        for (int i = 0; i < HubLayout.INVENTORY_SLOTS; i++) {
+            Slot slot = createSlot(i);
+            slot.index = i;
+            slots.set(i, slot);
         }
-        for (int col = 0; col < 9; col++) {
-            addSlot(new Slot(playerInventory, col, 10 + col * 18, 212));
+    }
+
+    private Slot createSlot(int index) {
+        int x = geometry.slotX(index), y = geometry.slotY(index);
+        if (index == 0) {
+            return new Slot(cashContainer, 0, x, y) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack));
+                }
+            };
         }
+        if (index < 3) {
+            int storageSlot = index == 1 ? CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_0
+                    : CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_1;
+            return new Slot(localContainer, storageSlot, x, y) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
+                }
+
+                @Override
+                public int getMaxStackSize() {
+                    return 1;
+                }
+            };
+        }
+        return new Slot(inventory, index < 30 ? index + 6 : index - 30, x, y);
     }
 
     private static Container resolveLocalContainer(Inventory inv, BlockPos pos) {

@@ -103,7 +103,7 @@ class JsonConfigAndApiTest {
         assertEquals(100_000L, clamped.initialVillageWorkingCapital());
         assertEquals(1.0, clamped.weeklyMunicipalStipendRatio(), 1e-6);
         assertEquals(20, clamped.aidGatherTicksSmall());
-        assertEquals(16, clamped.maxQueuedAidProjects());
+        assertEquals(3, clamped.maxQueuedAidProjects());
         assertEquals(1.0, clamped.lowUnemploymentThreshold(), 1e-6);
         assertEquals(1.0, clamped.lowUnempRestockMinMult(), 1e-6);
         assertEquals(1.0, clamped.lowUnempRestockMaxMult(), 1e-6);
@@ -130,7 +130,7 @@ class JsonConfigAndApiTest {
         assertEquals(4_800, reloadedAid.aidGatherTicksLarge());
         assertEquals(0.2, reloadedAid.aidLaborSpeedPerUnemployed(), 1e-6);
         assertEquals(1.5, reloadedAid.aidMaxLaborSpeedBonus(), 1e-6);
-        assertEquals(5, reloadedAid.maxQueuedAidProjects());
+        assertEquals(3, reloadedAid.maxQueuedAidProjects());
         assertEquals(0.20, reloadedAid.lowUnemploymentThreshold(), 1e-6);
         assertEquals(1.30, reloadedAid.lowUnempRestockMinMult(), 1e-6);
         assertEquals(1.60, reloadedAid.lowUnempRestockMaxMult(), 1e-6);

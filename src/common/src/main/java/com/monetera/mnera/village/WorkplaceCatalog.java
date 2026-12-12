@@ -407,6 +407,23 @@ public final class WorkplaceCatalog {
         return Collections.unmodifiableList(available);
     }
 
+    /** Resolves a player-funded order without adding public works to the profession registry. */
+    public Optional<WorkplaceSpec> getAidById(String id) {
+        String normalized = id == null ? "" : id.trim().toLowerCase(Locale.ROOT);
+        CivicProject civic = CivicProject.fromId(normalized);
+        return civic == null ? getByProfessionId(normalized) : Optional.of(civic.offer());
+    }
+
+    /** Lists actual workplaces followed by aid-only infrastructure projects. */
+    public List<WorkplaceSpec> getAvailableAidProjects(Predicate<String> blockExists) {
+        List<WorkplaceSpec> result = new ArrayList<>(getAvailableWorkplaces(blockExists));
+        result.removeIf(spec -> CivicProject.isCivic(spec.professionId()));
+        for (CivicProject civic : CivicProject.values()) {
+            if (blockExists.test(civic.offer().workstationBlockId())) result.add(civic.offer());
+        }
+        return List.copyOf(result);
+    }
+
     /**
      * Returns all explicitly configured specs (unfiltered, including SPI/API and overrides).
      *
@@ -470,7 +487,8 @@ public final class WorkplaceCatalog {
         double minAidCpi = Math.max(MIN_AID_CPI_MULTIPLIER, effectiveCfg.minPriceMultiplier());
         double maxAidCpi = Math.max(minAidCpi, effectiveCfg.maxPriceMultiplier());
         double clampedCpi = Math.max(minAidCpi, Math.min(maxAidCpi, safeCpi));
-        double repeatMult = 1.0 + REPEAT_AID_COST_STEP * Math.max(0, priorProfessionBuilds);
+        double repeatMult = CivicProject.isCivic(spec.professionId())
+                ? 1.0 : 1.0 + REPEAT_AID_COST_STEP * Math.max(0, priorProfessionBuilds);
         return Math.max(1L, Math.round(spec.baseCostSmallUc() * sizeMult * clampedCpi * repeatMult));
     }
 
@@ -489,6 +507,8 @@ public final class WorkplaceCatalog {
         Objects.requireNonNull(size, "size");
         Objects.requireNonNull(style, "style");
         BiomePalette p = style.palette();
+        CivicProject civic = CivicProject.fromId(spec.professionId());
+        if (civic != null) return civic.materials(size, style);
         boolean large = size == WorkplaceSize.LARGE;
 
         Map<String, Integer> mats = new LinkedHashMap<>();

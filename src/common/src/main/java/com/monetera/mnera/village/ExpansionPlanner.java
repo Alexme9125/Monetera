@@ -1,6 +1,7 @@
 package com.monetera.mnera.village;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,8 +24,7 @@ import java.util.Set;
  *       padded footprint and interior, replacing only natural clutter.</li>
  *   <li>Water-edge requirement for {@link ProjectType#TRERA_WATERFRONT_PIER} and open-sky
  *       clearance for {@link ProjectType#TRERA_HELIPAD_PLAZA} and piers.</li>
- *   <li>Automatic bottom-up foundation support pillars on slopes plus a collision-safe road spur
- *       connecting the structure's front entrance toward the Cooperation Hub.</li>
+ *   <li>Bottom-up foundations and an accessible entry with supported steps down to natural terrain.</li>
  * </ol>
  */
 public final class ExpansionPlanner {
@@ -47,8 +47,8 @@ public final class ExpansionPlanner {
     /** Maximum downward depth (blocks) for underwater waterfront pier pilings. */
     public static final int MAX_PIER_PILING_DEPTH = 8;
 
-    /** Maximum length (blocks) of the connecting road spur generated toward the Hub. */
-    public static final int MAX_ROAD_SPUR_LENGTH = 5;
+    /** A raised floor, the steepest allowed foundation, and two clear landing blocks. */
+    public static final int MAX_ROAD_SPUR_LENGTH = MAX_ELEVATION_DELTA + 3;
 
     /** Radial step size (blocks) between concentric search rings. */
     public static final int RING_STEP = 3;
@@ -205,19 +205,26 @@ public final class ExpansionPlanner {
             }
         }
 
+        ExpansionSurvey routes = projectType.isResidential() || projectType.isAidWorkplace()
+                ? new ExpansionSurvey(village, probe, ignoredOwnReservedZone) : null;
+        if (routes != null && !routes.hasFrontage()) {
+            return PlanResult.fail("No accessible loaded walking surface beside the village hub");
+        }
+        Map<Facing2D, StructureBlueprint> orientations = new EnumMap<>(Facing2D.class);
+
         // First attempt: reuse the exact pre-reserved footprint if still clean and collision-safe
         if (ignoredOwnReservedZone != null) {
             int cx = ignoredOwnReservedZone.minX() + (ignoredOwnReservedZone.sizeX() / 2);
             int cz = ignoredOwnReservedZone.minZ() + (ignoredOwnReservedZone.sizeZ() / 2);
-            Facing2D[] preferredFacings = candidateFacings(projectType, hub, cx, cz);
+            Facing2D[] preferredFacings = candidateFacings(hub, cx, cz, canonical, routes);
             for (Facing2D facing : preferredFacings) {
-                StructureBlueprint bp = canonical.rotated(facing);
+                StructureBlueprint bp = orientations.computeIfAbsent(facing, canonical::rotated);
                 if (bp.width() == ignoredOwnReservedZone.sizeX()
                         && bp.depth() == ignoredOwnReservedZone.sizeZ()) {
                     Optional<PlanResult> reservedCandidate = evaluateCandidate(
                             village, bp,
                             ignoredOwnReservedZone.minX(), ignoredOwnReservedZone.minZ(),
-                            probe, blockedZones, queuedBlockCoords, jobId);
+                            probe, blockedZones, queuedBlockCoords, jobId, routes);
                     if (reservedCandidate.isPresent()) {
                         return reservedCandidate.get();
                     }
@@ -235,27 +242,55 @@ public final class ExpansionPlanner {
                 int cx = hub.x() + (int) Math.round(Math.cos(angle) * r);
                 int cz = hub.z() + (int) Math.round(Math.sin(angle) * r);
 
-                Facing2D[] facingsToTry = candidateFacings(projectType, hub, cx, cz);
-                for (Facing2D facing : facingsToTry) {
-                    StructureBlueprint bp = canonical.rotated(facing);
-                    int originX = cx - (bp.width() / 2);
-                    int originZ = cz - (bp.depth() / 2);
-
-                    Optional<PlanResult> candidate = evaluateCandidate(
-                            village, bp, originX, originZ, probe, blockedZones, queuedBlockCoords, jobId);
-                    if (candidate.isPresent()) {
-                        return candidate.get();
-                    }
-                }
+                PlanResult site = tryCenter(village, canonical, orientations, cx, cz, probe,
+                        blockedZones, queuedBlockCoords, jobId, routes);
+                if (site != null) return site;
             }
             if (r == maxRadius) {
                 break;
             }
         }
 
+        // Ring samples are deliberately sparse. A densely built village may only have one
+        // viable origin for a 15-by-13 building, between two of those samples. Cover every
+        // remaining integer center in the configured annulus, near to far, just once.
+        if (routes != null) {
+            for (int edge = 1; edge <= maxRadius; edge++) {
+                for (int offset = -edge; offset < edge; offset++) {
+                    int distance = edge * edge + offset * offset;
+                    if (distance < minRadius * minRadius || distance > maxRadius * maxRadius) continue;
+                    for (Facing2D dir : CARDINALS) {
+                        int cx = hub.x() + edge * dir.stepX() - offset * dir.stepZ();
+                        int cz = hub.z() + edge * dir.stepZ() + offset * dir.stepX();
+                        PlanResult site = tryCenter(village, canonical, orientations, cx, cz, probe,
+                                blockedZones, queuedBlockCoords, jobId, routes);
+                        if (site != null) return site;
+                    }
+                }
+            }
+        }
+
         return PlanResult.fail(
                 "No collision-safe terrain site found for " + projectType
                         + " within radius " + minRadius + ".." + maxRadius);
+    }
+
+    private static final Facing2D[] CARDINALS = Facing2D.values();
+
+    private PlanResult tryCenter(VillageRecord village, StructureBlueprint canonical,
+            Map<Facing2D, StructureBlueprint> orientations, int cx, int cz, TerrainProbe probe,
+            List<Aabb3i> blockedZones, Set<BlockPos3i> queuedBlockCoords, String jobId, ExpansionSurvey routes) {
+        if (routes != null && !routes.newCenter(cx, cz, canonical.depth() / 2)) return null;
+        Facing2D[] directions = candidateFacings(village.getHubPos(), cx, cz, canonical, routes);
+        for (Facing2D facing : directions) {
+            StructureBlueprint bp = orientations.computeIfAbsent(facing, canonical::rotated);
+            int originX = cx - bp.width() / 2;
+            int originZ = cz - bp.depth() / 2;
+            Optional<PlanResult> found = evaluateCandidate(village, bp, originX, originZ, probe,
+                    blockedZones, queuedBlockCoords, jobId, routes);
+            if (found.isPresent()) return found.get();
+        }
+        return null;
     }
 
     /**
@@ -383,7 +418,8 @@ public final class ExpansionPlanner {
             TerrainProbe probe,
             List<Aabb3i> blockedZones,
             Set<BlockPos3i> queuedBlockCoords,
-            String jobId) {
+            String jobId,
+            ExpansionSurvey routes) {
         int w = bp.width();
         int h = bp.height();
         int d = bp.depth();
@@ -412,104 +448,97 @@ public final class ExpansionPlanner {
 
         // 2. Terrain elevation, foundation, and special waterfront/sky rules
         boolean isPier = bp.projectType().requiresWaterEdge();
-        int[][] surfaceYs = new int[w][d];
-        boolean[][] isWater = new boolean[w][d];
-
+        int[][] surfaceYs = routes == null ? new int[w][d] : null;
+        boolean[][] isWater = routes == null ? new boolean[w][d] : null;
         int originY;
-        int minGroundY;
-
-        if (isPier) {
-            PierFit pierFit = evaluatePierTerrain(bp, originX, originZ, probe, surfaceYs, isWater);
-            if (pierFit == null) {
-                return Optional.empty();
-            }
-            originY = pierFit.originY;
-            minGroundY = pierFit.minGroundY;
+        int foundationY = 0;
+        if (routes != null) {
+            ExpansionSurvey.Site site = routes.drySite(prelimHorizBox);
+            if (site == null) return Optional.empty();
+            originY = site.high() + 1;
+            foundationY = site.low() + 1;
+            if (!routes.clear(paddedHorizBox, prelimHorizBox, site.low(), originY + h)) return Optional.empty();
         } else {
-            int minY = Integer.MAX_VALUE;
-            int maxY = Integer.MIN_VALUE;
-            for (int dx = 0; dx < w; dx++) {
-                int wx = originX + dx;
-                for (int dz = 0; dz < d; dz++) {
-                    int wz = originZ + dz;
-                    if (probe.isWaterSurface(wx, wz)) {
-                        return Optional.empty();
-                    }
-                    int sy = probe.getSurfaceY(wx, wz);
-                    if (!probe.isSolidFoundation(wx, sy, wz)) {
-                        return Optional.empty();
-                    }
-                    surfaceYs[dx][dz] = sy;
-                    if (sy < minY) {
-                        minY = sy;
-                    }
-                    if (sy > maxY) {
-                        maxY = sy;
-                    }
+
+            // A footprint may cross a chunk corner. Verify both the floor and its clearance halo
+            // before asking a probe for heights, including the shore just beyond a pier.
+            if (!probe.isLoaded(originX, hubCoreBox.minY(), originZ)
+                    || !probe.isLoaded(maxX, hubCoreBox.minY(), maxZ)) return Optional.empty();
+            for (int x = paddedHorizBox.minX(); x <= paddedHorizBox.maxX(); x++) {
+                for (int z = paddedHorizBox.minZ(); z <= paddedHorizBox.maxZ(); z++) {
+                    if (!probe.isLoaded(x, hubCoreBox.minY(), z)) return Optional.empty();
                 }
             }
-            if (maxY - minY > MAX_ELEVATION_DELTA) {
-                return Optional.empty();
-            }
-            originY = maxY + 1;
-            minGroundY = minY;
-        }
 
-        // 3. Strict protection & natural-only clearance across padded footprint + interior
-        int scanMaxY = originY + h;
-        for (int wx = originX - CLEARANCE_PADDING; wx <= maxX + CLEARANCE_PADDING; wx++) {
-            for (int wz = originZ - CLEARANCE_PADDING; wz <= maxZ + CLEARANCE_PADDING; wz++) {
-                boolean insideFootprint = wx >= originX && wx <= maxX && wz >= originZ && wz <= maxZ;
-                boolean waterCol = insideFootprint
-                        ? isWater[wx - originX][wz - originZ]
-                        : probe.isWaterSurface(wx, wz);
-                int colSurfaceY = insideFootprint
-                        ? surfaceYs[wx - originX][wz - originZ]
-                        : probe.getSurfaceY(wx, wz);
+            int minGroundY;
 
-                // For water columns (allowed in pier water zone or outer margin), check strictly above water surface;
-                // for land columns, check from ground surface upward so buried pipes/cables/floors are never touched!
-                int scanStartY = waterCol ? Math.max(colSurfaceY + 1, originY) : Math.min(colSurfaceY, minGroundY);
-                for (int y = scanStartY; y <= scanMaxY; y++) {
-                    if (probe.isProtectedOrOccupied(wx, y, wz)) {
-                        return Optional.empty();
-                    }
-                    if (insideFootprint && y >= originY && y < originY + h) {
-                        if (!probe.isNaturalReplaceable(wx, y, wz)) {
-                            return Optional.empty();
-                        }
-                    }
-                    if (insideFootprint && !waterCol && y > colSurfaceY && y < originY) {
-                        // Slope foundation fill zone must only displace natural clutter
-                        if (!probe.isNaturalReplaceable(wx, y, wz)) {
-                            return Optional.empty();
-                        }
-                    }
+            if (isPier) {
+                PierFit pierFit = evaluatePierTerrain(bp, originX, originZ, probe, surfaceYs, isWater);
+                if (pierFit == null) {
+                    return Optional.empty();
                 }
-            }
-        }
-
-        // 3b. For waterfront piers, verify underwater piling columns never overwrite protected blocks/BEs/pipes!
-        if (isPier) {
-            for (int dx = 0; dx < w; dx++) {
-                for (int dz = 0; dz < d; dz++) {
-                    if (!isWater[dx][dz]) {
-                        continue;
-                    }
-                    boolean cornerOrEdgePost = (dx == 0 || dx == w - 1) && (dz == 0 || dz == d - 1 || dz == d / 2)
-                            || (dz == 0 || dz == d - 1) && (dx == 0 || dx == w - 1 || dx == w / 2);
-                    if (!cornerOrEdgePost) {
-                        continue;
-                    }
+                originY = pierFit.originY;
+                minGroundY = pierFit.minGroundY;
+            } else {
+                int minY = Integer.MAX_VALUE;
+                int maxY = Integer.MIN_VALUE;
+                for (int dx = 0; dx < w; dx++) {
                     int wx = originX + dx;
-                    int wz = originZ + dz;
-                    for (int depth = 1; depth <= MAX_PIER_PILING_DEPTH; depth++) {
-                        int y = originY - depth;
-                        if (probe.isProtectedUnderwater(wx, y, wz)) {
+                    for (int dz = 0; dz < d; dz++) {
+                        int wz = originZ + dz;
+                        if (probe.isWaterSurface(wx, wz)) {
                             return Optional.empty();
                         }
-                        if (probe.isSolidFoundation(wx, y, wz)) {
-                            break;
+                        int sy = probe.getSurfaceY(wx, wz);
+                        if (!probe.isSolidFoundation(wx, sy, wz) || probe.isProtectedOrOccupied(wx, sy, wz)) {
+                            return Optional.empty();
+                        }
+                        surfaceYs[dx][dz] = sy;
+                        if (sy < minY) {
+                            minY = sy;
+                        }
+                        if (sy > maxY) {
+                            maxY = sy;
+                        }
+                        if (maxY - minY > MAX_ELEVATION_DELTA) return Optional.empty();
+                    }
+                }
+                originY = maxY + 1;
+                minGroundY = minY;
+            }
+
+            // 3. Strict protection & natural-only clearance across padded footprint + interior
+            int scanMaxY = originY + h;
+            for (int wx = originX - CLEARANCE_PADDING; wx <= maxX + CLEARANCE_PADDING; wx++) {
+                for (int wz = originZ - CLEARANCE_PADDING; wz <= maxZ + CLEARANCE_PADDING; wz++) {
+                    boolean insideFootprint = wx >= originX && wx <= maxX && wz >= originZ && wz <= maxZ;
+                    boolean waterCol = insideFootprint
+                            ? isWater[wx - originX][wz - originZ]
+                            : probe.isWaterSurface(wx, wz);
+                    int colSurfaceY = insideFootprint
+                            ? surfaceYs[wx - originX][wz - originZ]
+                            : probe.getSurfaceY(wx, wz);
+
+                    // For water columns (allowed in pier water zone or outer margin), check strictly above water surface;
+                    // for land columns, check from ground surface upward so buried pipes/cables/floors are never touched!
+                    if (!waterCol && Math.abs((long) colSurfaceY - minGroundY) > MAX_FOUNDATION_PILLAR_DEPTH) {
+                        return Optional.empty();
+                    }
+                    int scanStartY = waterCol ? colSurfaceY + 1 : Math.min(colSurfaceY, minGroundY);
+                    for (int y = scanStartY; y <= scanMaxY; y++) {
+                        if (probe.isProtectedOrOccupied(wx, y, wz)) {
+                            return Optional.empty();
+                        }
+                        if (insideFootprint && y >= originY && y < originY + h) {
+                            if (!probe.isNaturalReplaceable(wx, y, wz)) {
+                                return Optional.empty();
+                            }
+                        }
+                        if (insideFootprint && !waterCol && y > colSurfaceY && y < originY) {
+                            // Slope foundation fill zone must only displace natural clutter
+                            if (!probe.isNaturalReplaceable(wx, y, wz)) {
+                                return Optional.empty();
+                            }
                         }
                     }
                 }
@@ -536,33 +565,41 @@ public final class ExpansionPlanner {
         BiomePalette palette = village.getBiomeStyle().palette();
         Map<BlockPos3i, String> placementMap = new LinkedHashMap<>();
 
-        // 5a. Foundation support pillars / waterfront pilings
-        int lowestPlacedY = originY;
-        if (isPier) {
-            lowestPlacedY = addPierPilings(bp, origin, surfaceYs, isWater, probe, palette, placementMap, lowestPlacedY);
-        } else {
-            lowestPlacedY = addSlopeFoundations(bp, origin, surfaceYs, probe, palette, placementMap, lowestPlacedY);
+        // Reject an unreachable entrance before materializing hundreds of blueprint cells.
+        if (!addEntrance(bp, origin, probe, blockedZones, queuedBlockCoords,
+                palette, placementMap, prelimHorizBox, routes)) {
+            return Optional.empty();
         }
+
+        // Only inspect entities after the much cheaper site and access tests. Check the
+        // entire building in one spatial query, including its empty rooms. At this point the
+        // placement map contains only the external stairway and its supporting columns.
+        if (routes != null) {
+            Aabb3i volume = new Aabb3i(originX, foundationY, originZ, maxX, originY + h - 1, maxZ);
+            if (probe.hasBlockingEntity(volume)) return Optional.empty();
+            for (BlockPos3i step : placementMap.keySet()) {
+                if (probe.hasBlockingEntity(step.x(), step.y(), step.z())) return Optional.empty();
+            }
+        }
+
+        // 5a. Every dry floor column reaches solid ground. A pier requires solid anchors
+        // beneath every post and uses waterlogged piles in natural source blocks.
+        if (!addFoundations(bp, origin, surfaceYs, isWater, probe, palette, placementMap, routes)) {
+            return Optional.empty();
+        }
+        int lowestPlacedY = originY;
 
         // 5b. Blueprint blocks (override any pillar/spur overlap)
         for (BlockPlacement rel : bp.placements()) {
             BlockPos3i wp = origin.offset(rel.dx(), rel.dy(), rel.dz());
-            if (queuedBlockCoords.contains(wp)) {
-                return Optional.empty();
-            }
             placementMap.put(wp, rel.blockStateSpec());
-            if (wp.y() < lowestPlacedY) {
-                lowestPlacedY = wp.y();
-            }
         }
-
-        // 5c. Short connecting road spur stepping from front entrance toward Hub
-        addConnectingRoadSpur(
-                village, bp, origin, probe, blockedZones, queuedBlockCoords, palette, placementMap);
 
         // Build final bottom-up sorted placement list
         List<WorldBlockPlacement> worldPlacements = new ArrayList<>(placementMap.size());
         for (Map.Entry<BlockPos3i, String> e : placementMap.entrySet()) {
+            if (queuedBlockCoords.contains(e.getKey())) return Optional.empty();
+            lowestPlacedY = Math.min(lowestPlacedY, e.getKey().y());
             worldPlacements.add(new WorldBlockPlacement(e.getKey(), e.getValue()));
         }
         worldPlacements.sort(WorldBlockPlacement.BOTTOM_UP_ORDER);
@@ -597,6 +634,9 @@ public final class ExpansionPlanner {
                 worldPlacements,
                 worldMarkers);
 
+        // Verify the very same supported landing, indoor aisle and spawn cells that will be
+        // checked again when work starts, including player obstructions in an empty doorway.
+        if (routes != null && !ConstructionSafety.siteReady(job, probe)) return Optional.empty();
         return Optional.of(PlanResult.ok(job, reservedZone, lc2PadPos, bp.facing()));
     }
 
@@ -629,7 +669,7 @@ public final class ExpansionPlanner {
                         waterMaxY = sy;
                     }
                 } else {
-                    if (!probe.isSolidFoundation(wx, sy, wz)) {
+                    if (!probe.isSolidFoundation(wx, sy, wz) || probe.isProtectedOrOccupied(wx, sy, wz)) {
                         return null;
                     }
                     dryCount++;
@@ -707,151 +747,98 @@ public final class ExpansionPlanner {
         return false;
     }
 
-    private int addSlopeFoundations(
-            StructureBlueprint bp,
-            BlockPos3i origin,
-            int[][] surfaceYs,
-            TerrainProbe probe,
-            BiomePalette palette,
-            Map<BlockPos3i, String> placementMap,
-            int lowestPlacedY) {
-        boolean[][] hasBaseBlock = new boolean[bp.width()][bp.depth()];
-        for (BlockPlacement rel : bp.placements()) {
-            if (rel.dy() == 0) {
-                hasBaseBlock[rel.dx()][rel.dz()] = true;
-            }
-        }
-        int lowest = lowestPlacedY;
-        for (int dx = 0; dx < bp.width(); dx++) {
-            for (int dz = 0; dz < bp.depth(); dz++) {
-                if (!hasBaseBlock[dx][dz]) {
-                    continue;
-                }
-                int sy = surfaceYs[dx][dz];
-                int wx = origin.x() + dx;
-                int wz = origin.z() + dz;
-                int floorY = Math.max(sy + 1, origin.y() - MAX_FOUNDATION_PILLAR_DEPTH);
-                for (int y = floorY; y < origin.y(); y++) {
-                    if (!probe.isProtectedOrOccupied(wx, y, wz) && probe.isNaturalReplaceable(wx, y, wz)) {
-                        placementMap.put(new BlockPos3i(wx, y, wz), palette.baseStone());
-                        if (y < lowest) {
-                            lowest = y;
-                        }
-                    }
-                }
-            }
-        }
-        return lowest;
-    }
-
-    private int addPierPilings(
-            StructureBlueprint bp,
-            BlockPos3i origin,
-            int[][] surfaceYs,
-            boolean[][] isWater,
-            TerrainProbe probe,
-            BiomePalette palette,
-            Map<BlockPos3i, String> placementMap,
-            int lowestPlacedY) {
+    private static boolean addFoundations(
+            StructureBlueprint bp, BlockPos3i origin, int[][] surfaceYs, boolean[][] water,
+            TerrainProbe probe, BiomePalette palette, Map<BlockPos3i, String> blocks, ExpansionSurvey routes) {
         int w = bp.width();
         int d = bp.depth();
-        int lowest = lowestPlacedY;
-        String pilingSpec = BiomePalette.withAxisIfSupported(palette.waterPierLog(), "y");
-
-        // Place support pillars on shore abutment slopes and corner/edge pilings down through water
-        for (int dx = 0; dx < w; dx++) {
-            for (int dz = 0; dz < d; dz++) {
-                int wx = origin.x() + dx;
-                int wz = origin.z() + dz;
-                boolean cornerOrEdgePost = (dx == 0 || dx == w - 1) && (dz == 0 || dz == d - 1 || dz == d / 2)
-                        || (dz == 0 || dz == d - 1) && (dx == 0 || dx == w - 1 || dx == w / 2);
-
-                if (!isWater[dx][dz]) {
-                    int sy = surfaceYs[dx][dz];
-                    int floorY = Math.max(sy + 1, origin.y() - MAX_FOUNDATION_PILLAR_DEPTH);
-                    for (int y = floorY; y < origin.y(); y++) {
-                        if (!probe.isProtectedOrOccupied(wx, y, wz) && probe.isNaturalReplaceable(wx, y, wz)) {
-                            placementMap.put(new BlockPos3i(wx, y, wz), palette.baseStone());
-                            if (y < lowest) {
-                                lowest = y;
-                            }
-                        }
-                    }
-                } else if (cornerOrEdgePost) {
-                    for (int depth = 1; depth <= MAX_PIER_PILING_DEPTH; depth++) {
-                        int y = origin.y() - depth;
-                        if (probe.isProtectedUnderwater(wx, y, wz) || probe.isSolidFoundation(wx, y, wz)) {
-                            break;
-                        }
-                        placementMap.put(new BlockPos3i(wx, y, wz), pilingSpec);
-                        if (y < lowest) {
-                            lowest = y;
-                        }
-                    }
+        for (BlockPlacement rel : bp.placements()) {
+            if (rel.dy() != 0) continue;
+            int dx = rel.dx();
+            int dz = rel.dz();
+            int x = origin.x() + dx;
+            int z = origin.z() + dz;
+            int surface = routes == null ? surfaceYs[dx][dz] : routes.height(x, z);
+            if (water != null && water[dx][dz]) {
+                boolean post = ((dx == 0 || dx == w - 1) && (dz == 0 || dz == d - 1 || dz == d / 2))
+                        || ((dz == 0 || dz == d - 1) && dx == w / 2);
+                if (!post) continue;
+                int y = origin.y() - 1;
+                for (; y >= origin.y() - MAX_PIER_PILING_DEPTH; y--) {
+                    if (probe.isProtectedUnderwater(x, y, z)) return false;
+                    if (probe.isSolidFoundation(x, y, z)) break;
+                    boolean submerged = y <= surface;
+                    if (submerged ? !probe.isNaturalWaterSource(x, y, z)
+                            : !probe.isNaturalReplaceable(x, y, z)) return false;
+                    blocks.put(new BlockPos3i(x, y, z), submerged
+                            ? palette.fence() + "[waterlogged=true]"
+                            : BiomePalette.withAxisIfSupported(palette.waterPierLog(), "y"));
                 }
+                if (y < origin.y() - MAX_PIER_PILING_DEPTH) return false;
+            } else if (!supportColumn(blocks, probe, palette, x, z, surface, origin.y())) {
+                return false;
             }
         }
-        return lowest;
+        return true;
     }
 
-    private void addConnectingRoadSpur(
-            VillageRecord village,
-            StructureBlueprint bp,
-            BlockPos3i origin,
-            TerrainProbe probe,
-            List<Aabb3i> blockedZones,
-            Set<BlockPos3i> queuedBlockCoords,
-            BiomePalette palette,
-            Map<BlockPos3i, String> placementMap) {
-        BlockPos3i hub = village.getHubPos();
-        int sx = origin.x() + bp.roadAttachDx();
-        int sz = origin.z() + bp.roadAttachDz();
-        int prevY = origin.y() - 1;
-
-        // First step steps directly outward from the front entrance along bp.facing()
-        Facing2D outward = bp.facing();
-        int curX = sx + outward.stepX();
-        int curZ = sz + outward.stepZ();
-
-        for (int step = 0; step < MAX_ROAD_SPUR_LENGTH; step++) {
-            if (Math.abs(curX - hub.x()) <= 2 && Math.abs(curZ - hub.z()) <= 2) {
-                break;
-            }
-            if (probe.isWaterSurface(curX, curZ)) {
-                break;
-            }
-            int sy = probe.getSurfaceY(curX, curZ);
-            if (Math.abs(sy - prevY) > 1) {
-                break;
-            }
-            if (!probe.isSolidFoundation(curX, sy, curZ)) {
-                break;
-            }
-            if (probe.isProtectedOrOccupied(curX, sy, curZ)
-                    || probe.isProtectedOrOccupied(curX, sy + 1, curZ)
-                    || !probe.isNaturalReplaceable(curX, sy + 1, curZ)) {
-                break;
-            }
-            BlockPos3i spurPos = new BlockPos3i(curX, sy, curZ);
-            if (queuedBlockCoords.contains(spurPos) || isInsideAnyZone(curX, curZ, blockedZones)) {
-                break;
-            }
-
-            placementMap.putIfAbsent(spurPos, palette.roadPrimary());
-            prevY = sy;
-
-            // Step next block greedily toward the Hub
-            int toHubX = hub.x() - curX;
-            int toHubZ = hub.z() - curZ;
-            if (toHubX == 0 && toHubZ == 0) {
-                break;
-            }
-            if (Math.abs(toHubX) >= Math.abs(toHubZ)) {
-                curX += Integer.signum(toHubX);
-            } else {
-                curZ += Integer.signum(toHubZ);
-            }
+    private static boolean supportColumn(Map<BlockPos3i, String> blocks, TerrainProbe probe,
+            BiomePalette palette, int x, int z, int ground, int floor) {
+        if (floor - ground > MAX_FOUNDATION_PILLAR_DEPTH + 1 || ground >= floor) return false;
+        for (int y = ground + 1; y < floor; y++) {
+            if (probe.isProtectedOrOccupied(x, y, z) || !probe.isNaturalReplaceable(x, y, z)) return false;
+            blocks.put(new BlockPos3i(x, y, z), palette.baseStone());
         }
+        return true;
+    }
+
+    private static boolean addEntrance(StructureBlueprint bp, BlockPos3i origin, TerrainProbe probe,
+            List<Aabb3i> zones, Set<BlockPos3i> queued, BiomePalette palette,
+            Map<BlockPos3i, String> blocks, Aabb3i footprint, ExpansionSurvey routes) {
+        Facing2D outward = bp.facing();
+        BlockPos3i sill = origin.offset(bp.roadAttachDx(), 0, bp.roadAttachDz());
+        int y = sill.y();
+        int landing = 0;
+        Aabb3i stairs = Aabb3i.singleBlock(sill);
+        for (int n = 1; n <= MAX_ROAD_SPUR_LENGTH; n++) {
+            int x = sill.x() + outward.stepX() * n;
+            int z = sill.z() + outward.stepZ() * n;
+            if (!probe.isLoaded(x, y, z) || isInsideAnyZone(x, z, zones)) return false;
+            int ground;
+            if (routes != null) {
+                if (!routes.acceptsStep(x, y, z)) return false;
+                ground = routes.height(x, z);
+            } else {
+                if (probe.isWaterSurface(x, z)) return false;
+                ground = probe.getSurfaceY(x, z);
+                if (ground > y || y - ground > MAX_ELEVATION_DELTA + 1
+                        || !probe.isSolidFoundation(x, ground, z) || probe.isProtectedOrOccupied(x, ground, z)
+                        || !probe.hasHeadroom(x, y, z)) return false;
+            }
+            for (int checkY = ground; checkY <= y + 2; checkY++) {
+                if (queued.contains(new BlockPos3i(x, checkY, z))) return false;
+            }
+            // The lower end of a stair also needs room for a villager's head while ascending.
+            if (routes != null && n > 1 && landing == 0
+                    && !probe.hasHeadroom(x, y + 1, z)) return false;
+            if (ground == y) {
+                if (++landing >= 2) {
+                    return routes == null || routes.reaches(new BlockPos3i(x, y, z), footprint, stairs);
+                }
+                continue;
+            }
+            if (!supportColumn(blocks, probe, palette, x, z, ground, y)
+                    || probe.isProtectedOrOccupied(x, y, z) || !probe.isNaturalReplaceable(x, y, z)) {
+                return false;
+            }
+            BlockPos3i step = new BlockPos3i(x, y, z);
+            stairs = stairs.union(Aabb3i.singleBlock(step));
+            blocks.put(step,
+                    palette.stairs() + "[facing=" + outward.opposite().serializedName() + ",half=bottom]");
+            landing = 0;
+            y--;
+        }
+        return false;
     }
 
     private static boolean isInsideAnyZone(int x, int z, List<Aabb3i> zones) {
@@ -863,17 +850,21 @@ public final class ExpansionPlanner {
         return false;
     }
 
-    private static Facing2D[] candidateFacings(ProjectType projectType, BlockPos3i hub, int cx, int cz) {
+    private static Facing2D[] candidateFacings(BlockPos3i hub, int cx, int cz,
+            StructureBlueprint canonical, ExpansionSurvey survey) {
         Facing2D towardHub = Facing2D.fromDelta(hub.x() - cx, hub.z() - cz);
-        if (projectType.requiresWaterEdge()) {
-            return new Facing2D[]{
-                    towardHub,
-                    towardHub.clockwise(),
-                    towardHub.counterClockwise(),
-                    towardHub.opposite()
-            };
+        Facing2D[] order = {towardHub, towardHub.clockwise(), towardHub.counterClockwise(), towardHub.opposite()};
+        if (survey != null) {
+            // Stable partition, keeping hub-facing doors first on sites without adjoining roads.
+            int roads = 0;
+            for (int i = 0; i < order.length; i++) {
+                Facing2D dir = order[i];
+                if (!survey.facesRoad(cx, cz, dir, canonical.depth() / 2)) continue;
+                System.arraycopy(order, roads, order, roads + 1, i - roads);
+                order[roads++] = dir;
+            }
         }
-        return new Facing2D[]{towardHub};
+        return order;
     }
 
     private static int nextRadius(int current, int maxRadius) {

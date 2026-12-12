@@ -1,6 +1,7 @@
 package com.monetera.mnera.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -12,6 +13,7 @@ import com.monetera.mnera.api.market.MacroEventRegistry;
 import com.monetera.mnera.api.market.MacroMarketEvent;
 import com.monetera.mnera.compat.SeasonSoftBridge;
 import com.monetera.mnera.core.BankAccountManager;
+import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.core.Season;
@@ -133,7 +135,7 @@ public final class MneraCommands {
                         .then(Commands.argument("professionAndSize", StringArgumentType.greedyString())
                                 .suggests((ctx, builder) -> {
                                     for (WorkplaceSpec spec : MneraDataLoader.workplaceCatalog()
-                                            .getAvailableWorkplaces(MneraNative::blockExists)) {
+                                            .getAvailableAidProjects(MneraNative::blockExists)) {
                                         builder.suggest(spec.professionId());
                                     }
                                     return builder.buildFuture();
@@ -151,6 +153,15 @@ public final class MneraCommands {
                 .then(Commands.literal("restore_hub")
                         .requires(MneraNative::hasOpPermission)
                         .executes(ctx -> cmdRestoreHub(ctx.getSource())))
+                .then(Commands.literal("goods")
+                        .requires(MneraNative::hasOpPermission)
+                        .then(Commands.literal("inspect")
+                                .then(Commands.argument("item", StringArgumentType.greedyString())
+                                        .executes(ctx -> inspectGoods(ctx.getSource(), StringArgumentType.getString(ctx, "item")))))
+                        .then(Commands.literal("audit")
+                                .executes(ctx -> auditGoods(ctx.getSource(), 1))
+                                .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                                        .executes(ctx -> auditGoods(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "page"))))))
                 .then(Commands.literal("reload")
                         .requires(MneraNative::hasOpPermission)
                         .executes(ctx -> cmdReload(ctx.getSource())));
@@ -534,6 +545,29 @@ public final class MneraCommands {
                         + MneraDataLoader.workplaceCatalog().getAvailableWorkplaces(MneraNative::blockExists).size()
                         + " workplaces)."
         ).withStyle(ChatFormatting.GREEN), true);
+        return 1;
+    }
+
+    private static int auditGoods(CommandSourceStack src, int page) {
+        for (String line : MneraDataLoader.diagnostics().auditPage(page)) {
+            src.sendSuccess(() -> Component.literal(line), false);
+        }
+        return 1;
+    }
+
+    private static int inspectGoods(CommandSourceStack src, String query) {
+        ServerLevel level = src.getLevel();
+        MoneteraSavedData data = MneraWorldManager.getData(level);
+        VillageRecord v = MneraWorldManager.findNearestVillage(level,
+                BlockPos.containing(src.getPosition()), VILLAGE_SEARCH_RADIUS).orElse(null);
+        boolean partnered = v != null && v.isPartnered();
+        var rows = MneraDataLoader.diagnostics().inspect(query, v,
+                partnered ? MneraWorldManager.resolveVillageIndustrialTier(data, v) : IndustrialTier.TIER_0,
+                partnered ? MneraWorldManager.resolveVillageUnlockedMilestones(data, v) : java.util.Set.of(),
+                SeasonSoftBridge.currentSeason(level), data.economy(), MneraDataLoader.config(), level.getGameTime());
+        for (String line : rows) {
+            src.sendSuccess(() -> Component.literal(line), false);
+        }
         return 1;
     }
 }

@@ -204,6 +204,33 @@ public final class MneraClientDriver {
                 var res = MneraQaClientPlatform.interactEntity(mc, mayor);
                 lastInteractResult = res.toString();
             }
+            case "set_reserve_input" -> {
+                Screen screen = MneraQaClientPlatform.currentScreen(mc);
+                if (!(screen instanceof com.monetera.mnera.client.CommTerminalScreen)) {
+                    throw new IllegalStateException("No remote payroll screen");
+                }
+                var input = screen.children().stream()
+                        .filter(x -> x instanceof net.minecraft.client.gui.components.EditBox box && box.visible)
+                        .map(x -> (net.minecraft.client.gui.components.EditBox) x).findFirst().orElseThrow();
+                input.setValue(req.get("amount").getAsString());
+            }
+            case "click_trade_panel", "click_trade_row" -> {
+                Screen screen = MneraQaClientPlatform.currentScreen(mc);
+                int row = req.get("row").getAsInt();
+                String control = req.has("control") ? req.get("control").getAsString() : "";
+                int[] point;
+                if (screen instanceof com.monetera.mnera.client.CooperationHubScreen hub) {
+                    point = control.isEmpty() ? hub.projectActionPoint(row) : hub.basketActionPoint(control, row);
+                } else if (screen instanceof com.monetera.mnera.client.CommTerminalScreen terminal) {
+                    point = control.isEmpty() ? terminal.projectActionPoint(row) : terminal.basketActionPoint(control, row);
+                } else {
+                    throw new IllegalStateException("No trade screen");
+                }
+                if (point == null || point[0] < 0 || point[1] < 0 || point[0] >= screen.width || point[1] >= screen.height) {
+                    throw new IllegalStateException("Trade action outside viewport: " + control + " row=" + row);
+                }
+                MneraQaClientPlatform.click(screen, point[0], point[1]);
+            }
             case "click_button_index" -> {
                 Screen screen = MneraQaClientPlatform.currentScreen(mc);
                 if (screen == null) {

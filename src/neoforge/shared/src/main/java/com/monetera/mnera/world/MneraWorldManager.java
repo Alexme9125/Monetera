@@ -34,7 +34,6 @@ import com.monetera.mnera.compat.TreraSoftBridge;
 import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.CurrencyDenomination;
-import com.monetera.mnera.core.DemandGenerator;
 import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
@@ -59,6 +58,8 @@ import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
 import com.monetera.mnera.village.BiomeStyle;
 import com.monetera.mnera.village.BlockPos3i;
+import com.monetera.mnera.village.CivicPlanner;
+import com.monetera.mnera.village.CivicProject;
 import com.monetera.mnera.village.ConstructionJob;
 import com.monetera.mnera.village.CooperationHubStorage;
 import com.monetera.mnera.village.ExpansionDesire;
@@ -68,18 +69,18 @@ import com.monetera.mnera.village.OrderSide;
 import com.monetera.mnera.village.ProjectType;
 import com.monetera.mnera.village.SlotStack;
 import com.monetera.mnera.village.SpawnMarker;
-import com.monetera.mnera.village.StructureBlueprint;
 import com.monetera.mnera.village.SupplyCycleClock;
 import com.monetera.mnera.village.VillageEmploymentStats;
 import com.monetera.mnera.village.VillageLevelTable;
+import com.monetera.mnera.village.VillageIndustry;
+import com.monetera.mnera.village.BasketSettlement;
+import com.monetera.mnera.village.VillageLabor;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.VillageTradeOrder;
 import com.monetera.mnera.village.WorkplaceArchetype;
-import com.monetera.mnera.village.WorkplaceArchitectureCatalog;
 import com.monetera.mnera.village.WorkplaceCatalog;
 import com.monetera.mnera.village.WorkplaceSize;
 import com.monetera.mnera.village.WorkplaceSpec;
-import com.monetera.mnera.village.WorldBlockPlacement;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -202,7 +203,13 @@ public final class MneraWorldManager {
             if (event.getLevel() instanceof ServerLevel serverLevel
                     && event.getEntity() instanceof ServerPlayer player) {
                 MoneteraSavedData data = getData(serverLevel);
-                data.recordPlayerPlaced(MneraNative.dimensionId(serverLevel), event.getPos());
+                String dimensionId = MneraNative.dimensionId(serverLevel);
+                data.recordPlayerPlaced(dimensionId, event.getPos());
+                if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
+                    for (var part : multi.getReplacedBlockSnapshots()) {
+                        data.recordPlayerPlaced(dimensionId, part.getPos());
+                    }
+                }
                 String placedId = MneraNative.blockId(event.getPlacedBlock());
                 if (data.industrialTiers().recordItemMilestone(
                         player.getUUID(), placedId, MneraNative::isModLoaded, MneraNative::itemIdHasTag)) {
@@ -498,6 +505,7 @@ public final class MneraWorldManager {
         MneraConfig cfg = MneraDataLoader.config();
 
         if (isOverworld) {
+            MneraDataLoader.runPendingGoodsAudit();
             tickOverworldVirtualEconomy(level, data, cfg, gameTime);
         }
 
@@ -519,7 +527,7 @@ public final class MneraWorldManager {
         }
 
         // Periodic Bell/Hub village scan & Mayor election near online players (every 80 ticks)
-        if (gameTime % 80L == 0L && !level.players().isEmpty()) {
+        if (gameTime % 80L == 0L) {
             scanLoadedVillagesAndMayors(level, data, gameTime);
         }
     }
@@ -663,6 +671,7 @@ public final class MneraWorldManager {
                                     "Municipal Upkeep (" + v.getVillageName() + ")"
                             ));
                             if (receipt.success()) {
+                                data.economy().reserveForExports(upkeep / 2, false);
                                 totalUpkeep += upkeep;
                             }
                         }
@@ -677,6 +686,15 @@ public final class MneraWorldManager {
 
         // 3. Per-village virtual timers (run even when Hub chunks are unloaded!)
         long dayTime = MneraNative.dayTime(overworld);
+        var market = data.economy();
+        int marketWeek = Math.max(200, cfg.demandRefreshTicks());
+        market.refreshMarketEvents(gameTime);
+        if (gameTime % 40L != 0L && market.demandCycleDue(dayTime, marketWeek)) {
+            syncMacroAccountTotals(data);
+        }
+        if (market.advanceDemandCycleIfDue(dayTime, marketWeek, gameTime).isPresent()) {
+            data.setDirty();
+        }
         boolean runAutoFulfill = (gameTime % cfg.autoFulfillIntervalTicks()) == 0L;
         boolean runAidTick = (gameTime % 20L) == 0L;
 
@@ -701,30 +719,12 @@ public final class MneraWorldManager {
                 boolean neverInitialized = !v.hasInitialOrdersGenerated();
                 if (SupplyCycleClock.isRefreshDue(
                         dayTime, v.getLastDemandRefreshTick(), refreshTicks, neverInitialized)) {
-                    // Apply weekly municipal stipend strictly at most once per full weekly period via LedgerService
-                    if (!neverInitialized) {
-                        if (v.isWeeklyStipendDue(dayTime, refreshTicks)) {
-                            v.setLastStipendTick(Math.max(0L, dayTime));
-                            long stipend = computeWeeklyStipendAmount(v, cfg.weeklyMunicipalStipendRatio());
-                            if (stipend > 0L) {
-                                LedgerReceipt receipt = data.ledgerService().execute(LedgerTransaction.issuance(
-                                        null,
-                                        AccountId.village(v.getVillageId()),
-                                        stipend,
-                                        TransactionKind.SYSTEM_ADJUST,
-                                        gameTime,
-                                        "Weekly Municipal Stipend (" + v.getVillageName() + ")"
-                                ));
-                                if (receipt.success()) {
-                                    syncMacroAccountTotals(data);
-                                }
-                            }
-                            data.setDirty();
-                        }
-                    } else {
+                    if (neverInitialized) {
                         v.anchorStipendIfUnset(dayTime);
+                    } else if (v.finance().settleWeek(v, dayTime, refreshTicks,
+                            cfg.weeklyMunicipalStipendRatio(), data.ledgerService(), data.economy(), gameTime)) {
+                        data.setDirty();
                     }
-                    data.economy().advanceDemandCycleIfDue(dayTime, refreshTicks);
                     refreshVillageOrders(overworld, data, v, dayTime);
                 }
             }
@@ -754,11 +754,6 @@ public final class MneraWorldManager {
             }
         }
 
-        // Ensure at least 1 snapshot exists for the CPI chart on brand new worlds
-        if (data.economy().history().isEmpty()) {
-            data.economy().recordSnapshot(gameTime);
-            data.setDirty();
-        }
     }
 
     private static void processAutoFulfill(
@@ -775,26 +770,20 @@ public final class MneraWorldManager {
             if (order.side() != OrderSide.VILLAGE_BUYS || !order.autoFulfill() || order.isCompleted()) {
                 continue;
             }
-            VillageRecord.TradeExecutionResult res = v.executeBuyOrderFromInboundMatching(
-                    order.orderId(), order.remainingQty(), buildOrderSlotMatcher(order)
-            );
+            if (payoutAccount == null) continue;
+            VillageRecord.TradeExecutionResult res = v.executeBuyOrderAndRecord(
+                    order.orderId(), order.remainingQty(), buildOrderSlotMatcher(order, overworld.registryAccess()),
+                    data.economy(), MneraDataLoader.goodsCatalog());
             if (res.success() && res.executedQty() > 0) {
-                if (payoutAccount != null) {
-                    data.bank().creditAccount(
-                            payoutAccount,
-                            res.totalCurrency(),
-                            BankAccountManager.TransactionType.TRADE_SELL,
-                            gameTime,
-                            v.getVillageName(),
-                            "Auto-fulfill " + order.itemId()
-                    );
-                    data.economy().recordInternalTransferRebalance(res.totalCurrency(), -res.totalCurrency());
-                }
-                long basePrice = MneraDataLoader.goodsCatalog()
-                        .findOrderGood(order.displayHint(), order.itemId(), true)
-                        .map(g -> g.basePrice())
-                        .orElse(order.unitPrice());
-                data.economy().recordTrade(order.itemId(), res.executedQty(), basePrice, true);
+                data.bank().creditAccount(
+                        payoutAccount,
+                        res.totalCurrency(),
+                        BankAccountManager.TransactionType.TRADE_SELL,
+                        gameTime,
+                        v.getVillageName(),
+                        "Auto-fulfill " + order.itemId()
+                );
+                data.economy().recordInternalTransferRebalance(res.totalCurrency(), -res.totalCurrency());
                 data.setDirty();
             }
         }
@@ -863,13 +852,10 @@ public final class MneraWorldManager {
                 break;
             }
 
-            StructureBlueprint bp = WorkplaceArchitectureCatalog.getBlueprint(
-                    proj.toWorkplaceSpec(), proj.size(), v.getBiomeStyle()
-            );
             String jobId = "aid_job_" + proj.projectId();
             LevelTerrainProbe probe = new LevelTerrainProbe(targetLevel, data);
-            ExpansionPlanner.PlanResult plan = PLANNER.planBlueprintIgnoringZone(
-                    v, bp, probe, jobId, true, proj.reservedZone()
+            ExpansionPlanner.PlanResult plan = CivicPlanner.planAid(
+                    PLANNER, v, proj.toWorkplaceSpec(), proj.size(), probe, jobId, proj.reservedZone()
             );
             if (plan.success()) {
                 if (proj.reservedZone() != null && !proj.reservedZone().equals(plan.reservedZone())) {
@@ -878,7 +864,7 @@ public final class MneraWorldManager {
                 PLANNER.commitPlanWithPriority(v, plan, gameTime, true);
                 AidConstructionProject building = proj
                         .withReservedZone(plan.reservedZone())
-                        .withBuilding(jobId);
+                        .withBuilding(plan.job().getJobId());
                 v.updateAidProject(building);
                 data.setDirty();
                 notifyVillageOwnerOrNearby(
@@ -907,68 +893,40 @@ public final class MneraWorldManager {
     }
 
     private static void tickVillageConstruction(ServerLevel level, MoneteraSavedData data, VillageRecord v) {
-        Optional<ConstructionJob> jobOpt = v.getActiveConstructionJob();
-        if (jobOpt.isEmpty()) {
-            return;
+        if (v.getConstructionQueue().isEmpty()) return;
+        LevelTerrainProbe probe = new LevelTerrainProbe(level, data);
+        ConstructionJob job = ConstructionJob.runnable(v, probe, level.getGameTime()).orElse(null);
+        if (job == null) return;
+        boolean wasBlocked = job.isBlocked();
+        int previous = job.getPlacedCount();
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        ConstructionJob.StepResult step = job.tickChecked(probe, wp -> {
+            BlockPos pos = new BlockPos(wp.pos().x(), wp.pos().y(), wp.pos().z());
+            BlockState target = BlockStateSpecParser.parse(wp.blockStateSpec());
+            if (target.isAir() || !wp.blockId().equals(MneraNative.blockId(target))
+                    || !level.setBlock(pos, target, flags)) return false;
+            level.sendParticles(ParticleTypes.CLOUD, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                    3, 0.25, 0.25, 0.25, 0.01);
+            level.playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.45F, 1.0F);
+            return true;
+        });
+        if (previous == 0 && !step.placedBlocks().isEmpty()) {
+            if (v.creditAidOnStart(job, data.economy()) > 0L) data.syncMacroAccountTotals();
         }
-        ConstructionJob job = jobOpt.get();
-        Aabb3i box = job.getBoundingBox();
-        int minCx = box.minX() >> 4;
-        int maxCx = box.maxX() >> 4;
-        int minCz = box.minZ() >> 4;
-        int maxCz = box.maxZ() >> 4;
-        for (int cx = minCx; cx <= maxCx; cx++) {
-            for (int cz = minCz; cz <= maxCz; cz++) {
-                if (!level.hasChunk(cx, cz)) {
-                    return;
-                }
-            }
-        }
-        ConstructionJob.StepResult step = job.tick();
-        if (step.placedBlocks().isEmpty() && !step.completedNow()) {
-            return;
-        }
-        int placementFlags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-        for (WorldBlockPlacement wp : step.placedBlocks()) {
-            BlockPos bp = new BlockPos(wp.pos().x(), wp.pos().y(), wp.pos().z());
-            if (!level.hasChunkAt(bp)) {
-                continue;
-            }
-            // Final anti-grief double check right before setting any block
-            if (data.isPlayerPlaced(v.getDimensionId(), bp.getX(), bp.getY(), bp.getZ())
-                    || level.getBlockEntity(bp) != null) {
-                continue;
-            }
-            BlockState targetState = BlockStateSpecParser.parse(wp.blockStateSpec());
-            level.setBlock(bp, targetState, placementFlags);
-            level.sendParticles(
-                    ParticleTypes.CLOUD,
-                    bp.getX() + 0.5, bp.getY() + 0.5, bp.getZ() + 0.5,
-                    3, 0.25, 0.25, 0.25, 0.01
-            );
-            level.playSound(
-                    null, bp, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.45F, 1.0F
-            );
+        if (job.isBlocked() && !wasBlocked) {
+            AidConstructionProject aid = v.findAidProjectByJobId(job.getJobId()).orElse(null);
+            Component message = aid != null && job.retryUnstartedAid(v)
+                    ? Component.translatable("status.mnera.aid.no_site_waiting", v.getVillageName(),
+                            workplaceDisplayComponent(aid))
+                    : Component.translatable("status.mnera.construction.blocked", v.getVillageName());
+            notifyVillageOwnerOrNearby(level, v, message.copy().withStyle(ChatFormatting.YELLOW));
+            data.setDirty();
         }
         if (step.completedNow()) {
-            for (WorldBlockPlacement wp : job.getPlacements()) {
-                if (!WorldBlockPlacement.isFragileOrAttached(wp.blockStateSpec())) {
-                    continue;
-                }
-                BlockPos bp = new BlockPos(wp.pos().x(), wp.pos().y(), wp.pos().z());
-                if (level.hasChunkAt(bp)
-                        && level.getBlockState(bp).isAir()
-                        && !data.isPlayerPlaced(v.getDimensionId(), bp.getX(), bp.getY(), bp.getZ())) {
-                    BlockState targetState = BlockStateSpecParser.parse(wp.blockStateSpec());
-                    if (!targetState.isAir()) {
-                        level.setBlock(bp, targetState, placementFlags);
-                    }
-                }
-            }
             handleConstructionCompleted(level, data, v, job, step.spawnMarkersToTrigger());
             v.pruneCompletedConstructionJobs();
         }
-        data.setDirty();
+        if (!step.placedBlocks().isEmpty()) data.setDirty();
     }
 
     private static void handleConstructionCompleted(
@@ -981,6 +939,10 @@ public final class MneraWorldManager {
         BlockPos hub = new BlockPos(v.getHubPos().x(), v.getHubPos().y(), v.getHubPos().z());
         int popCap = MneraDataLoader.levelTable().getSpecClamped(v.getLevel()).maxPopulationCap();
         int spawnedVillagers = 0;
+        if (markers.stream().anyMatch(m -> m.kind() == SpawnMarker.MarkerKind.VILLAGER)) {
+            // A second house may have finished since the last scheduled village census.
+            v.setPopulation(MneraNative.findVillagersInRadius(level, hub, v.effectiveVillagerScanRadius()).size());
+        }
 
         // Collect unemployed non-nitwit non-mayor adult villagers for any WORKSTATION markers
         boolean hasWorkstations = markers.stream().anyMatch(m -> m.kind() == SpawnMarker.MarkerKind.WORKSTATION);
@@ -1007,8 +969,7 @@ public final class MneraWorldManager {
         for (SpawnMarker.WorldSpawnMarker marker : markers) {
             BlockPos pos = new BlockPos(marker.pos().x(), marker.pos().y(), marker.pos().z());
             if (marker.kind() == SpawnMarker.MarkerKind.VILLAGER) {
-                if (v.getPopulation() + spawnedVillagers < popCap) {
-                    MneraNative.spawnVillager(level, pos);
+                if (v.getPopulation() + spawnedVillagers < popCap && MneraNative.trySpawnVillager(level, pos)) {
                     spawnedVillagers++;
                 }
             } else if (marker.kind() == SpawnMarker.MarkerKind.ANIMAL) {
@@ -1045,6 +1006,9 @@ public final class MneraWorldManager {
             Component wpTitle;
             if (completedAid.isPresent()) {
                 AidConstructionProject aidProj = completedAid.get();
+                if (CivicProject.releaseSiteOnCompletion(aidProj.professionId()) && aidProj.reservedZone() != null) {
+                    v.removeOccupiedZone(aidProj.reservedZone());
+                }
                 v.incrementCompletedAidCount(aidProj.professionId());
                 v.removeAidProject(aidProj.projectId());
                 wpTitle = workplaceDisplayComponent(aidProj);
@@ -1241,6 +1205,11 @@ public final class MneraWorldManager {
                 snapshots, outcome.mayorUuid(), gameTime
         );
         v.setEmploymentStats(nextStats);
+        if (v.isPartnered() && v.isHubDeployed()) {
+            countWorkers(data, v, villagers);
+            if (VillageLabor.tick(v, data.bank(), data.ledgerService(), overworldDayTime(level), gameTime,
+                    MneraWorldManager::industryStackLimit)) data.setDirty();
+        }
         if (prevStats.workforceCount() != nextStats.workforceCount()
                 || prevStats.employedCount() != nextStats.employedCount()
                 || prevStats.unemployedCount() != nextStats.unemployedCount()
@@ -1474,21 +1443,6 @@ public final class MneraWorldManager {
         data.setDirty();
     }
 
-    private static long computeWeeklyStipendAmount(VillageRecord v, double stipendRatio) {
-        if (!Double.isFinite(stipendRatio) || stipendRatio <= 0.0) {
-            return 0L;
-        }
-        double clampedRatio = Math.min(1.0, stipendRatio);
-        double target = VillageLevelTable.targetReserve(v.getLevel());
-        long threshold = Math.round(target * clampedRatio);
-        if (v.getVillageBalance() >= threshold) {
-            return 0L;
-        }
-        long deficit = threshold - v.getVillageBalance();
-        long cap = Math.max(150L, Math.round(target * 0.30));
-        return Math.min(deficit, cap);
-    }
-
     private static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
@@ -1529,51 +1483,10 @@ public final class MneraWorldManager {
         Season season = SeasonSoftBridge.currentSeason(level);
         IndustrialTier tier = resolveVillageIndustrialTier(data, v);
         Set<String> milestones = resolveVillageUnlockedMilestones(data, v);
-        MneraConfig cfg = MneraDataLoader.config();
-        DemandGenerator.GeneratedDemand demand = MneraDataLoader.demandGenerator().generate(
-                v.getLevel(),
-                v.getBiomeStyle().id(),
-                v.getVillageBalance(),
-                tier,
-                season,
-                data.economy(),
-                MneraNative::itemExists,
-                MneraNative::isModLoaded,
-                MneraNative::findFirstItemIdForTag,
-                MneraNative::findAllItemIdsForTag,
-                v.getEmploymentStats(),
-                MneraDataLoader.workplaceCatalog(),
-                milestones,
-                level.getGameTime(),
-                RNG
-        );
-
-        long anchorTick = Math.max(0L, dayTime);
-        int refreshTicks = Math.max(200, cfg.demandRefreshTicks());
-        long expires = anchorTick + refreshTicks;
-        List<VillageTradeOrder> fresh = new ArrayList<>();
-        for (DemandGenerator.GeneratedOrder go : demand.allOrders()) {
-            OrderSide side = go.side() == DemandGenerator.OrderSide.VILLAGE_SELLS
-                    ? OrderSide.VILLAGE_SELLS : OrderSide.VILLAGE_BUYS;
-            fresh.add(new VillageTradeOrder(
-                    go.orderId() + "_" + anchorTick,
-                    side,
-                    go.itemId(),
-                    go.goodId(),
-                    go.optionalEnchantmentSpec() == null ? "" : go.optionalEnchantmentSpec(),
-                    go.quantity(),
-                    0,
-                    go.unitPrice(),
-                    anchorTick,
-                    expires,
-                    false,
-                    go.seasonalHighlight(),
-                    go.biomeSpecialty(),
-                    go.optionalTag() == null ? "" : go.optionalTag()
-            ));
-        }
-        v.setActiveOrders(fresh);
-        v.setLastDemandRefreshTick(anchorTick);
+        MneraDataLoader.demandGenerator().refresh(v, tier, season, data.economy(),
+                MneraNative::itemExists, MneraNative::isModLoaded, MneraNative::findFirstItemIdForTag,
+                MneraNative::findAllItemIdsForTag, MneraDataLoader.workplaceCatalog(), milestones,
+                level.getGameTime(), dayTime, RNG);
         data.setDirty();
     }
 
@@ -2073,7 +1986,7 @@ public final class MneraWorldManager {
                 if (proj.reservedZone() != null) {
                     village.removeOccupiedZone(proj.reservedZone());
                 }
-                if (proj.canCancel() && proj.paidIc() > 0L) {
+                if (village.canCancelAid(proj) && proj.paidIc() > 0L) {
                     BankAccountManager.AccountRef refundRef = resolveAidRefundAccount(bank, proj, fallbackRef);
                     bank.creditAccount(
                             refundRef,
@@ -2083,8 +1996,8 @@ public final class MneraWorldManager {
                             vName,
                             "Aid Refund (Termination)"
                     );
-                    data.economy().refundBankMoneySink(proj.paidIc());
-                } else if (!proj.canCancel()) {
+                    data.economy().refundAid(proj.paidIc(), proj.paidWithCash(), false);
+                } else if (!village.canCancelAid(proj)) {
                     // Already BUILDING: count toward per-profession aid cap so termination cannot reset build caps
                     village.incrementCompletedAidCount(proj.professionId());
                 }
@@ -2205,6 +2118,48 @@ public final class MneraWorldManager {
         sendTerminalSync(player, level, term);
     }
 
+    private static int industryStackLimit(String id) {
+        if (!MneraNative.itemExists(id)) return 0;
+        ItemStack item = MneraNative.stack(id, 1);
+        return item.isEmpty() ? 0 : item.getMaxStackSize();
+    }
+
+    private static void countWorkers(MoneteraSavedData data, VillageRecord v, List<Entity> residents) {
+        UUID mayor = v.getMayorState().getMayorEntityUuid();
+        int eligible = 0;
+        var villages = data.allVillages();
+        for (Entity e : residents) {
+            if (!e.isAlive() || !MneraNative.isAdultVillager(e) || MneraNative.isNitwitVillager(e)
+                    || e.getUUID().equals(mayor)) continue;
+            BlockPos p = e.blockPosition();
+            if (VillageIndustry.belongsTo(v, villages, new BlockPos3i(p.getX(), p.getY(), p.getZ()))) eligible++;
+        }
+        v.industry().updateWorkforce(eligible);
+    }
+
+    private static void settleBasket(ServerPlayer player, ServerLevel level, MoneteraSavedData data,
+            VillageRecord village, String request, boolean remote, ItemStack terminal) {
+        if (!canAccessVillage(player, data, village)) {
+            MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.not_owner"));
+            return;
+        }
+        var result = BasketSettlement.settle(village, player.getUUID(), request, data.bank(), data.ledgerService(),
+                data.economy(), MneraDataLoader.goodsCatalog(), overworldDayTime(level), level.getGameTime(),
+                order -> buildOrderSlotMatcher(order, level.registryAccess()), order -> {
+                    ItemStack sample = MneraNative.stack(order.itemId(), 1);
+                    if (sample.isEmpty()) return null;
+                    return order.enchantSpec().isBlank() ? new BasketSettlement.Product("", sample.getMaxStackSize())
+                            : new BasketSettlement.Product("enchant:" + order.enchantSpec(), 1);
+                }, () -> !remote || CommTerminalItem.consumeActionEu(terminal, player,
+                        TriModePowerMath.TerminalAction.REMOTE_TRADE));
+        if (result.success()) {
+            syncMacroAccountTotals(data);
+            data.setDirty();
+        }
+        MneraNative.sendActionBar(player, Component.translatable("status.mnera.basket." + result.status(), result.net())
+                .withStyle(result.success() ? ChatFormatting.GREEN : ChatFormatting.RED));
+    }
+
     private static void executeVillageAction(
             ServerPlayer player,
             ServerLevel level,
@@ -2223,6 +2178,41 @@ public final class MneraWorldManager {
         BankAccountManager.AccountRef activeRef = bank.resolveSettlementAccount(player.getUUID());
 
         switch (action) {
+            case "SETTLE_BASKET" -> {
+                if (isTerminal && (!village.getVillageId().equals(CommTerminalItem.getSelectedVillage(terminalStack))
+                        || !CommTerminalItem.getBoundVillageIds(terminalStack).contains(village.getVillageId()))) {
+                    MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.not_owner"));
+                    return;
+                }
+                String request = JsonLite.getString(args, "request", "");
+                if (request.length() <= 4096) {
+                    settleBasket(player, level, data, village, request, isTerminal, terminalStack);
+                }
+            }
+            case "SET_INDUSTRY" -> {
+                boolean authorized = canManageVillage(player, data, village)
+                        && (!isTerminal || CommTerminalItem.getBoundVillageIds(terminalStack).contains(village.getVillageId()));
+                if (authorized) {
+                    ServerLevel target = resolveDimensionLevel(level.getServer(), village.getDimensionId(), null);
+                    BlockPos3i pos = village.getHubPos();
+                    BlockPos center = new BlockPos(pos.x(), pos.y(), pos.z());
+                    countWorkers(data, village, target != null && target.hasChunkAt(center)
+                            ? MneraNative.findVillagersInRadius(target, center, village.effectiveVillagerScanRadius()) : List.of());
+                }
+                String status = VillageLabor.configure(village, authorized, JsonLite.getString(args, "request", ""),
+                        bank, data.ledgerService(), overworldDayTime(level), now, MneraWorldManager::industryStackLimit,
+                        player.getUUID());
+                data.setDirty();
+                MneraNative.sendActionBar(player, Component.translatable("status.mnera.industry." + status));
+            }
+            case "SELECT_PROJECT" -> {
+                boolean authorized = canManageVillage(player, data, village)
+                        && (!isTerminal || CommTerminalItem.getBoundVillageIds(terminalStack).contains(village.getVillageId()));
+                String status = village.projects().select(village, authorized, JsonLite.getString(args, "request", ""),
+                        bank, data.economy(), MneraDataLoader.config(), now, MneraNative::findAllItemIdsForTag);
+                data.setDirty();
+                MneraNative.sendActionBar(player, Component.translatable("status.mnera.projects." + status));
+            }
             case "BUY_ORDER" -> {
                 // Player buys from Village Sell Order -> player pays IC, goods go to Outbound 500..999
                 String orderId = JsonLite.getString(args, "orderId", "");
@@ -2289,7 +2279,7 @@ public final class MneraWorldManager {
                         .findOrderGood(order.displayHint(), order.itemId(), false)
                         .map(g -> g.basePrice())
                         .orElse(order.unitPrice());
-                data.economy().recordTrade(order.itemId(), res.executedQty(), basePrice, false);
+                data.economy().recordTrade(order.itemId(), res.executedQty(), basePrice, false, res.totalCurrency());
                 data.setDirty();
                 MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.order_fulfilled", res.totalCurrency()).withStyle(ChatFormatting.GREEN));
             }
@@ -2320,13 +2310,14 @@ public final class MneraWorldManager {
 
                 // 2. Cap delivery to what the village can afford & still needs, with tag-aware item matching
                 int targetQty = Math.min(Math.min(qty, order.remainingQty()), affordableQty);
-                Predicate<SlotStack> slotMatcher = buildOrderSlotMatcher(order);
+                Predicate<SlotStack> slotMatcher = buildOrderSlotMatcher(order, level.registryAccess());
                 Predicate<String> idMatcher = buildOrderIdMatcher(order);
 
                 if (!isTerminal) {
                     int currentIn = village.getStorage().countInInbound(slotMatcher);
                     if (currentIn < targetQty) {
-                        transferMatchingFromPlayerToInbound(player, level, village, idMatcher, targetQty - currentIn);
+                        transferMatchingFromPlayerToInbound(player, level, village, idMatcher, targetQty - currentIn,
+                                MneraWorldManager::tradeConditionOk);
                     }
                 }
 
@@ -2341,16 +2332,20 @@ public final class MneraWorldManager {
                     return;
                 }
 
-                // 4. Deduct Terminal EU only when settlement is ready to execute
-                if (isTerminal && !CommTerminalItem.consumeActionEu(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
+                // A delivery can be blocked by payroll provenance even with cash and inventory available.
+                if (isTerminal && !player.isCreative() && !TriModePowerMath.canAffordTerminalAction(
+                        CommTerminalItem.getEnergyEu(terminalStack), TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED));
                     return;
                 }
 
-                VillageRecord.TradeExecutionResult res = village.executeBuyOrderFromInboundMatching(
-                        orderId, targetQty, slotMatcher
-                );
+                VillageRecord.TradeExecutionResult res = village.executeBuyOrderAndRecord(
+                        orderId, targetQty, slotMatcher, data.economy(), MneraDataLoader.goodsCatalog());
                 if (!res.success()) {
+                    if ("status.mnera.basket.payroll".equals(res.failureReason())) {
+                        MneraNative.sendActionBar(player, Component.translatable(res.failureReason()));
+                        return;
+                    }
                     if (res.failureCode() == VillageRecord.TradeFailureCode.INSUFFICIENT_INBOUND_ITEMS) {
                         MneraNative.sendActionBar(
                                 player,
@@ -2370,6 +2365,9 @@ public final class MneraWorldManager {
                     }
                     return;
                 }
+                if (isTerminal) {
+                    CommTerminalItem.consumeActionEu(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_TRADE);
+                }
                 if (useCash && hub != null) {
                     giveChangeCoins(player, res.totalCurrency());
                     data.economy().recordVillagePaidCash(res.totalCurrency());
@@ -2377,11 +2375,6 @@ public final class MneraWorldManager {
                     bank.creditAccount(activeRef, res.totalCurrency(), BankAccountManager.TransactionType.TRADE_SELL, now, village.getVillageName(), order.itemId());
                     data.economy().recordInternalTransferRebalance(res.totalCurrency(), -res.totalCurrency());
                 }
-                long basePrice = MneraDataLoader.goodsCatalog()
-                        .findOrderGood(order.displayHint(), order.itemId(), true)
-                        .map(g -> g.basePrice())
-                        .orElse(order.unitPrice());
-                data.economy().recordTrade(order.itemId(), res.executedQty(), basePrice, true);
                 data.setDirty();
                 MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.order_fulfilled", res.totalCurrency()).withStyle(ChatFormatting.GREEN));
             }
@@ -2477,7 +2470,6 @@ public final class MneraWorldManager {
                 long sink = village.tryUpgrade(MneraDataLoader.levelTable());
                 if (sink > 0L) {
                     data.economy().recordVillageMoneySink(sink);
-                    refreshVillageOrders(level, data, village, overworldDayTime(level));
                     data.setDirty();
                     Component lvlName = Component.translatable("level.mnera." + village.getLevel());
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.upgraded", village.getVillageName(), village.getLevel(), lvlName).withStyle(ChatFormatting.GOLD));
@@ -2546,7 +2538,7 @@ public final class MneraWorldManager {
         }
 
         String professionId = JsonLite.getString(args, "professionId", "").trim();
-        Optional<WorkplaceSpec> specOpt = MneraDataLoader.workplaceCatalog().getByProfessionId(professionId);
+        Optional<WorkplaceSpec> specOpt = MneraDataLoader.workplaceCatalog().getAidById(professionId);
         if (specOpt.isEmpty()
                 || !specOpt.get().enabled()
                 || !MneraNative.blockExists(specOpt.get().workstationBlockId())) {
@@ -2607,8 +2599,8 @@ public final class MneraWorldManager {
         Aabb3i reservedZone = null;
         if (targetLevel.hasChunkAt(hubPos)) {
             LevelTerrainProbe probe = new LevelTerrainProbe(targetLevel, data);
-            StructureBlueprint bp = WorkplaceArchitectureCatalog.getBlueprint(spec, size, village.getBiomeStyle());
-            ExpansionPlanner.PlanResult preview = PLANNER.planBlueprint(village, bp, probe, "aid_preview", true);
+            ExpansionPlanner.PlanResult preview = CivicPlanner.planAid(
+                    PLANNER, village, spec, size, probe, "aid_preview", null);
             if (!preview.success()) {
                 MneraNative.sendActionBar(
                         player,
@@ -2738,7 +2730,7 @@ public final class MneraWorldManager {
             );
             return;
         }
-        if (!proj.canCancel()) {
+        if (!village.canCancelAid(proj)) {
             MneraNative.sendActionBar(
                     player,
                     Component.translatable("status.mnera.aid.cannot_cancel").withStyle(ChatFormatting.RED)
@@ -2749,6 +2741,7 @@ public final class MneraWorldManager {
         if (proj.reservedZone() != null) {
             village.removeOccupiedZone(proj.reservedZone());
         }
+        village.discardUnstartedAidJob(proj);
         village.removeAidProject(proj.projectId());
 
         long refundIc = proj.paidIc();
@@ -2767,7 +2760,7 @@ public final class MneraWorldManager {
                         "Aid Refund " + proj.professionId()
                 );
             }
-            data.economy().refundMoneySink(refundIc, refundToCash);
+            data.economy().refundAid(refundIc, proj.paidWithCash(), refundToCash);
         }
         syncMacroAccountTotals(data);
         data.setDirty();
@@ -2819,9 +2812,9 @@ public final class MneraWorldManager {
         }
         WorkplaceCatalog catalog = MneraDataLoader.workplaceCatalog();
         String norm = professionArg == null ? "" : professionArg.trim().toLowerCase(Locale.ROOT);
-        Optional<WorkplaceSpec> specOpt = catalog.getByProfessionId(norm);
+        Optional<WorkplaceSpec> specOpt = catalog.getAidById(norm);
         if (specOpt.isEmpty() && !norm.contains(":")) {
-            specOpt = catalog.getByProfessionId("minecraft:" + norm);
+            specOpt = catalog.getAidById("minecraft:" + norm);
         }
         if (specOpt.isEmpty()
                 || !specOpt.get().enabled()
@@ -2829,14 +2822,18 @@ public final class MneraWorldManager {
             return Optional.of(Component.translatable("status.mnera.aid.unknown_profession", professionArg));
         }
         WorkplaceSpec spec = specOpt.get();
+        if (!village.canStartAidForProfession(spec.professionId())) {
+            return Optional.of(Component.translatable(
+                    "status.mnera.aid.profession_limit", WorkplaceCatalog.MAX_AID_BUILDS_PER_PROFESSION));
+        }
         MoneteraSavedData data = getData(level);
         ServerLevel targetLevel = resolveDimensionLevel(level.getServer(), village.getDimensionId(), level);
         BlockPos hubPos = new BlockPos(village.getHubPos().x(), village.getHubPos().y(), village.getHubPos().z());
         Aabb3i reservedZone = null;
         if (targetLevel.hasChunkAt(hubPos)) {
             LevelTerrainProbe probe = new LevelTerrainProbe(targetLevel, data);
-            StructureBlueprint bp = WorkplaceArchitectureCatalog.getBlueprint(spec, size, village.getBiomeStyle());
-            ExpansionPlanner.PlanResult preview = PLANNER.planBlueprint(village, bp, probe, "aid_cmd_preview", true);
+            ExpansionPlanner.PlanResult preview = CivicPlanner.planAid(
+                    PLANNER, village, spec, size, probe, "aid_cmd_preview", null);
             if (!preview.success()) {
                 return Optional.of(Component.translatable("status.mnera.aid.no_site"));
             }
@@ -2867,24 +2864,31 @@ public final class MneraWorldManager {
 
     /** Returns a localized display Component for a workplace spec and size. */
     public static Component workplaceDisplayComponent(WorkplaceSpec spec, WorkplaceSize size) {
-        return workplaceDisplayComponent(spec.archetype(), spec.displayNameFallback(), size);
+        return workplaceDisplayComponent(spec.professionId(), spec.archetype(), spec.displayNameFallback(), size);
     }
 
     /** Returns a localized display Component for an active aid construction project. */
     public static Component workplaceDisplayComponent(AidConstructionProject proj) {
-        return workplaceDisplayComponent(proj.archetype(), proj.displayNameFallback(), proj.size());
+        return workplaceDisplayComponent(proj.professionId(), proj.archetype(), proj.displayNameFallback(), proj.size());
     }
 
     private static Component workplaceDisplayComponent(
+            String professionId,
             WorkplaceArchetype archetype,
             String displayNameFallback,
             WorkplaceSize size
     ) {
-        MutableComponent profComp = (archetype != null && archetype != WorkplaceArchetype.GENERIC)
-                ? Component.translatable(archetype.langKey())
-                : (displayNameFallback != null && !displayNameFallback.isBlank()
-                        ? Component.literal(displayNameFallback)
-                        : Component.translatable(WorkplaceArchetype.GENERIC.langKey()));
+        String civic = CivicProject.langKey(professionId);
+        MutableComponent profComp;
+        if (!civic.isEmpty()) {
+            return Component.translatable(civic).append(size == WorkplaceSize.LARGE ? " [L]" : " [S]");
+        } else if (archetype != null && archetype != WorkplaceArchetype.GENERIC) {
+            profComp = Component.translatable(archetype.langKey());
+        } else if (displayNameFallback != null && !displayNameFallback.isBlank()) {
+            profComp = Component.literal(displayNameFallback);
+        } else {
+            profComp = Component.translatable(WorkplaceArchetype.GENERIC.langKey());
+        }
         Component sizeComp = Component.translatable(
                 size == WorkplaceSize.LARGE ? "gui.mnera.aid.size.large" : "gui.mnera.aid.size.small"
         );
@@ -2893,6 +2897,7 @@ public final class MneraWorldManager {
 
     /** Returns a localized status Component for {@code proj} (shared by HUD bridges & commands). */
     public static Component aidStatusComponent(VillageRecord v, AidConstructionProject proj) {
+        if ("BLOCKED".equals(v.aidState(proj))) return Component.translatable("gui.mnera.aid.status.blocked");
         return switch (proj.status()) {
             case COLLECTING -> Component.translatable(
                     "gui.mnera.aid.status.collecting",
@@ -3137,6 +3142,7 @@ public final class MneraWorldManager {
                 continue;
             }
             String id = MneraNative.itemId(s);
+            if (!tradeConditionOk(s)) continue;
             boolean needed = village.getActiveOrders().stream()
                     .anyMatch(o -> o.side() == OrderSide.VILLAGE_BUYS && !o.isCompleted() && buildOrderIdMatcher(o).test(id));
             if (!needed && village.getActiveExpansion() != null) {
@@ -3147,7 +3153,7 @@ public final class MneraWorldManager {
                 continue;
             }
             SlotStack ss = MneraNative.toSlotStack(s, registries);
-            if (ss != null) {
+            if (ss != null && ItemStack.isSameItemSameComponents(s, MneraNative.deliveryStack(ss, registries))) {
                 int rem = storage.insertExternal(ss.itemId(), ss.count(), ss.nbtJson(), s.getMaxStackSize(), false);
                 if (rem < s.getCount()) {
                     if (rem <= 0) {
@@ -3195,16 +3201,24 @@ public final class MneraWorldManager {
             Predicate<String> itemIdMatcher,
             int maxCount
     ) {
+        return transferMatchingFromPlayerToInbound(player, level, village, itemIdMatcher, maxCount, stack -> true);
+    }
+
+    private static int transferMatchingFromPlayerToInbound(
+            ServerPlayer player, ServerLevel level, VillageRecord village, Predicate<String> itemIdMatcher,
+            int maxCount, Predicate<ItemStack> condition
+    ) {
         int remaining = maxCount;
         var registries = level.registryAccess();
         for (int i = 0; i < player.getInventory().getContainerSize() && remaining > 0; i++) {
             ItemStack s = player.getInventory().getItem(i);
-            if (s.isEmpty() || !itemIdMatcher.test(MneraNative.itemId(s))) {
+            if (s.isEmpty() || !itemIdMatcher.test(MneraNative.itemId(s)) || !condition.test(s)) {
                 continue;
             }
             int take = Math.min(remaining, s.getCount());
             SlotStack ss = MneraNative.toSlotStack(s.copyWithCount(take), registries);
-            if (ss != null) {
+            // Never strip unencodable components or payroll provenance while moving a live stack.
+            if (ss != null && ItemStack.isSameItemSameComponents(s, MneraNative.deliveryStack(ss, registries))) {
                 int notInserted = village.getStorage().insertExternal(
                         ss.itemId(), ss.count(), ss.nbtJson(), s.getMaxStackSize(), false
                 );
@@ -3221,32 +3235,21 @@ public final class MneraWorldManager {
         return maxCount - remaining;
     }
 
-    private static String resolveOrderOptionalTag(VillageTradeOrder order) {
-        if (order.optionalTag() != null && !order.optionalTag().isBlank()) {
-            return order.optionalTag();
-        }
-        return MneraDataLoader.goodsCatalog()
-                .findOrderGood(order.displayHint(), order.itemId(), order.side() == OrderSide.VILLAGE_BUYS)
-                .map(g -> g.optionalTag())
-                .orElse(null);
-    }
-
     private static Predicate<String> buildOrderIdMatcher(VillageTradeOrder order) {
-        String exactId = order.itemId();
-        String optTag = resolveOrderOptionalTag(order);
-        if (optTag == null || optTag.isBlank()) {
-            return id -> exactId.equals(id);
-        }
-        return id -> exactId.equals(id) || matchesTagSpec(id, optTag);
+        var goods = MneraDataLoader.goodsCatalog();
+        return candidate -> goods.matchesDelivery(order.displayHint(), order.itemId(), order.optionalTag(),
+                candidate, MneraNative::itemIdHasTag);
     }
 
-    private static Predicate<SlotStack> buildOrderSlotMatcher(VillageTradeOrder order) {
+    private static boolean tradeConditionOk(ItemStack stack) {
+        return MheraSoftBridge.tradeConditionOk(stack) && !MneraNative.hasTradeCargo(stack);
+    }
+
+    static Predicate<SlotStack> buildOrderSlotMatcher(
+            VillageTradeOrder order, net.minecraft.core.HolderLookup.Provider registries) {
         Predicate<String> idMatcher = buildOrderIdMatcher(order);
-        return ss -> ss != null && ss.count() > 0 && idMatcher.test(ss.itemId());
-    }
-
-    private static boolean matchesTagSpec(String itemId, String tagSpec) {
-        return CommonTagAliases.matchesTagSpec(itemId, tagSpec, MneraNative::itemIdHasTag);
+        return ss -> ss != null && ss.count() > 0 && idMatcher.test(ss.itemId())
+                && tradeConditionOk(MneraNative.deliveryStack(ss, registries));
     }
 
     private static Container resolveHubCashBox(ServerPlayer player, CooperationHubBlockEntity hub) {
@@ -3428,6 +3431,7 @@ public final class MneraWorldManager {
         root.put("villageId", village.getVillageId().toString());
         root.put("villageName", village.getVillageName());
         root.put("biome", village.getBiomeStyle().id());
+        root.put("originalTrait", village.industry().originalTrait());
         root.put("population", village.getPopulation());
         root.put("reqIc", cfg.negotiationCostUc());
         root.put("haveIc", check.availableIc());
@@ -3524,6 +3528,24 @@ public final class MneraWorldManager {
         );
         root.put("refreshRemainingTicks", refreshRemainingTicks);
         root.put("refreshTotalTicks", refreshTicks);
+        root.put("marketBoard", com.monetera.mnera.village.MarketBoard.snapshot(
+                econ, v, cfg, season.key(), tier.level(), level.getGameTime()));
+
+        if (!v.projects().initialized() && MneraDataLoader.demandGenerator().initializeProjects(
+                v, econ, MneraNative::itemExists, MneraNative::isModLoaded, MneraNative::findFirstItemIdForTag,
+                MneraNative::findAllItemIdsForTag, season, level.getGameTime(), RNG)) {
+            data.setDirty();
+        }
+        var projects = VillageLabor.snapshot(v, canManageVillage(player, data, v), cfg,
+                MneraNative::findAllItemIdsForTag, overworldDayTime(level), data.bank(), data.allVillages(), player.getUUID());
+        for (Object entry : JsonLite.asArray(projects.get("rows"))) {
+            var row = JsonLite.asObject(entry);
+            if (OrderSide.VILLAGE_BUYS.name().equals(row.get("side"))) {
+                row.put("optionalTag", MneraDataLoader.goodsCatalog().deliveryTagLabel(JsonLite.getString(row, "id", ""),
+                        JsonLite.getString(row, "itemId", ""), JsonLite.getString(row, "optionalTag", ""), false));
+            }
+        }
+        root.put("projects", projects);
 
         // Active Orders
         List<Map<String, Object>> orders = new ArrayList<>();
@@ -3539,8 +3561,9 @@ public final class MneraWorldManager {
             om.put("autoFulfill", o.autoFulfill());
             om.put("seasonalBonus", o.seasonalBonus());
             om.put("biomeSpecialty", o.biomeSpecialty());
-            String optTag = resolveOrderOptionalTag(o);
-            om.put("optionalTag", optTag == null ? "" : CommonTagAliases.displayTagLabel(optTag, false));
+            om.put("optionalTag", o.side() == OrderSide.VILLAGE_BUYS
+                    ? MneraDataLoader.goodsCatalog().deliveryTagLabel(o.displayHint(), o.itemId(), o.optionalTag(), false)
+                    : "");
             orders.add(om);
         }
         root.put("orders", orders);
@@ -3590,7 +3613,7 @@ public final class MneraWorldManager {
         }
         v.getActiveConstructionJob().ifPresent(job -> {
             Map<String, Object> jm = new LinkedHashMap<>();
-            jm.put("projectType", job.getProjectType().name());
+            jm.put("projectType", v.buildKey(job));
             jm.put("progressPct", (int) Math.round(job.getProgressRatio() * 100.0));
             root.put("activeBuild", jm);
         });
@@ -3616,7 +3639,7 @@ public final class MneraWorldManager {
         // Available workplaces (with live CPI pricing, repeat surcharge, and profession build cap)
         double cpi = econ.computeCpi();
         List<Map<String, Object>> workplaces = new ArrayList<>();
-        for (WorkplaceSpec spec : MneraDataLoader.workplaceCatalog().getAvailableWorkplaces(MneraNative::blockExists)) {
+        for (WorkplaceSpec spec : MneraDataLoader.workplaceCatalog().getAvailableAidProjects(MneraNative::blockExists)) {
             int priorBuilds = v.getTotalAidCountForProfession(spec.professionId());
             boolean limitReached = !v.canStartAidForProfession(spec.professionId());
             Map<String, Object> wm = new LinkedHashMap<>();
@@ -3631,7 +3654,8 @@ public final class MneraWorldManager {
             wm.put("largeUnlocked", spec.isUnlockedAtLevel(v.getLevel(), WorkplaceSize.LARGE));
             wm.put("minLevelLarge", spec.minVillageLevelLarge());
             wm.put("aidCount", priorBuilds);
-            wm.put("aidMax", WorkplaceCatalog.MAX_AID_BUILDS_PER_PROFESSION);
+            wm.put("aidMax", CivicProject.isCivic(spec.professionId())
+                    ? cfg.maxQueuedAidProjects() : WorkplaceCatalog.MAX_AID_BUILDS_PER_PROFESSION);
             wm.put("aidLimitReached", limitReached);
             workplaces.add(wm);
         }
@@ -3647,7 +3671,7 @@ public final class MneraWorldManager {
             am.put("archetype", proj.archetype().name());
             am.put("displayNameFallback", proj.displayNameFallback());
             am.put("size", proj.size().name());
-            am.put("status", proj.status().name());
+            am.put("status", v.aidState(proj));
             int pct;
             if (proj.status() == AidConstructionProject.Status.BUILDING) {
                 pct = v.getConstructionQueue().stream()
@@ -3660,7 +3684,7 @@ public final class MneraWorldManager {
             }
             am.put("progressPct", pct);
             am.put("paidIc", proj.paidIc());
-            am.put("canCancel", proj.canCancel());
+            am.put("canCancel", v.canCancelAid(proj));
             am.put("requiredMaterials", new LinkedHashMap<>(proj.requiredMaterials()));
             am.put("gatheredMaterials", new LinkedHashMap<>(proj.displayedGatheredMaterials()));
             aidProjects.add(am);
@@ -4227,7 +4251,8 @@ public final class MneraWorldManager {
         return null;
     }
 
-    private static IndustrialTier resolveVillageIndustrialTier(MoneteraSavedData data, VillageRecord v) {
+    /** Resolves the current industrial tier using the same ownership rules as demand generation. */
+    public static IndustrialTier resolveVillageIndustrialTier(MoneteraSavedData data, VillageRecord v) {
         if (v.getCompanyAccountId() != null) {
             Optional<BankAccountManager.CompanyAccount> co = data.bank().getCompany(v.getCompanyAccountId());
             if (co.isPresent()) {
@@ -4237,7 +4262,8 @@ public final class MneraWorldManager {
         return data.industrialTiers().getTier(v.getOwnerPlayerUuid());
     }
 
-    private static Set<String> resolveVillageUnlockedMilestones(MoneteraSavedData data, VillageRecord v) {
+    /** Returns the owner's or company members' milestones used to gate village goods. */
+    public static Set<String> resolveVillageUnlockedMilestones(MoneteraSavedData data, VillageRecord v) {
         if (v.getCompanyAccountId() != null) {
             Optional<BankAccountManager.CompanyAccount> co = data.bank().getCompany(v.getCompanyAccountId());
             if (co.isPresent()) {

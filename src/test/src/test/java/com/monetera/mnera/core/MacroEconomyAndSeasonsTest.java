@@ -27,32 +27,36 @@ class MacroEconomyAndSeasonsTest {
         assertEquals(1.0, engine.computeCpi(), 1e-6);
         assertEquals(MacroEconomyEngine.InflationState.STABLE, engine.getInflationState());
 
-        TradeGood iron = GoodsCatalog.createDefault().getById("mnera:iron_ingot").orElseThrow();
-        long baselinePrice = engine.quotePrice(iron, 1, 200L, "plains", Season.NONE, true).finalUnitPrice();
-
-        // Over-minting drives CPI up (inflation)
+        TradeGood good = GoodsCatalog.createDefault().getById("mnera:diamond").orElseThrow();
+        engine.advanceDemandCycle(0);
+        long baselinePrice = engine.quotePrice(good, 1, 200L, "plains", Season.NONE, true).finalUnitPrice();
         engine.recordMinting(15_000L);
-        assertTrue(engine.computeCpi() > 1.5, "Heavy minting must drive CPI > 1.5");
-        long inflatedPrice = engine.quotePrice(iron, 1, 200L, "plains", Season.NONE, true).finalUnitPrice();
-        assertTrue(inflatedPrice > baselinePrice, "Inflation must increase item prices");
+        assertEquals(1.0, engine.computeCpi(), "Published prices must not react before the weekly close");
+        engine.advanceDemandCycle(168_000L);
+        assertTrue(engine.computeCpi() > 1 && engine.computeCpi() <= 1.05);
+        assertTrue(engine.quotePrice(good, 1, 200L, "plains", Season.NONE, true).finalUnitPrice() > baselinePrice);
 
-        // Depositing cash into ATM preserves total money supply M
         long mBeforeDeposit = engine.totalMoneySupply();
         engine.recordCashDepositedToBank(5_000L);
         assertEquals(mBeforeDeposit, engine.totalMoneySupply());
-
-        // Extreme over-minting is strictly clamped by guardrail maxPriceMultiplier (4.0)
-        engine.recordMinting(10_000_000L);
-        assertEquals(4.0, engine.computeCpi(), 1e-6);
-        MacroEconomyEngine.PriceQuote extremeHigh = engine.quotePrice(iron, 10, 1_000_000L, "plains", Season.NONE, true);
+        for (int i = 2; i < 80; i++) {
+            engine.recordMinting(10_000_000L);
+            engine.recordTrade("minecraft:diamond", 10000, good.basePrice(), false);
+            engine.advanceDemandCycle(i * 168_000L);
+        }
+        assertEquals(2, engine.computeCpi(), 1e-6);
+        MacroEconomyEngine.PriceQuote extremeHigh = engine.quotePrice(good, 10, 1_000_000L, "plains", Season.NONE, true);
         assertTrue(extremeHigh.combinedMultiplier() <= 4.0 + 1e-9);
 
-        // Deflation scenario: modest money supply + heavy trading + money sinks
         MacroEconomyEngine defl = new MacroEconomyEngine();
         defl.recordMinting(4_000L);
+        defl.advanceDemandCycle(0);
         defl.recordMoneySink(3_500L);
-        defl.recordTrade("minecraft:iron_ingot", 500, 20L, true);
-        assertTrue(defl.computeCpi() < 0.85, "Heavy goods circulation + sinks must drive deflation");
+        for (int i = 1; i <= 10; i++) {
+            defl.recordTrade("minecraft:iron_ingot", 500, 20L, true);
+            defl.advanceDemandCycle(i * 168_000L);
+        }
+        assertTrue(defl.computeCpi() < 0.85 && defl.computeCpi() >= 0.50);
         assertEquals(MacroEconomyEngine.InflationState.DEFLATION, defl.getInflationState());
 
         // Guardrail floor: combined multiplier >= 0.25 and unit price >= 1 IC

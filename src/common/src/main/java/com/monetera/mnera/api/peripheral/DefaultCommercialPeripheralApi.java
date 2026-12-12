@@ -252,12 +252,9 @@ public final class DefaultCommercialPeripheralApi implements CommercialPeriphera
         }
 
         VillageTradeOrder order = orderOpt.get();
-        long baseUnitPrice = goodsCatalog.findByItemId(order.itemId())
-                .map(TradeGood::basePrice)
-                .orElse(order.unitPrice());
-
         if (order.side() == OrderSide.VILLAGE_BUYS) {
-            VillageRecord.TradeExecutionResult exec = village.executeBuyOrderFromInbound(orderId, quantity);
+            VillageRecord.TradeExecutionResult exec = village.executeBuyOrderAndRecord(
+                    orderId, quantity, null, economy, goodsCatalog);
             if (!exec.success()) {
                 return new PeripheralTradeResult(false, 0, 0L, "status.mnera.peripheral.trade_failed."
                         + exec.failureCode().name().toLowerCase(java.util.Locale.ROOT));
@@ -271,7 +268,6 @@ public final class DefaultCommercialPeripheralApi implements CommercialPeriphera
                     AccountId.village(villageId).canonicalString(),
                     "peripheral:" + order.itemId());
             economy.recordInternalTransferRebalance(payout, -payout);
-            economy.recordTrade(order.itemId(), exec.executedQty(), baseUnitPrice, true);
             return new PeripheralTradeResult(true, exec.executedQty(), payout, "status.mnera.peripheral.trade_ok");
         } else {
             long availableBalance = bank.getBalance(settlementAccount);
@@ -290,7 +286,9 @@ public final class DefaultCommercialPeripheralApi implements CommercialPeriphera
                     AccountId.village(villageId).canonicalString(),
                     "peripheral:" + order.itemId());
             economy.recordInternalTransferRebalance(-cost, cost);
-            economy.recordTrade(order.itemId(), exec.executedQty(), baseUnitPrice, false);
+            long baseUnitPrice = goodsCatalog.findOrderGood(order.displayHint(), order.itemId(), false)
+                    .map(TradeGood::basePrice).orElse(order.unitPrice());
+            economy.recordTrade(order.itemId(), exec.executedQty(), baseUnitPrice, false, cost);
             return new PeripheralTradeResult(true, exec.executedQty(), cost, "status.mnera.peripheral.trade_ok");
         }
     }

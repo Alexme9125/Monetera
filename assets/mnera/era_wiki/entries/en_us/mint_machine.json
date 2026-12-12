@@ -35,7 +35,7 @@
           "rows": [
             [
               "Base power input and buffer",
-              "LV 32 EU/t (128 FE/t), 16,000 EU (64,000 FE) capacity"
+              "Voltage tier 1, max voltage 32 EU/p, input up to 128 FE/t, capacity 16,000 EU (64,000 FE)"
             ],
             [
               "Inventory layout (9 slots)",
@@ -79,7 +79,7 @@
             ],
             [
               "Transformer Upgrade (mhera:transformer_upgrade)",
-              "+1 input voltage tier per upgrade, up to 4 upgrades for Tier 5 IV (8,192 EU/t = 32,768 FE/t)"
+              "Each upgrade raises the input voltage tier by 1. Four upgrades allow tier 5 input (max voltage 8192 EU/p) or up to 32,768 FE/t."
             ],
             [
               "Energy Storage Upgrade (mhera:energy_storage_upgrade)",
@@ -95,7 +95,7 @@
           "type": "bullets",
           "items": [
             "Beyond the 6 Vanilla recipes, the Industrial Minting Machine unlocks 200x (Diamond + Gold, or Advanced Alloy + Diamond), 500x (Netherite Scrap + Gold, or Netherite Ingot), and 1000x (Netherite + Diamond, or Iridium + Advanced Alloy), plus Tin, Bronze, Silver, Steel, Refined Iron, and Mixed Metal Ingot routes detailed on each coin page.",
-            "Every minted coin adds its face value to global money supply M, so sustained large-scale minting should be paired with active village goods trade Q to keep §<link;mnera:economy_overview#overview;Market CPI> balanced.",
+            "Every minted coin adds its face value to the money supply. Sustained minting can raise §<link;mnera:economy_overview#overview;Market CPI> at the weekly close.",
             "When Machinera is installed, 1x recipes output §<item;mhera:coin> and the Metal Former iron-casing coin cutting recipe is disabled by default (`disableMheraMetalFormerCoinRecipe` in `config/mnera/general.json`)."
           ]
         }

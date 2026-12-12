@@ -17,7 +17,7 @@ public abstract class MneraSavedDataBase extends SavedData {
     public static MoneteraSavedData getOrCreate(ServerLevel overworld) {
         return overworld.getDataStorage().computeIfAbsent(
                 new SavedData.Factory<>(
-                        MoneteraSavedData::new,
+                        () -> new MoneteraSavedData(overworld.registryAccess()),
                         (tag, registries) -> MoneteraSavedData.loadFromTag(tag, registries)
                 ),
                 STORAGE_NAME

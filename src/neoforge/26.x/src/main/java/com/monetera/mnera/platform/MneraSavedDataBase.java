@@ -16,7 +16,7 @@ public abstract class MneraSavedDataBase extends SavedData {
 
     private static final SavedDataType<MoneteraSavedData> TYPE = new SavedDataType<>(
             Identifier.fromNamespaceAndPath(MneraConstants.MOD_ID, "economy"),
-            level -> new MoneteraSavedData(),
+            level -> new MoneteraSavedData(level.registryAccess()),
             level -> {
                 HolderLookup.Provider registries = level.registryAccess();
                 return CompoundTag.CODEC.xmap(

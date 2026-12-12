@@ -185,6 +185,8 @@ public final class MoneteraForgeSavedData extends SavedData {
     }
 
     public void putVillage(VillageRecord record) {
+        record.finance().bind(villages::get);
+        record.setDeliveryMatcher(MoneteraForgeWorldManager::buildOrderSlotMatcher);
         villages.put(record.getVillageId(), record);
         setDirty();
     }
@@ -231,16 +233,19 @@ public final class MoneteraForgeSavedData extends SavedData {
     public void syncMacroAccountTotals() {
         long villageSum = 0L;
         int partneredCount = 0;
+        double capacity = 0;
         for (VillageRecord v : villages.values()) {
             // Include unpartnered villages' remaining treasuries so terminating partnership cannot cloak money supply
             if (v.getVillageBalance() > 0L) {
-                villageSum += v.getVillageBalance();
+                villageSum += Math.min(Long.MAX_VALUE - villageSum, v.getVillageBalance());
             }
             if (v.isPartnered()) {
                 partneredCount++;
+                capacity += Math.max(1_000.0, MacroEconomyEngine.targetVillageReserve(v.getLevel()));
             }
         }
         economy().syncAccountTotals(bankAccounts.getTotalCombinedBalance(), villageSum, Math.max(1, partneredCount));
+        economy().setMarketCapacity(Math.max(1_000, capacity));
     }
 
     /** Returns the highest industrial tier unlocked by the village's owner or company members. */
@@ -332,12 +337,15 @@ public final class MoneteraForgeSavedData extends SavedData {
         for (int i = 0; i < villageList.size(); i++) {
             try {
                 VillageRecord v = loadVillage(villageList.getCompound(i));
+                v.finance().bind(data.villages::get);
+                v.setDeliveryMatcher(MoneteraForgeWorldManager::buildOrderSlotMatcher);
                 data.villages.put(v.getVillageId(), v);
             } catch (Exception e) {
                 LOGGER.warn("Skipping corrupted Mnera village entry #{}: {}", i, e.getMessage());
             }
         }
         data.syncMacroAccountTotals();
+        data.macroEconomy.finishLoadingAccounts();
         return data;
     }
 
@@ -428,6 +436,10 @@ public final class MoneteraForgeSavedData extends SavedData {
             }
             orderList.add(oTag);
         }
+        putLargeString(t, "VillageProjects", JsonLite.toJson(v.projects().save()));
+        putLargeString(t, "VillageIndustry", JsonLite.toJson(v.industry().save()));
+        putLargeString(t, "AidReceipts", v.settledAidJson());
+        putLargeString(t, "MunicipalFinance", v.finance().save());
         t.put("Orders", orderList);
 
         // Active expansion desire
@@ -851,6 +863,19 @@ public final class MoneteraForgeSavedData extends SavedData {
                 zones, pads, expPaused, minRad, maxRad, lastDemandTick, lastExpTick, jobs,
                 aidProjects, empStats
         );
+        try {
+            rec.finance().restore(getLargeString(t, "MunicipalFinance"), rec.getVillageBalance());
+            rec.restoreSettledAid(getLargeString(t, "AidReceipts"));
+            rec.industry().restore(getLargeString(t, "VillageIndustry"));
+        } catch (IllegalArgumentException ex) {
+            rec.industry().stop();
+            LOGGER.warn("Invalid village work data for {}, stopping renewal", id, ex);
+        }
+        try {
+            rec.projects().restore(getLargeString(t, "VillageProjects"));
+        } catch (IllegalArgumentException ex) {
+            LOGGER.warn("Invalid shortlist for village {}, keeping weekly orders and storage", id, ex);
+        }
         if (t.contains("OrdersInitialized")) {
             rec.setInitialOrdersGenerated(t.getBoolean("OrdersInitialized"));
         }

@@ -15,6 +15,7 @@ import com.monetera.mnera.api.market.MacroEventRegistry;
 import com.monetera.mnera.api.market.MacroMarketEvent;
 import com.monetera.mnera.core.DemandGenerator;
 import com.monetera.mnera.core.GoodsCatalog;
+import com.monetera.mnera.core.GoodsDiagnostics;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MintRecipe;
@@ -69,6 +70,27 @@ public final class MneraRuntimeData {
 
     private static volatile MneraConfig config = MneraConfig.defaults();
     private static volatile MintRecipeRegistry mintRecipes = MintRecipeRegistry.createDefault();
+    private static volatile boolean auditPending;
+
+    /** Rebuilds a read-only snapshot with the current server's item tags. */
+    public static GoodsDiagnostics diagnostics() {
+        return new GoodsDiagnostics(goodsCatalog, MneraIds::itemExists, net.minecraftforge.fml.ModList.get()::isLoaded,
+                MneraIds::findFirstItemIdForTag, MneraIds::findAllItemIdsForTag, true);
+    }
+
+    /** Defer until the server has committed the tag bindings for this reload. */
+    public static void runPendingGoodsAudit() {
+        if (!auditPending) return;
+        auditPending = false;
+        try {
+            var lines = diagnostics().auditPage(1);
+            LOGGER.info("{}", lines.get(0));
+            for (int i = 1; i < lines.size(); i++) LOGGER.warn("{}", lines.get(i));
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Monetera goods audit failed", ex);
+        }
+    }
+
     private static volatile GoodsCatalog goodsCatalog = GoodsCatalog.createDefault();
     private static volatile VillageLevelTable levelTable = VillageLevelTable.DEFAULT;
     private static volatile WorkplaceCatalog workplaceCatalog = WorkplaceCatalog.createDefault();
@@ -241,7 +263,7 @@ public final class MneraRuntimeData {
                 clientRecipes = MintRecipeRegistry.createDefault();
             }
 
-            GoodsCatalog clientGoods = new GoodsCatalog();
+            GoodsCatalog clientGoods = new GoodsCatalog().setItemTagResolver(MneraIds::itemTradeTags);
             List<Object> rawGoods = JsonLite.asArray(root.get("goods"));
             if (rawGoods != null) {
                 for (Object elem : rawGoods) {
@@ -349,12 +371,13 @@ public final class MneraRuntimeData {
         MintRecipeRegistry freshMint = MintRecipeRegistry.createDefault();
         applyJsonEntries(effectivePayload.mintRecipeFiles(), "mint_recipes", freshMint::mergeFromJson);
 
-        GoodsCatalog freshGoods = GoodsCatalog.createDefault();
-        applyJsonEntries(effectivePayload.goodsFiles(), "goods", freshGoods::mergeFromJson);
-        applyJsonEntries(effectivePayload.seasonFiles(), "seasons", freshGoods::mergeSeasonsOverlayJson);
+        GoodsCatalog freshGoods = GoodsCatalog.createDefault(net.minecraftforge.fml.ModList.get()::isLoaded)
+                .setItemTagResolver(MneraIds::itemTradeTags);
+        applyNamedEntries(effectivePayload.goodsFiles(), "goods", freshGoods::mergeFromJson);
+        applyNamedEntries(effectivePayload.seasonFiles(), "seasons", freshGoods::mergeSeasonsOverlayJson);
 
-        applyJsonEntries(effectivePayload.tagGoodsFiles(), "tag_goods",
-                json -> TagGoodsRegistry.global().mergeFromJson(json, false));
+        applyNamedEntries(effectivePayload.tagGoodsFiles(), "tag_goods",
+                (json, source) -> TagGoodsRegistry.global().mergeFromJson(json, false, source));
         applyJsonEntries(effectivePayload.precursorFiles(), "precursors",
                 json -> MintArbitrageRegistry.global().mergeFromJson(json, false));
         applyJsonEntries(effectivePayload.milestoneFiles(), "milestones",
@@ -387,6 +410,7 @@ public final class MneraRuntimeData {
         // 5. Commit active registries and bind cross-module hooks
         mintRecipes = freshMint;
         goodsCatalog = freshGoods;
+        auditPending = true;
         levelTable = freshLevels;
         workplaceCatalog = freshWorkplaces;
 
@@ -410,12 +434,17 @@ public final class MneraRuntimeData {
             String label,
             Consumer<String> merger
     ) {
+        applyNamedEntries(entries, label, (json, ignored) -> merger.accept(json));
+    }
+
+    private static void applyNamedEntries(List<Map.Entry<ResourceLocation, String>> entries, String label,
+            java.util.function.BiConsumer<String, String> merger) {
         if (entries == null || entries.isEmpty()) {
             return;
         }
         for (Map.Entry<ResourceLocation, String> entry : entries) {
             try {
-                merger.accept(entry.getValue());
+                merger.accept(entry.getValue(), entry.getKey().toString());
             } catch (Exception e) {
                 LOGGER.warn("Skipping invalid Mnera {} JSON {}: {}", label, entry.getKey(), e.getMessage());
             }

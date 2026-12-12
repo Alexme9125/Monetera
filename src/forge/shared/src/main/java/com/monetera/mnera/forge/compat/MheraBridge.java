@@ -176,4 +176,10 @@ public final class MheraBridge {
         }
         return MheraLoadedBridge.matchesPullingFilter(upgrades, candidate);
     }
+    /** Accepts intact hardware regardless of stored energy, but rejects damage and reactor use. */
+    public static boolean tradeConditionOk(ItemStack stack) {
+        return !stack.isEmpty() && stack.getDamageValue() == 0
+                && (!isLoaded() || MheraLoadedBridge.unused(stack));
+    }
+
 }

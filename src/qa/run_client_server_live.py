@@ -41,10 +41,11 @@ def write_json_atomic(path: Path, data: dict) -> None:
 
 
 class LiveJointSession:
-    def __init__(self, mc_version: str, profile: str, lang: str, manifest: dict, run_dir: Path, port: int):
+    def __init__(self, mc_version: str, profile: str, lang: str, manifest: dict, run_dir: Path, port: int, gui_scale: int = 3):
         self.mc_version = mc_version
         self.profile = profile
         self.lang = lang
+        self.gui_scale = gui_scale
         self.manifest = manifest
         self.run_dir = run_dir
         self.server_dir = run_dir / "server"
@@ -102,7 +103,7 @@ class LiveJointSession:
                 "overrideHeight:720",
                 "renderDistance:8",
                 "simulationDistance:6",
-                "guiScale:3",
+                f"guiScale:{self.gui_scale}",
                 "fov:0.0",
                 "gamma:1.0",
                 "narrator:0",
@@ -325,7 +326,7 @@ def scan_log_for_errors(log_path: Path, role: str) -> None:
         raise AssertionError(f"Errors detected in {role} log ({log_path}):\n" + "\n".join(bad[:25]))
 
 
-def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Path | None) -> dict:
+def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Path | None, gui_scale: int = 3) -> dict:
     manifest_path = ROOT / "src" / "neoforge" / mc_version / "build" / "client-server-live" / "launch.json"
     if not manifest_path.is_file():
         raise FileNotFoundError(
@@ -334,8 +335,10 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         )
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     run_dir = ROOT / "src" / "neoforge" / mc_version / "build" / "run" / "client-server-live" / f"session-{profile}-{lang}"
+    if gui_scale != 3:
+        run_dir = run_dir.with_name(f"{run_dir.name}-gui{gui_scale}")
     port = pick_free_port()
-    session = LiveJointSession(mc_version, profile, lang, manifest, run_dir, port)
+    session = LiveJointSession(mc_version, profile, lang, manifest, run_dir, port, gui_scale)
     saved_shots: list[str] = []
 
     def capture(filename: str) -> None:
@@ -422,7 +425,7 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         capture(f"{prefix}_03_atm_gui.png")
         session.act("close_screen")
 
-        # Screenshot 4a..4d: Open CooperationHubScreen (ALL 4 tabs: Orders, Warehouse, Economy/CPI, Expansion!)
+        # Screenshot 4a..4d: Open CooperationHubScreen (orders, warehouse, market, growth and industry)
         hub = site["hub"]
         session.server_live_action("tp_hub")
         time.sleep(0.4)
@@ -430,38 +433,221 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         hub_st = session.wait_until("hub_screen_open", lambda s: s.get("screen") == "CooperationHubScreen", timeout=15.0)
         time.sleep(0.6)
         capture(f"{prefix}_04_hub_orders.png")
+        pick = "选品" if lang == "zh_cn" else "Pick"
+        back = "返回" if lang == "zh_cn" else "Back"
+        session.act("click_button_contains", text=pick)
+        time.sleep(0.4)
+        capture(f"{prefix}_04c_offers.png")
+        for row in range(3):
+            session.act("click_trade_row", row=row)
+            session.act("click_trade_row", row=row)
+            time.sleep(0.3)
+        session.act("click_button_contains", text=back)
+        time.sleep(0.3)
+        capture(f"{prefix}_04d_contracts.png")
+        projects = session.server_live_action("dump_state")
+        if projects.get("offerCount") != 20 or projects.get("signedCount") != 3:
+            raise AssertionError(f"Missing shortlist: {projects}")
         if len(hub_st.get("screenButtons", [])) >= 4:
-            # Tab 1: Warehouse
-            session.act("click_button_index", index=1)
+            session.act("click_button_contains", text="仓库" if lang == "zh_cn" else "Warehouse")
             time.sleep(0.5)
             capture(f"{prefix}_04b_hub_warehouse.png")
-            # Tab 2: Economy / CPI Trend
-            session.act("click_button_index", index=2)
+            session.act("click_button_contains", text="行情" if lang == "zh_cn" else "Economy")
             time.sleep(0.5)
             capture(f"{prefix}_05_hub_cpi_chart.png")
-            # Tab 3: Expansion
-            session.act("click_button_index", index=3)
+            session.act("click_button_contains", text="发展" if lang == "zh_cn" else "Growth")
             time.sleep(0.5)
             capture(f"{prefix}_05b_hub_expansion.png")
+            industry_tab = "产业" if lang == "zh_cn" else "Industry"
+            session.act("click_button_contains", text="援建" if lang == "zh_cn" else "Aid")
+            for back_index in range(1, 12):
+                session.act("click_button_contains", text="<")
+                page = {1: "lamps", 4: "office", 7: "townhouse", 11: "lighting"}.get(back_index)
+                if page:
+                    time.sleep(0.35)
+                    capture(f"{prefix}_05c_{page}.png")
+            session.act("click_button_contains", text=industry_tab)
+            time.sleep(0.5)
+            before_work = session.server_live_action("dump_state")
+            session.act("click_button_contains", text="+")
+            time.sleep(0.3)
+            session.act("click_button_contains", text="雇佣设置" if lang == "zh_cn" else "Hire")
+            time.sleep(0.3)
+            capture(f"{prefix}_05d_confirm.png")
+            if session.server_live_action("dump_state")["playerBalance"] != before_work["playerBalance"]:
+                raise AssertionError("A wage was charged before confirmation")
+            session.act("click_button_contains", text="确认生效" if lang == "zh_cn" else "Confirm")
+            time.sleep(0.5)
+            started = session.server_live_action("dump_state")
+            if (not started["paidShift"] or started["configuredWorkers"] != 1
+                    or started["playerBalance"] != before_work["playerBalance"] - 5
+                    or started["villageBalance"] != before_work["villageBalance"] + 5
+                    or started["delivered"] != 0):
+                raise AssertionError(f"Payroll mismatch: {before_work} -> {started}")
+            session.server_live_action("advance_work")
+            deadline = time.monotonic() + 12.0
+            while time.monotonic() < deadline:
+                mid = session.server_live_action("dump_state")
+                if mid["delivered"]:
+                    break
+                time.sleep(0.4)
+            if not (0 < mid["delivered"] < mid["batchSize"]) or mid["playerBalance"] != started["playerBalance"]:
+                raise AssertionError(f"Expected partial output and a single debit: {mid}")
+            session.act("click_button_contains", text=industry_tab)
+            time.sleep(0.5)
+            capture(f"{prefix}_05e_production.png")
         session.act("close_screen")
 
-        # Screenshot 6a..6d: Open CommTerminalScreen (ALL 4 sub-tabs: Orders, Stock, CPI, Growth!)
+        # Screenshot 6a..6d: Open all five pages of the Comm Terminal
         session.act("right_click_air")
         term_st = session.wait_until("terminal_screen_open", lambda s: s.get("screen") == "CommTerminalScreen", timeout=15.0)
         time.sleep(0.6)
         capture(f"{prefix}_06_comm_terminal.png")
-        if len(term_st.get("screenButtons", [])) >= 6:
-            # CommTerminal buttons 0,1 = rail < >, buttons 2,3,4,5 = Orders, Stock, CPI, Growth
-            session.act("click_button_index", index=3)
+        session.act("click_button_contains", text=pick)
+        time.sleep(0.3)
+        session.act("click_button_contains", text="收购" if lang == "zh_cn" else "Buy")
+        time.sleep(0.3)
+        capture(f"{prefix}_06e_offers.png")
+        for row in range(3):
+            session.act("click_trade_row", row=row)
+            session.act("click_trade_row", row=row)
+            time.sleep(0.3)
+        session.act("click_button_contains", text=back)
+        time.sleep(0.3)
+        capture(f"{prefix}_06f_contracts.png")
+        signed = session.server_live_action("dump_state")
+        if signed.get("signedCount") != 6:
+            raise AssertionError(f"Remote sign did not activate a contract: {signed}")
+        if signed.get("villageLevel") != 2 or signed.get("fee") != 200:
+            raise AssertionError(f"Expected a 200 UC replacement quote for the level 2 village: {signed}")
+        # A signed row overlapping this week's seasonal list only activates next week.
+        # Use a live sale to confirm a swap and verify exactly one debit on the server.
+        if "replaceSale" in signed:
+            session.act("click_button_contains", text=pick)
+            time.sleep(0.3)
+            session.act("click_trade_row", row=signed["replaceSale"])
+            session.act("click_trade_row", row=3)
+            time.sleep(0.3)
+            capture(f"{prefix}_06g_swap.png")
+            if session.server_live_action("dump_state")["playerBalance"] != signed["playerBalance"]:
+                raise AssertionError("Swap preview charged the account")
+            session.act("click_trade_row", row=3)
+            time.sleep(0.4)
+            paid = session.server_live_action("dump_state")
+            if (paid["playerBalance"] != signed["playerBalance"] - signed["fee"]
+                    or paid["contractCount"] != signed["contractCount"] or paid["signedCount"] != 6):
+                raise AssertionError(f"Unexpected swap result: {signed} -> {paid}")
+            capture(f"{prefix}_06h_scheduled.png")
+            session.act("click_button_contains", text=back)
+        if len(term_st.get("screenButtons", [])) >= 4:
+            session.act("click_button_contains", text="库存" if lang == "zh_cn" else "Stock")
             time.sleep(0.5)
             capture(f"{prefix}_06b_comm_terminal_stock.png")
-            session.act("click_button_index", index=4)
+            session.act("click_button_contains", text="行情" if lang == "zh_cn" else "CPI")
             time.sleep(0.5)
             capture(f"{prefix}_06c_comm_terminal_cpi.png")
-            session.act("click_button_index", index=5)
+            session.act("click_button_contains", text="发展" if lang == "zh_cn" else "Growth")
             time.sleep(0.5)
             capture(f"{prefix}_06d_comm_terminal_growth.png")
+            session.act("click_button_contains", text="产业" if lang == "zh_cn" else "Industry")
+            time.sleep(0.5)
+            capture(f"{prefix}_06i_production.png")
+            initial_payroll = session.server_live_action("dump_state")
+            session.act("click_button_contains", text="保留额" if lang == "zh_cn" else "Reserve")
+            time.sleep(0.3)
+            session.act("set_reserve_input", amount=250)
+            time.sleep(0.3)
+            session.act("click_button_contains", text="保存保留额" if lang == "zh_cn" else "Set reserve")
+            time.sleep(0.3)
+            capture(f"{prefix}_06i_reserve.png")
+            if session.server_live_action("dump_state")["payrollReserve"] != 0:
+                raise AssertionError("Reserve changed before confirmation")
+            session.act("click_button_contains", text="确认生效" if lang == "zh_cn" else "Confirm")
+            time.sleep(0.5)
+            before_stop = session.server_live_action("dump_state")
+            if (before_stop["payrollReserve"] != 250 or not before_stop["paidShift"]
+                    or before_stop["playerBalance"] != initial_payroll["playerBalance"]):
+                raise AssertionError(f"Unexpected reserve result: {before_stop}")
+            session.act("click_button_contains", text="停止续雇" if lang == "zh_cn" else "Stop")
+            time.sleep(0.3)
+            session.act("click_button_contains", text="确认停雇" if lang == "zh_cn" else "End hire")
+            time.sleep(0.5)
+            stopped = session.server_live_action("dump_state")
+            if (stopped["configuredWorkers"] != 0 or not stopped["paidShift"]
+                    or stopped["playerBalance"] != before_stop["playerBalance"]):
+                raise AssertionError(f"Remote stop failed or cancelled earned output: {stopped}")
+            capture(f"{prefix}_06j_stopped.png")
+            session.act("click_button_contains", text="服务" if lang == "zh_cn" else "Services")
+            time.sleep(0.4)
+            capture(f"{prefix}_06n_services.png")
         session.act("close_screen")
+
+        # The village has only 5 UC against a 30 UC delivery. A manual basket can still settle.
+        session.server_live_action("tp_hub")
+        before = session.server_live_action("prepare_basket")
+        if before["villageBalance"] != 5 or before["goldIn"] < 2:
+            raise AssertionError(f"Missing net settlement fixture: {before}")
+
+        def basket_click(control: str, row: int = 0) -> None:
+            session.act("click_trade_panel", control=control, row=row)
+            time.sleep(0.20)
+
+        basket_evidence = []
+        for remote, books, net in [(False, 2, 4), (True, 3, -7)]:
+            if remote:
+                session.act("right_click_air")
+            else:
+                session.act("right_click_block", x=hub[0], y=hub[1], z=hub[2], face="south")
+            expected_screen = "CommTerminalScreen" if remote else "CooperationHubScreen"
+            session.wait_until("basket_open", lambda s: s.get("screen") == expected_screen, timeout=15.0)
+            time.sleep(0.5)
+            # Opening a terminal consumes 20 EU before any order is selected.
+            opened = session.server_live_action("dump_state")
+            if opened["terminalEu"] != before["terminalEu"] - (20 if remote else 0):
+                raise AssertionError(f"Unexpected opening energy: {before} -> {opened}")
+            before = opened
+            session.act("click_button_contains", text="差额" if lang == "zh_cn" else "Net")
+            time.sleep(0.3)
+            # Select one delivery, two different purchases, then adjust the second quantity.
+            basket_click("check")
+            basket_click("buy")
+            basket_click("check")
+            basket_click("check", 1)
+            for _ in range(books - 1):
+                basket_click("plus", 1)
+            if not remote:
+                capture(f"{prefix}_06k_basket_buy.png")
+            basket_click("confirm")
+            capture(f"{prefix}_06m_basket_pay.png" if remote else f"{prefix}_06l_basket_receive.png")
+            expected = {"playerBalance": net, "villageBalance": -net, "goldIn": -1, "paperOut": 1,
+                        "bookOut": books, "terminalEu": -50 if remote else 0, "tradeVolume": 30 + 4 + books * 11,
+                        "qa_basket_gold": 1, "qa_basket_paper": 1, "qa_basket_book": books}
+            preview = session.server_live_action("dump_state")
+            if any(preview[key] != before[key] for key in expected):
+                raise AssertionError(f"Preview modified server state: {before} -> {preview}")
+            basket_click("confirm")
+            deadline = time.monotonic() + 6.0
+            while True:
+                after = session.server_live_action("dump_state")
+                if after["qa_basket_gold"] != before["qa_basket_gold"] or time.monotonic() >= deadline:
+                    break
+                time.sleep(0.15)
+            actual = {key: after[key] - before[key] for key in expected}
+            if actual != expected:
+                raise AssertionError(f"Net settlement on {expected_screen}: expected {expected}, got {actual}")
+            basket_evidence.append({"screen": expected_screen, "changes": actual})
+            session.act("close_screen")
+            time.sleep(0.3)
+            before = after
+
+        # Validate the server totals after both user interfaces settled on the same open week.
+        if (before["cpiHistoryPoints"] != 36 or before["weeklyIssuance"] != -450
+                or before["playerTradeBalance"] != -2850 or not 0 < before["weeklyChange"] <= 0.05):
+            raise AssertionError(f"Market moved before close or lost its last reading: {before}")
+        close = session.server_live_action("close_market")
+        if (close["cpiHistoryPoints"] != 37 or close["playerTradeBalance"] != 4 - 7
+                or not 1 / 1.05 - 1e-10 <= close["cpi"] / before["cpi"] <= 1.05 + 1e-10):
+            raise AssertionError(f"Weekly market disagrees with paid settlements: {close}")
 
         # Screenshot 7: Teleport to Village #2 and right-click Golden Mayor -> MayorNegotiationScreen + verify live hold!
         session.server_live_action("tp_mayor")
@@ -492,16 +678,21 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         "mcVersion": mc_version,
         "profile": profile,
         "lang": lang,
+        "guiScale": gui_scale,
         "status": "PASSED",
         "port": port,
         "spritesChecked": 35,
         "mayorNegotiationHoldVerified": True,
+        "netSettlements": basket_evidence,
+        "market": [{k: row[k] for k in ("cpi", "cpiHistoryPoints", "weeklyIssuance", "playerTradeBalance",
+                                         "weeklyChange")} for row in (before, close)],
+        "payrollReserve": stopped["payrollReserve"],
         "screensVerified": [
             "PrimitiveMintMachineScreen (Active + Blocked Warning)",
             "MintMachineScreen (Pure Electric)",
             "AtmMachineScreen",
-            "CooperationHubScreen (Orders + Warehouse + Economy/CPI + Expansion)",
-            "CommTerminalScreen (Orders + Stock + CPI + Growth)",
+            "CooperationHubScreen (Orders + Warehouse + Economy/CPI + Expansion + Aid + Industry)",
+            "CommTerminalScreen (Orders + Stock + CPI + Growth + Industry + Services)",
             "MayorNegotiationScreen",
         ],
         "screenshots": saved_shots,
@@ -519,9 +710,10 @@ def main() -> int:
     parser.add_argument("--mc-version", required=True, choices=["1.21.1", "26.1.2", "26.2"])
     parser.add_argument("--profile", default="standalone", choices=["standalone", "enhanced"])
     parser.add_argument("--lang", default="en_us", choices=["en_us", "zh_cn"])
+    parser.add_argument("--gui-scale", type=int, choices=range(1, 9), default=3)
     parser.add_argument("--screenshots-dir", type=Path, default=None)
     args = parser.parse_args()
-    run_joint_test(args.mc_version, args.profile, args.lang, args.screenshots_dir)
+    run_joint_test(args.mc_version, args.profile, args.lang, args.screenshots_dir, args.gui_scale)
     return 0
 
 

@@ -1,8 +1,8 @@
-# Monetera (`mnera`) 3.0.0 Addon & Datapack Integration Guide
+# Monetera (`mnera`) Addon & Datapack Integration Guide
 
 > **Target audience**: Modpack authors, datapack creators, and third-party Minecraft mod developers integrating with **Monetera (`mnera` >= 3.0.0)** across Forge 1.19.2 / 1.20.1 and NeoForge 1.21.1 / 26.1.2 / 26.2.
 
-Monetera 3.0.0 is designed as an **extensible five-layer commercial operating system**:
+Monetera exposes five groups of extension points.
 
 1. **Layer 1 — Currency Issuance & Legal Tender**: `LegalTenderRegistry`, `CurrencyExchangeRegistry`, `MintArbitrageRegistry`, `PrimitiveMintPolicyRegistry`.
 2. **Layer 2 — Strong-Conservation Ledger & Event Bus**: `LedgerService` (atomic multi-leg zero-sum transfers, explicit issuance/sink flows), `AccountScopeRegistry`, `CompanyPermissionPolicy`, `EconomyEventBus`.
@@ -16,13 +16,13 @@ All layered registries follow the deterministic four-tier precedence hierarchy:
 built-in  <  Java SPI / API  <  Datapack (data/<ns>/mnera/...)  <  External Config (config/mnera/custom_*.json)
 ```
 
-Running `/reload` or `/mnera reload` rebuilds the reloadable datapack and config layers **without wiping SPI/API registrations or active datapack overlays**, and broadcasts an S2C catalog sync packet to all connected clients.
+Use `/reload` after editing datapacks and item tags. Use `/mnera reload` after editing external configuration files. The latter replays the datapack definitions already loaded on the server. Both preserve SPI/API registrations. See the [goods integration guide in Chinese](GOODS_INTEGRATION.zh-CN.md) for copyable templates and the [offline editor](goods-editor.html) for authoring JSON.
 
 ---
 
 ## 1. Zero-Code Datapack Integration (`data/<namespace>/mnera/`)
 
-Place JSON files under any mod or datapack namespace `data/<your_ns>/mnera/<category>/*.json`. Every entry supports optional `"requiredModId"` (silently skipped when that mod is absent) and `"disabled": true` / `"remove": true` to disable built-in entries.
+Place JSON files under a mod or datapack namespace at `data/<your_ns>/mnera/<category>/*.json`. Each registry has its own fields. For goods and tag rules, use `"disabled": true` or `"remove": true` with the existing ID to remove an entry.
 
 ### 1.1 Supported Datapack Directories (14 Categories)
 
@@ -62,6 +62,78 @@ Place JSON files under any mod or datapack namespace `data/<your_ns>/mnera/<cate
 }
 ```
 
+#### Individual goods and tag rules
+
+This section describes the current source tree. Check that the server build exposes `/mnera goods` before relying on the new diagnostics.
+
+[Download the offline editor](goods-editor.html) and open the file locally. Import or paste ordinary goods and tag rules separately. Download each tab before closing the page. The editor checks the current list offline. Use the server commands below to inspect installed mods, loaded tag members and effective prices.
+
+| Editor tab | External file | Datapack directory | Array key |
+|---|---|---|---|
+| Ordinary goods | `config/mnera/custom_goods.json` | `data/<ns>/mnera/goods/` | `goods` |
+| Tag rules | `config/mnera/custom_tag_goods.json` | `data/<ns>/mnera/tag_goods/` | `rules` |
+
+Directions are relative to the village. With `buy`, the player delivers goods and gets paid. With `sell`, the village supplies the specified item. Use `both` to allow either direction. `price` is a positive whole number of UC per item. Ordinary goods default to `sell`, tag rules to `buy`. Keep `id` stable when updating existing entries. An ordinary good without an explicit ID uses its item ID.
+
+```json
+{
+  "replace": false,
+  "goods": [
+    {"id":"local:honeycomb","item":"minecraft:honeycomb","price":4,"direction":"buy","longTerm":true,"weeklyLimit":32},
+    {"id":"local:raw_copper","item":"minecraft:raw_copper","price":3,"direction":"buy","tag":"#c:raw_materials/copper","category":"METAL","minLevel":4,"industrialTier":1,"weeklyLimit":24},
+    {"id":"local:ghast_tear","item":"minecraft:ghast_tear","price":60,"direction":"buy","category":"MONSTER_DROP","interchangeable":false,"minQty":1,"maxQty":2,"weeklyLimit":2}
+  ]
+}
+```
+
+Save the following tag rule in its own file.
+
+```json
+{
+  "replace": false,
+  "rules": [
+    {"id":"local:planks","tag":"#minecraft:planks","price":1,"direction":"buy","category":"FORESTRY","excludeItems":["minecraft:crimson_planks","minecraft:warped_planks"],"weeklyLimit":48}
+  ]
+}
+```
+
+Ordinary goods accept an explicit delivery `tag`. If the primary item or provider mod is absent, another registered member may represent an uncovered trade direction. Without an explicit tag, an unenchanted item can acquire one unambiguous common material tag, such as `#c:ingots/tin`. Set `interchangeable` to `false` to require the exact item and suppress inference. A sale still supplies the item listed on the order.
+
+Tag rules expand into item-specific entries. `local:planks/minecraft_oak_planks` is the generated ID for oak planks. By default, fine-grained material tags, selected common groups such as cobblestones and bread, selected vanilla tags such as logs, planks and wool, and tags in custom namespaces allow equivalent deliveries. Broad groups such as `#c:ingots` and `#c:gems` default to exact delivery. Check member values before enabling substitution. The [delivery tag rules](../src/common/src/main/java/com/monetera/mnera/core/DeliveryTags.java) list the recognized groups. Common `#forge:` and `#c:` aliases are expanded together.
+
+Use `excludeItems`, `excludeItemIds` or the legacy `exclude` to prevent a member from expanding or being substituted under that rule. `skipIfItemAlreadyInCatalog` defaults to `true` and only controls expansion. A player may deliver compatible items from multiple mods against the same remaining quantity. Each delivered unit consumes one real item. Existing orders use their saved delivery tag when available. Orders missing a tag can recover it from the current definition, rule or an unambiguous material tag. Exact-only settings and rule exclusions still apply.
+
+The long names `itemId`, `basePrice`, `isBuyableByVillage` and `isSellableByVillage` remain supported. Conflicting price or direction aliases invalidate the file. Leave `replace` off when adding goods. For ordinary goods it masks the previous catalog, including built-ins. For tag rules it resets the current source layer. Keep a backup before changing existing IDs or eligibility. Review outstanding orders and the next weekly renewal, as removed candidates may lose signed selections.
+
+#### Server diagnostics
+
+Both commands require permission level 2. The inspector expands up to four matching entries at once. Use the generated entry ID to narrow a broad query. The audit shows up to six findings per page.
+
+```text
+/mnera goods inspect minecraft:raw_copper
+/mnera goods inspect local:raw_copper
+/mnera goods inspect #minecraft:planks
+/mnera goods inspect local:planks
+/mnera goods audit
+/mnera goods audit 2
+```
+
+`inspect` accepts an item ID, good ID, tag or rule ID. It reports the source chain, availability, village buy and sell reference prices, gates and equivalent deliveries. With no village context, estimates use a level 1 plains village. Orders already generated keep their own quotes.
+
+`audit [page]` reviews available goods and suggests edits. It reports disabled directions, unreachable gates, invalid long-term settings, a weekly cap below the base minimum, excessive quantities and integer overflow. The quantity threshold is 32,000 units, assuming 500 slots of 64. Base batch values above 100,000 UC also warrant review. A village bid at least 1.5 times the sale price or a twofold price gap between equivalent entries can trigger a warning. The audit groups repeated tags, honors rule exclusions and compares representative extremes. It checks selected metals for nine-to-one nugget, ingot and block conversions in both directions. These are heuristic warnings. Verify the pack's actual recipes, seasonal premiums and progression before changing prices.
+
+For Java integrations, use `ctx.registerTradeGood(...)` for a single good and `ctx.tagGoods().register(...)` for a batch rule. To include rule exclusions in a local audit, pass the active catalog to `GoodsAudit.review(available, tagMembers, catalog)`. Resolve the available goods and tag members again after each reload.
+
+#### Village contracts and weekly limits
+
+Set `harvestSeasons` to one to three seasons to designate a seasonal crop. With an active calendar and seasonal trade enabled, a village can stop selling that crop out of season and may buy it even when its ordinary direction is `sell`. A missing calendar leaves season-specific demand inactive. A restricted harvest list still disqualifies the entry from long-term selection. Define harvest overlays for ordinary goods in `data/<ns>/mnera/seasons/*.json`.
+
+Set `longTerm` to true on year-round staples available from level 1 at industrial tier 0 without a milestone. Each village draws up to ten distinct candidates per side. Supply at least ten compatible items per direction when replacing the whole catalog. Overlapping delivery groups compete for the same shortlist. Signed goods are excluded from seasonal selection. Each side starts with three slots and gains one at levels 3, 5 and 7. Contract batches use a base-price scale and then apply level and employment modifiers. An existing contract can outlive its seasonal level range. Avoid enchanted variants because contract orders omit enchantment specifications.
+
+`weeklyLimit` caps each generated order after quantity modifiers and works on both goods and tag rules. The minimum is one. Omit it for uncapped demand. `whenModLoaded` maps optional mod IDs to field overrides applied when the server loads the catalog. For example, `"whenModLoaded": {"avera": {"basePrice": 12}}` changes the price only when Advera is present.
+
+In `config/mnera/general.json`, `contractChangeCostUc` sets the fee per village level, defaulting to 100 UC. The server multiplies this value by the current village level for each replacement and rejects an outdated quote before charging the partnership account. The default `orderPriceVariation` is 0.10. The variation is applied once before clamping and mint floors. Use zero for deterministic quotes.
+
 #### Open Category + Tag-Driven Goods (`data/myaddon/mnera/categories/arcane.json` & `tag_goods/gems.json`)
 
 ```json
@@ -85,7 +157,8 @@ Place JSON files under any mod or datapack namespace `data/<your_ns>/mnera/<cate
   "rules": [
     {
       "id": "myaddon:modded_gems",
-      "tagSpec": "#gems",
+      "tagSpec": "#c:gems",
+      "interchangeable": false,
       "category": "myaddon:arcane_reagents",
       "basePrice": 120,
       "minLevel": 5,
@@ -135,19 +208,18 @@ You no longer need to supply all 10 levels—partial patches merge cleanly onto 
   "events": [
     {
       "eventId": "myaddon:harvest_boom",
-      "displayNameKey": "event.myaddon.harvest_boom",
-      "categoryPriceMultipliers": {
-        "mnera:agriculture": 0.75,
-        "mnera:food_basic": 0.85
-      },
-      "categoryQtyMultipliers": {
-        "mnera:agriculture": 1.5
-      },
+      "titleKey": "event.myaddon.harvest_boom",
+      "scopeType": "CATEGORY",
+      "scopeTargets": ["mnera:agriculture", "mnera:food_basic"],
+      "priceMultiplier": 0.75,
+      "quantityMultiplier": 1.5,
       "durationTicks": 72000
     }
   ]
 }
 ```
+
+Only a global event can move the whole price index. For example, `{"eventId":"myaddon:shortage","scopeType":"GLOBAL","cpiMultiplier":1.5,"durationTicks":72000}` temporarily raises the ordinary CPI by 50% within the event limits of 0.25–4.00. The weekly model keeps running underneath. On expiry the effect disappears. Scoped events ignore `cpiMultiplier`. Use `priceMultiplier` for individual quotes. Setting both on a global event applies both effects.
 
 Trigger or dismiss at runtime via `/mnera market events trigger myaddon:harvest_boom` or `/mnera market events dismiss myaddon:harvest_boom`.
 

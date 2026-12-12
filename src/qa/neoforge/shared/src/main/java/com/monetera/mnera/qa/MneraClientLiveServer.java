@@ -21,9 +21,13 @@ import com.monetera.mnera.platform.MneraNative;
 import com.monetera.mnera.village.BiomeStyle;
 import com.monetera.mnera.village.BlockPos3i;
 import com.monetera.mnera.village.ExpansionDesire;
+import com.monetera.mnera.village.OrderSide;
 import com.monetera.mnera.village.ProjectType;
 import com.monetera.mnera.village.SlotStack;
+import com.monetera.mnera.village.VillageProjects;
 import com.monetera.mnera.village.VillageRecord;
+import com.monetera.mnera.village.VillageTradeOrder;
+import com.monetera.mnera.world.MneraDataLoader;
 import com.monetera.mnera.world.MneraWorldManager;
 import com.monetera.mnera.world.MoneteraSavedData;
 import java.io.IOException;
@@ -31,6 +35,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -73,6 +78,8 @@ public final class MneraClientLiveServer {
     private BlockPos ic2CablePos;
     private BlockPos lc2StationPos;
 
+    private final NaturalVillageTrial natural = Boolean.getBoolean("mnera.qa.natural") ? new NaturalVillageTrial() : null;
+    private int showcaseTime = 5500;
     private UUID partneredVillageId;
     private UUID unpartneredVillageId;
     private int tickCounter = 0;
@@ -84,6 +91,10 @@ public final class MneraClientLiveServer {
 
     public void onServerStarted(MinecraftServer server) throws Exception {
         ServerLevel level = server.overworld();
+        if (natural != null) {
+            writeAtomic(Path.of("live-site.json"), new JsonObject());
+            return;
+        }
         MneraQaChecks.setChunkRangeForced(level, -1, 8, -1, 3, true);
         int groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 16, 16) - 1;
         this.surfaceY = groundY + 1;
@@ -163,6 +174,7 @@ public final class MneraClientLiveServer {
         );
         this.partneredVillageId = metro.getVillageId();
         metro.establishPartnership(UUID.fromString("99999999-1111-2222-3333-444444444444"), null, 1800L);
+        metro.setHubDeployed(true);
         metro.setLevel(2);
         metro.setPopulation(8);
         metro.addTradeVolume(2400L);
@@ -196,16 +208,17 @@ public final class MneraClientLiveServer {
             }
         }
 
-        // Populate rich 16-point CPI trend history so the Hub & Terminal CPI chart renders clearly!
+        // Drive the actual weekly settlement logic, including rallies and net deliveries.
         MacroEconomyEngine econ = data.economy();
-        for (int i = 0; i < 16; i++) {
-            if (i % 3 == 0) {
-                econ.recordMinting(1200L);
-            } else {
-                econ.recordTrade("minecraft:iron_ingot", 24, 8L, true);
-                econ.recordMoneySink(450L);
-            }
-            econ.recordSnapshot(level.getGameTime() + i * 200L);
+        data.syncMacroAccountTotals();
+        econ.advanceDemandCycle(0);
+        for (int i = 1; i < 36; i++) {
+            boolean purchase = (i <= 6 || i >= 15 && i <= 21 || i >= 31);
+            if (i % 3 == 0) econ.recordMinting(1200L);
+            else econ.recordMoneySink(450L);
+            int amount = 110 + i * 41 % 180;
+            econ.recordTrade("minecraft:iron_ingot", amount, 8, !purchase, (purchase ? 10L : 6L) * amount);
+            econ.advanceDemandCycle(i * 168_000L);
         }
 
         // 4. Unpartnered Village ("Pinebrook") with Bell + 3 Villagers + elected Golden Mayor!
@@ -237,6 +250,7 @@ public final class MneraClientLiveServer {
     }
 
     public void onServerTick(MinecraftServer server) {
+        if (natural != null) return;
         tickCounter++;
         if (tickCounter % 200 == 1) {
             lockDaytimeAndWeather(server);
@@ -249,6 +263,10 @@ public final class MneraClientLiveServer {
 
     private void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (natural != null) {
+            player.setGameMode(GameType.SPECTATOR);
             return;
         }
         ServerLevel level = player.level().getServer().overworld();
@@ -288,7 +306,7 @@ public final class MneraClientLiveServer {
 
     private void lockDaytimeAndWeather(MinecraftServer server) {
         var src = server.createCommandSourceStack().withSuppressedOutput();
-        server.getCommands().performPrefixedCommand(src, "time set 5500");
+        server.getCommands().performPrefixedCommand(src, "time set " + showcaseTime);
         server.getCommands().performPrefixedCommand(src, "weather clear 999999");
     }
 
@@ -314,6 +332,18 @@ public final class MneraClientLiveServer {
     }
 
     private void handleLiveCommand(ServerLevel level, ServerPlayer player, String action) throws IOException {
+        if (natural != null) {
+            JsonObject result;
+            try {
+                result = natural.run(level, player, action);
+            } catch (Exception | AssertionError e) {
+                LOGGER.error("[MNERA-LIVE] Natural village trial failed", e);
+                result = new JsonObject();
+                result.addProperty("error", e.toString());
+            }
+            writeAtomic(Path.of("server-state.json"), result);
+            return;
+        }
         if (player != null) {
             switch (action) {
                 case "tp_plaza" -> MneraQaPlatform.teleportPlayer(player, level, 16.0, surfaceY, 22.5, 180.0F, 11.0F);
@@ -330,6 +360,37 @@ public final class MneraClientLiveServer {
                 case "tp_atm" -> MneraQaPlatform.teleportPlayer(player, level, atmPos.getX() + 0.5, surfaceY, atmPos.getZ() + 2.5, 180.0F, 10.0F);
                 case "tp_hub" -> MneraQaPlatform.teleportPlayer(player, level, hubPos.getX() + 0.5, surfaceY, hubPos.getZ() + 2.5, 180.0F, 10.0F);
                 case "tp_mayor" -> MneraQaPlatform.teleportPlayer(player, level, mayorPos.getX() + 0.5, surfaceY, mayorPos.getZ() + 2.8, 180.0F, 5.0F);
+                case "advance_work" -> {
+                    // The periodic daylight lock can shift the hire tick by up to 199 ticks.
+                    // Advance well beyond the first quarter of a four-item shift, short of half.
+                    showcaseTime = 12500;
+                    lockDaytimeAndWeather(level.getServer());
+                }
+                case "prepare_basket" -> {
+                    // Set up a shortfall after the ordinary trading, signing and payroll checks.
+                    MoneteraSavedData data = MneraWorldManager.getData(level);
+                    VillageRecord village = data.getVillage(partneredVillageId).orElseThrow();
+                    long now = MneraNative.dayTime(level);
+                    var orders = new ArrayList<VillageTradeOrder>();
+                    orders.add(new VillageTradeOrder("qa_basket_gold", OrderSide.VILLAGE_BUYS,
+                            "minecraft:gold_ingot", "", "", 4, 0, 30, now, now + 168000, false, false));
+                    orders.add(new VillageTradeOrder("qa_basket_paper", OrderSide.VILLAGE_SELLS,
+                            "minecraft:paper", "", "", 10, 0, 4, now, now + 168000, false, false));
+                    orders.add(new VillageTradeOrder("qa_basket_book", OrderSide.VILLAGE_SELLS,
+                            "minecraft:book", "", "", 10, 0, 11, now, now + 168000, false, false));
+                    orders.addAll(village.getActiveOrders());
+                    village.setActiveOrders(orders);
+                    village.getStorage().insertExternal("minecraft:gold_ingot", 4, "");
+                    village.setVillageBalance(5);
+                    data.syncMacroAccountTotals();
+                    data.setDirty();
+                }
+                case "close_market" -> {
+                    MoneteraSavedData data = MneraWorldManager.getData(level);
+                    data.syncMacroAccountTotals();
+                    data.economy().advanceDemandCycle(MneraNative.dayTime(level));
+                    data.setDirty();
+                }
                 case "dump_state" -> {
                 }
                 default -> throw new IllegalArgumentException("Unknown /mnelive action: " + action);
@@ -356,6 +417,45 @@ public final class MneraClientLiveServer {
         MoneteraSavedData data = MneraWorldManager.getData(level);
         JsonObject obj = new JsonObject();
         obj.addProperty("villages", data.allVillages().size());
+        data.getVillage(partneredVillageId).ifPresent(v -> {
+            obj.addProperty("offerCount", v.projects().offers().size());
+            obj.addProperty("tradeVolume", v.getCumulativeTradeVolume());
+            obj.addProperty("goldIn", v.getStorage().countInInbound("minecraft:gold_ingot"));
+            obj.addProperty("paperOut", v.getStorage().countInOutbound("minecraft:paper"));
+            obj.addProperty("bookOut", v.getStorage().countInOutbound("minecraft:book"));
+            for (var order : v.getActiveOrders()) {
+                if (order.orderId().startsWith("qa_basket_")) {
+                    obj.addProperty(order.orderId(), order.fulfilledQty());
+                }
+            }
+            var work = v.industry().snapshot(v, MneraNative.dayTime(level));
+            obj.addProperty("configuredWorkers", v.industry().workers());
+            obj.addProperty("paidShift", (boolean) work.get("paid"));
+            obj.addProperty("delivered", (Number) work.get("delivered"));
+            obj.addProperty("batchSize", (Number) work.get("quantity"));
+            obj.addProperty("batchItem", (String) work.get("item"));
+            obj.addProperty("villageBalance", v.getVillageBalance());
+            obj.addProperty("signedCount", v.projects().offers().stream()
+                    .filter(o -> v.projects().reserved(o.itemId(), o.tag(), null)).count());
+            obj.addProperty("contractCount", v.getActiveOrders().stream().filter(
+                    o -> VillageProjects.isLongTerm(o.orderId())).count());
+            obj.addProperty("villageLevel", v.getLevel());
+            obj.addProperty("fee", (Number) v.projects().snapshot(v, true, MneraDataLoader.config()).get("fee"));
+            int index = 0;
+            for (var offer : v.projects().offers()) {
+                if (offer.buying()) continue;
+                if (v.getActiveOrders().stream().anyMatch(o ->
+                        VillageProjects.isLongTerm(o.orderId()) && offer.id().equals(o.displayHint()))) {
+                    obj.addProperty("replaceSale", index);
+                    break;
+                }
+                index++;
+            }
+        });
+        var week = data.economy().marketWeek();
+        obj.addProperty("weeklyIssuance", week.netIssuance());
+        obj.addProperty("playerTradeBalance", week.tradeBalance());
+        obj.addProperty("weeklyChange", week.change());
         obj.addProperty("cpi", data.economy().computeCpi());
         obj.addProperty("cpiHistoryPoints", data.economy().history().size());
         obj.addProperty("mheraLoaded", MheraSoftBridge.isMheraLoaded());
@@ -363,6 +463,11 @@ public final class MneraClientLiveServer {
         if (player != null) {
             obj.addProperty("playerName", player.getName().getString());
             obj.addProperty("playerBalance", data.bank().getActiveBalance(player.getUUID()));
+            obj.addProperty("payrollReserve", data.bank().payrollReserve(
+                    com.monetera.mnera.api.ledger.AccountId.personal(player.getUUID())).amount());
+            if (player.getMainHandItem().getItem() instanceof CommTerminalItem) {
+                obj.addProperty("terminalEu", CommTerminalItem.getEnergyEu(player.getMainHandItem()));
+            }
         }
         if (level.getBlockEntity(mintPos) instanceof MintMachineBlockEntity mint) {
             obj.addProperty("mintStoredEu", mint.storedEu());

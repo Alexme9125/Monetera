@@ -1,6 +1,8 @@
 package com.monetera.mnera.api.commerce;
 
 import com.monetera.mnera.core.CommonTagAliases;
+import com.monetera.mnera.core.DeliveryTags;
+import com.monetera.mnera.core.GoodsInput;
 import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.Season;
@@ -43,6 +45,9 @@ public final class TagGoodsRule {
     private final int baseMaxQty;
     private final Set<String> excludeItemIds;
     private final boolean skipIfItemAlreadyInCatalog;
+    private final boolean longTerm;
+    private final int weeklyLimit;
+    private final boolean interchangeable;
 
     private TagGoodsRule(Builder b) {
         if (b.ruleId == null || b.ruleId.isBlank()) {
@@ -78,6 +83,10 @@ public final class TagGoodsRule {
         this.baseMaxQty = b.baseMaxQty;
         this.excludeItemIds = freezeLowerSet(b.excludeItemIds);
         this.skipIfItemAlreadyInCatalog = b.skipIfItemAlreadyInCatalog;
+        this.longTerm = b.longTerm;
+        this.weeklyLimit = Math.max(1, b.weeklyLimit);
+        this.interchangeable = b.interchangeable == null
+                ? DeliveryTags.interchangeableByDefault(tagSpec) : b.interchangeable;
     }
 
     private static Set<Season> freezeSeasons(Collection<Season> src) {
@@ -177,6 +186,20 @@ public final class TagGoodsRule {
         return baseMaxQty;
     }
 
+    /** Whether the expanded goods can join the permanent offers. */
+    public boolean longTerm() { return longTerm; }
+
+    /** Per-order cap after all demand scaling. */
+    public int weeklyLimit() { return weeklyLimit; }
+
+    /** Whether unexcluded members share a single order and quota. */
+    public boolean interchangeable() { return interchangeable; }
+
+    /** Stable expanded identifier used by persisted orders and the inspector. */
+    public String entryId(String itemId) {
+        return ruleId + "/" + itemId.replace(':', '_');
+    }
+
     /** @return normalized item IDs excluded from expansion */
     public Set<String> excludeItemIds() {
         return excludeItemIds;
@@ -204,8 +227,9 @@ public final class TagGoodsRule {
      */
     public TradeGood expandForItem(String itemId) {
         String normItem = Objects.requireNonNull(itemId, "itemId").trim().toLowerCase(Locale.ROOT);
-        String expandedId = ruleId + "/" + normItem.replace(':', '_');
-        return TradeGood.builder(expandedId, normItem, categoryId, basePrice)
+        return TradeGood.builder(entryId(normItem), normItem, categoryId, basePrice)
+                .longTerm(longTerm).weeklyLimit(weeklyLimit)
+                .interchangeable(interchangeable).optionalTag(interchangeable ? tagSpec : null)
                 .levelRange(minLevel, maxLevel)
                 .industrialTier(industrialTierRequired)
                 .harvestSeasons(harvestSeasons)
@@ -224,6 +248,9 @@ public final class TagGoodsRule {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", ruleId);
         map.put("tag", tagSpec);
+        map.put("longTerm", longTerm);
+        map.put("interchangeable", interchangeable);
+        if (weeklyLimit != Integer.MAX_VALUE) map.put("weeklyLimit", weeklyLimit);
         map.put("category", categoryId);
         map.put("basePrice", basePrice);
         map.put("minLevel", minLevel);
@@ -265,7 +292,7 @@ public final class TagGoodsRule {
 
     /** Parses a {@link TagGoodsRule} from a datapack/config JSON map. */
     public static TagGoodsRule fromDataMap(Map<String, Object> map) {
-        Objects.requireNonNull(map, "TagGoodsRule map must not be null");
+        map = GoodsInput.expand(Objects.requireNonNull(map, "TagGoodsRule map must not be null"));
         String tag = JsonLite.getString(map, "tag", JsonLite.getString(map, "tagSpec", null));
         String id = JsonLite.getString(map, "id", JsonLite.getString(map, "ruleId", tag));
         if (id == null || id.isBlank() || tag == null || tag.isBlank()) {
@@ -300,10 +327,14 @@ public final class TagGoodsRule {
                 : JsonLite.getBoolean(map, "buyable", true);
         int minQty = Math.max(1, JsonLite.getInt(map, "baseMinQty", JsonLite.getInt(map, "minQty", 4)));
         int maxQty = Math.max(minQty, JsonLite.getInt(map, "baseMaxQty", JsonLite.getInt(map, "maxQty", Math.max(minQty, 16))));
-        List<String> excludes = JsonLite.getStringList(map, map.containsKey("excludeItems") ? "excludeItems" : "exclude");
+        List<String> excludes = JsonLite.getStringList(map, map.containsKey("excludeItemIds")
+                ? "excludeItemIds" : map.containsKey("excludeItems") ? "excludeItems" : "exclude");
         boolean skipExisting = JsonLite.getBoolean(map, "skipIfItemAlreadyInCatalog", true);
 
         return builder(id, tag, category, basePrice)
+                .longTerm(JsonLite.getBoolean(map, "longTerm", false))
+                .weeklyLimit(JsonLite.getInt(map, "weeklyLimit", Integer.MAX_VALUE))
+                .interchangeable(JsonLite.getBoolean(map, "interchangeable", DeliveryTags.interchangeableByDefault(tag)))
                 .levelRange(minLevel, maxLevel)
                 .industrialTier(tier)
                 .harvestSeasons(seasons)
@@ -354,6 +385,18 @@ public final class TagGoodsRule {
         private int baseMaxQty = 16;
         private Collection<String> excludeItemIds = Collections.emptyList();
         private boolean skipIfItemAlreadyInCatalog = true;
+        private boolean longTerm;
+        private int weeklyLimit = Integer.MAX_VALUE;
+        private Boolean interchangeable;
+
+        /** Permits long-term contracts under the same conditions as explicit goods. */
+        public Builder longTerm(boolean value) { longTerm = value; return this; }
+
+        /** Sets the weekly limit for each effective order. */
+        public Builder weeklyLimit(int value) { weeklyLimit = value; return this; }
+
+        /** Overrides the safe default for broad or narrowly defined tags. */
+        public Builder interchangeable(boolean value) { interchangeable = value; return this; }
 
         Builder(String ruleId, String tagSpec, String categoryId, long basePrice) {
             this.ruleId = ruleId;

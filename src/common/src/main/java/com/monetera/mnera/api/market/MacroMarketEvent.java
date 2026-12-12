@@ -34,6 +34,7 @@ public final class MacroMarketEvent {
     private final String descriptionKey;
     private final ScopeType scopeType;
     private final Set<String> scopeTargets;
+    private final double cpiMultiplier;
     private final double buyPriceMultiplier;
     private final double sellPriceMultiplier;
     private final double demandWeightMultiplier;
@@ -64,6 +65,7 @@ public final class MacroMarketEvent {
             }
         }
         this.scopeTargets = Collections.unmodifiableSet(targets);
+        this.cpiMultiplier = scopeType == ScopeType.GLOBAL ? sanitizePositive(b.cpiMultiplier, 1.0) : 1.0;
         this.buyPriceMultiplier = sanitizePositive(b.buyPriceMultiplier, 1.0);
         this.sellPriceMultiplier = sanitizePositive(b.sellPriceMultiplier, 1.0);
         this.demandWeightMultiplier = sanitizePositive(b.demandWeightMultiplier, 1.0);
@@ -110,6 +112,11 @@ public final class MacroMarketEvent {
     /** @return normalized lowercase scope targets (empty for {@link ScopeType#GLOBAL}) */
     public Set<String> scopeTargets() {
         return scopeTargets;
+    }
+
+    /** Independent temporary adjustment to global CPI. Ordinary item and regional events leave it at one. */
+    public double cpiMultiplier() {
+        return cpiMultiplier;
     }
 
     /** @return price multiplier applied to village buy orders */
@@ -246,6 +253,7 @@ public final class MacroMarketEvent {
                 .titleKey(titleKey)
                 .descriptionKey(descriptionKey)
                 .scope(scopeType, scopeTargets)
+                .cpiMultiplier(cpiMultiplier)
                 .buyPriceMultiplier(buyPriceMultiplier)
                 .sellPriceMultiplier(sellPriceMultiplier)
                 .demandWeightMultiplier(demandWeightMultiplier)
@@ -270,6 +278,7 @@ public final class MacroMarketEvent {
         if (!scopeTargets.isEmpty()) {
             map.put("scopeTargets", new ArrayList<>(scopeTargets));
         }
+        if (cpiMultiplier != 1.0) map.put("cpiMultiplier", cpiMultiplier);
         map.put("buyPriceMultiplier", buyPriceMultiplier);
         map.put("sellPriceMultiplier", sellPriceMultiplier);
         map.put("demandWeightMultiplier", demandWeightMultiplier);
@@ -325,6 +334,7 @@ public final class MacroMarketEvent {
                 .titleKey(JsonLite.getString(map, "titleKey", null))
                 .descriptionKey(JsonLite.getString(map, "descriptionKey", null))
                 .scope(scopeType, targets)
+                .cpiMultiplier("GLOBAL".equalsIgnoreCase(scopeRaw.trim()) ? JsonLite.getDouble(map, "cpiMultiplier", 1.0) : 1.0)
                 .buyPriceMultiplier(buyMult)
                 .sellPriceMultiplier(sellMult)
                 .demandWeightMultiplier(demandMult)
@@ -344,7 +354,8 @@ public final class MacroMarketEvent {
             return false;
         }
         MacroMarketEvent that = (MacroMarketEvent) o;
-        return Double.compare(that.buyPriceMultiplier, buyPriceMultiplier) == 0
+        return Double.compare(that.cpiMultiplier, cpiMultiplier) == 0
+                && Double.compare(that.buyPriceMultiplier, buyPriceMultiplier) == 0
                 && Double.compare(that.sellPriceMultiplier, sellPriceMultiplier) == 0
                 && Double.compare(that.demandWeightMultiplier, demandWeightMultiplier) == 0
                 && Double.compare(that.quantityMultiplier, quantityMultiplier) == 0
@@ -362,7 +373,7 @@ public final class MacroMarketEvent {
     public int hashCode() {
         return Objects.hash(
                 eventId, titleKey, descriptionKey, scopeType, scopeTargets,
-                buyPriceMultiplier, sellPriceMultiplier, demandWeightMultiplier,
+                cpiMultiplier, buyPriceMultiplier, sellPriceMultiplier, demandWeightMultiplier,
                 quantityMultiplier, startTick, durationTicks, triggerWeight);
     }
 
@@ -379,6 +390,7 @@ public final class MacroMarketEvent {
         private String descriptionKey;
         private ScopeType scopeType = ScopeType.GLOBAL;
         private Set<String> scopeTargets = new LinkedHashSet<>();
+        private double cpiMultiplier = 1.0;
         private double buyPriceMultiplier = 1.0;
         private double sellPriceMultiplier = 1.0;
         private double demandWeightMultiplier = 1.0;
@@ -416,6 +428,12 @@ public final class MacroMarketEvent {
             if (targets != null) {
                 this.scopeTargets.addAll(targets);
             }
+            return this;
+        }
+
+        /** Sets an optional CPI shock on a global event, separate from per-item price multipliers. */
+        public Builder cpiMultiplier(double multiplier) {
+            this.cpiMultiplier = multiplier;
             return this;
         }
 

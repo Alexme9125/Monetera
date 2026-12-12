@@ -73,12 +73,23 @@
       "title": "Binding and unloaded-chunk remote settlement",
       "blocks": [
         {
+          "type": "paragraph",
+          "text": "Choose Pick under Orders to sign or replace §<link;mnera:cooperation_hub#projects;long-term contracts> remotely. Selection costs no energy. The same replacement fee applies at the Hub and on the terminal."
+        },
+        {
           "type": "bullets",
           "items": [
-            "Sneak-right-click a deployed Village Cooperation Hub to bind it, then right-click anywhere while holding the terminal to open its four-tab remote interface (Orders, Stock, CPI, and Growth).",
+            "Sneak-right-click a deployed Village Cooperation Hub to bind it, then right-click anywhere while holding the terminal to open Orders, Stock, CPI, Growth and Services.",
             "Remote buy-order fulfillment consumes matching items from the Hub's 500 Inbound slots and credits your active Personal or Company bank account; remote sell-order purchases debit your bank account and deposit purchased goods into the Hub's 500 Outbound slots for automated extraction.",
-            "From the CPI and Growth tabs, you can inspect the 48-point CPI chart, toggle Auto-Fulfill, promote village levels, deliver Inbound expansion materials, start or cancel workplace aid projects, and view nearby Transitera station coordinates."
+            "The CPI tab shows weekly change, net issuance, player trade balance and price trends. Hover over the chart for up to 48 readings.",
+            "You can also toggle Auto-Fulfill, upgrade the village, supply expansion materials, manage aid and locate nearby Transitera stations.",
+            "Choose Net to match one inbound delivery with up to 16 purchases. The bank settles the difference. A preview is free. A confirmed trade costs 50 EU.",
+            "Growth → Industry shows estimated wages, remaining days and last week’s tax, exports and support. The account holder or company owner can set a reserve."
           ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Open Growth → Industry to change §<link;mnera:cooperation_hub#industry;staffing and specialization>, check wages and view deliveries. Stop hiring to end recurring payments. New shifts require a loaded hub. Open Growth → Aid to see the prices and levels for §<link;mnera:cooperation_hub#aid;housing, factories, offices and roadwork>."
         }
       ]
     }

@@ -6,6 +6,141 @@ package com.monetera.mnera.village;
  */
 public interface TerrainProbe {
 
+    /** True when this position is in bounds and its chunk can be queried without loading it. */
+    default boolean isLoaded(int x, int y, int z) {
+        return true;
+    }
+
+    /** Registry name of a loaded block. An empty name denotes an unknown block. */
+    default String blockId(int x, int y, int z) {
+        return "";
+    }
+
+    /** True for an explicitly tracked player placement, even on an otherwise natural surface. */
+    default boolean isPlayerPlaced(int x, int y, int z) {
+        return false;
+    }
+
+    /** A live entity would intersect this particular solid block if it were placed now. */
+    default boolean hasBlockingEntity(int x, int y, int z) {
+        return false;
+    }
+
+    /** One preflight scan before committing a building. Real worlds use a single spatial query. */
+    default boolean hasBlockingEntity(Aabb3i area) {
+        for (int x = area.minX(); x <= area.maxX(); x++) {
+            for (int y = area.minY(); y <= area.maxY(); y++) {
+                for (int z = area.minZ(); z <= area.maxZ(); z++) {
+                    if (hasBlockingEntity(x, y, z)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Positive evidence of a generated village street at this ground height. Adapters exclude
+     * overlapping building footprints. Missing structure data must never authorize desert work.
+     */
+    default boolean isVillageStreet(int x, int y, int z) {
+        return false;
+    }
+
+    /** Only real ground-level lanes and completed asphalt can anchor roadside work. */
+    default boolean isRoadSurface(int x, int y, int z) {
+        if (!isLoaded(x, y, z) || isPlayerPlaced(x, y, z)) return false;
+        if (isPathSurface(x, y, z)) return true;
+        String id = blockId(x, y, z);
+        if ("minecraft:black_concrete".equals(id)) return true;
+        // In deserts the same sandstone appears in houses. A roof, floor, town center, or
+        // an entire sand dune must never qualify from the surface material alone.
+        if (!"minecraft:smooth_sandstone".equals(id) || !isVillageStreet(x, y, z)
+                || !isLoaded(x, y - 1, z) || isPlayerPlaced(x, y - 1, z)
+                || !isSolidFoundation(x, y - 1, z) || isProtectedOrOccupied(x, y - 1, z)) return false;
+        String below = blockId(x, y - 1, z);
+        return ("minecraft:sand".equals(below) || "minecraft:dirt".equals(below))
+                && isLoaded(x, y + 1, z) && isSkyClear(x, y + 1, z);
+    }
+
+    /** Artificial light only, independent of weather or daylight. */
+    default int blockLight(int x, int y, int z) {
+        return 0;
+    }
+
+    /** Existing village path used as a read-only reference when repairing gaps. */
+    default boolean isPathSurface(int x, int y, int z) {
+        return isLoaded(x, y, z) && !isPlayerPlaced(x, y, z)
+                && "minecraft:dirt_path".equals(blockId(x, y, z));
+    }
+
+    /** Bare soils permitted for road repair and widening. Buildings never replace these blocks. */
+    default boolean canReplaceGround(int x, int y, int z) {
+        if (!isLoaded(x, y, z) || isPlayerPlaced(x, y, z) || isProtectedOrOccupied(x, y, z)
+                || !isSolidFoundation(x, y, z)) return false;
+        return switch (blockId(x, y, z)) {
+            case "minecraft:dirt", "minecraft:grass_block", "minecraft:coarse_dirt",
+                    "minecraft:podzol", "minecraft:gravel" -> true;
+            default -> false;
+        };
+    }
+
+    /** Free walking height above a landing, including a clear upper half of the entry. */
+    default boolean hasHeadroom(int x, int floorY, int z) {
+        for (int y = floorY + 1; y <= floorY + 2; y++) {
+            if (isProtectedOrOccupied(x, y, z) || !isNaturalReplaceable(x, y, z)) return false;
+            String id = blockId(x, y, z);
+            if ("minecraft:sweet_berry_bush".equals(id)) return false;
+        }
+        return true;
+    }
+
+    /** A dry, upright step climbing toward an existing doorway. */
+    default boolean isApproachStair(int x, int y, int z, Facing2D towardDoor) {
+        return false;
+    }
+
+    /** Read-only walking routes may use existing paths. No modification permission is implied. */
+    default boolean isWalkableSurface(int x, int y, int z) {
+        return isLoaded(x, y, z) && (isSolidFoundation(x, y, z) || isRoadSurface(x, y, z)
+                || "minecraft:stone_bricks".equals(blockId(x, y, z)));
+    }
+
+    /** A plain source, never a waterlogged block, a flowing stream or an aquatic plant. */
+    default boolean isNaturalWaterSource(int x, int y, int z) {
+        return isLoaded(x, y, z) && isWaterSurface(x, z) && y <= getSurfaceY(x, z)
+                && !isPlayerPlaced(x, y, z) && !isProtectedUnderwater(x, y, z)
+                && !isSolidFoundation(x, y, z);
+    }
+
+    /** Shared whitelist of incidental surface vegetation. Logs, crops and saplings are preserved. */
+    static boolean isGroundCover(String id) {
+        return switch (id) {
+            case "minecraft:grass", "minecraft:short_grass", "minecraft:tall_grass",
+                    "minecraft:fern", "minecraft:large_fern", "minecraft:dead_bush",
+                    "minecraft:short_dry_grass", "minecraft:tall_dry_grass", "minecraft:snow",
+                    "minecraft:moss_carpet", "minecraft:leaf_litter", "minecraft:pink_petals",
+                    "minecraft:wildflowers", "minecraft:sweet_berry_bush", "minecraft:dandelion",
+                    "minecraft:poppy", "minecraft:blue_orchid", "minecraft:allium", "minecraft:azure_bluet",
+                    "minecraft:red_tulip", "minecraft:orange_tulip", "minecraft:white_tulip",
+                    "minecraft:pink_tulip", "minecraft:oxeye_daisy", "minecraft:cornflower",
+                    "minecraft:lily_of_the_valley", "minecraft:brown_mushroom", "minecraft:red_mushroom" -> true;
+            default -> false;
+        };
+    }
+
+    /** Dry, naturally occurring ground. Never use trees, powder snow or buildings as foundations. */
+    static boolean isGround(String id) {
+        return switch (id) {
+            case "minecraft:grass_block", "minecraft:dirt", "minecraft:coarse_dirt",
+                    "minecraft:rooted_dirt", "minecraft:podzol", "minecraft:mycelium", "minecraft:clay",
+                    "minecraft:moss_block", "minecraft:mud", "minecraft:sand", "minecraft:red_sand",
+                    "minecraft:gravel", "minecraft:snow_block", "minecraft:stone", "minecraft:sandstone",
+                    "minecraft:red_sandstone", "minecraft:granite", "minecraft:diorite", "minecraft:andesite",
+                    "minecraft:deepslate", "minecraft:tuff", "minecraft:calcite", "minecraft:terracotta" -> true;
+            default -> false;
+        };
+    }
+
     /**
      * Returns the Y coordinate of the highest load-bearing surface block at {@code (x, z)}
      * (or the water surface Y when {@link #isWaterSurface(int, int)} is {@code true}).
@@ -18,7 +153,7 @@ public interface TerrainProbe {
 
     /**
      * Checks whether the block at {@code (x, y, z)} is whitelisted natural surface clutter
-     * (air, grass, tall grass, ferns, flowers, snow layers, dead bushes, leaves, or natural logs)
+     * (air, grass, ferns, flowers, snow layers or other small plants)
      * that expansion construction is permitted to clear.
      *
      * @param x world X coordinate

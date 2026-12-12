@@ -8,6 +8,7 @@ import com.monetera.mnera.forge.network.S2CHubSyncPacket;
 import com.monetera.mnera.forge.util.ForgeCompat;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.village.CooperationHubStorage;
+import com.monetera.mnera.village.HubLayout;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -20,9 +21,8 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Container menu for {@code mnera:cooperation_hub} matching {@code gui/cooperation_hub.png} (248x222):
- * physical coin cash slot {@code (181,144)}, 2 upgrade slots {@code (203,144)} & {@code (223,144)},
- * player inventory {@code (8,140)} + hotbar {@code (8,198)}, plus virtual 1,000-slot warehouse view state.
+ * The cooperation hub keeps the cash, upgrades and player inventory on fixed slot IDs.
+ * The warehouse is a separate paged view backed by the server's 1,000 storage slots.
  */
 public class CooperationHubMenu extends AbstractContainerMenu {
 
@@ -35,6 +35,8 @@ public class CooperationHubMenu extends AbstractContainerMenu {
     @Nullable
     private final CooperationHubBlockEntity blockEntity;
     private final SimpleContainer cashContainer = new SimpleContainer(1);
+    private final Inventory inventory;
+    private HubLayout geometry = HubLayout.ORIGINAL;
     private final Container upgradeContainer;
 
     // Server-tracked warehouse view filter per open menu instance
@@ -68,47 +70,45 @@ public class CooperationHubMenu extends AbstractContainerMenu {
         this.blockEntity = be;
         this.upgradeContainer = be != null ? be.upgradeContainer : new SimpleContainer(CooperationHubBlockEntity.UPGRADE_SLOTS);
 
-        // Physical cash payment slot (185,156)
-        addSlot(new Slot(cashContainer, 0, 185, 156) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
-            }
-        });
+        this.inventory = playerInv;
+        for (int i = 0; i < HubLayout.INVENTORY_SLOTS; i++) addSlot(createSlot(i));
+    }
 
-        // 2 Upgrade slots (213,156) & (233,156)
-        addSlot(new Slot(upgradeContainer, 0, 213, 156) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
-            }
-
-            @Override
-            public int getMaxStackSize() {
-                return 1;
-            }
-        });
-        addSlot(new Slot(upgradeContainer, 1, 233, 156) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
-            }
-
-            @Override
-            public int getMaxStackSize() {
-                return 1;
-            }
-        });
-
-        // Player inventory (10,154) + hotbar (10,212)
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(playerInv, col + row * 9 + 9, 10 + col * 18, 154 + row * 18));
-            }
+    /** Repositions only the client views over the same containers. Server slot IDs never change. */
+    public void layout(HubLayout next) {
+        if (geometry.height() == next.height()) return;
+        geometry = next;
+        for (int i = 0; i < HubLayout.INVENTORY_SLOTS; i++) {
+            Slot slot = createSlot(i);
+            slot.index = i;
+            slots.set(i, slot);
         }
-        for (int col = 0; col < 9; col++) {
-            addSlot(new Slot(playerInv, col, 10 + col * 18, 212));
+    }
+
+    private Slot createSlot(int index) {
+        int x = geometry.slotX(index), y = geometry.slotY(index);
+        if (index == 0) {
+            return new Slot(cashContainer, 0, x, y) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
+                }
+            };
         }
+        if (index < 3) {
+            return new Slot(upgradeContainer, index - 1, x, y) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return TriModePowerMath.isSupportedHubUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
+                }
+
+                @Override
+                public int getMaxStackSize() {
+                    return 1;
+                }
+            };
+        }
+        return new Slot(inventory, index < 30 ? index + 6 : index - 30, x, y);
     }
 
     @Nullable

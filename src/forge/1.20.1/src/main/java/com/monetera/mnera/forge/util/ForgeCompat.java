@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -136,5 +137,11 @@ public final class ForgeCompat {
     /** Registers Monetera's {@link CreativeModeTab} on the Forge mod event bus. */
     public static void registerCreativeTab(IEventBus modBus) {
         CREATIVE_TABS.register(modBus);
+    }
+
+    /** Limits sandstone road conversion to the original desert village structure. */
+    public static boolean isDesertVillage(ServerLevel level, Structure structure) {
+        var id = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).getKey(structure);
+        return id != null && "minecraft:village_desert".equals(id.toString());
     }
 }

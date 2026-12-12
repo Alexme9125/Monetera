@@ -290,6 +290,14 @@ public final class PricingPipeline {
      * @return complete pricing result
      */
     public PricingResult evaluate(PricingContext context) {
+        return evaluate(context, 1.0);
+    }
+
+    /** Evaluates a generated order with a single market draw before clamping and hard price limits. */
+    public PricingResult evaluate(PricingContext context, double orderFactor) {
+        if (!Double.isFinite(orderFactor) || orderFactor <= 0) {
+            throw new IllegalArgumentException("Invalid order price multiplier");
+        }
         Objects.requireNonNull(context, "context must not be null");
         List<PricingFactor> snapshot;
         synchronized (this) {
@@ -302,6 +310,9 @@ public final class PricingPipeline {
         }
 
         MneraConfig cfg = context.engine().config();
+        if (orderFactor != 1.0) {
+            state.multiply("mnera:order_variation", orderFactor);
+        }
         double rawCombined = state.multiplier();
         double clamped = clamp(rawCombined, cfg.minPriceMultiplier(), cfg.maxPriceMultiplier());
         long baseScaled = Math.round(context.good().basePrice() * clamped);

@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -131,5 +132,11 @@ public final class ForgeCompat {
     /** Registers creative tabs on the mod event bus (no-op on 1.19.2). */
     public static void registerCreativeTab(IEventBus modBus) {
         // 1.19.2 CreativeModeTab registers itself on construction.
+    }
+
+    /** Limits sandstone road conversion to the original desert village structure. */
+    public static boolean isDesertVillage(ServerLevel level, Structure structure) {
+        var id = level.registryAccess().registryOrThrow(Registry.STRUCTURE_REGISTRY).getKey(structure);
+        return id != null && "minecraft:village_desert".equals(id.toString());
     }
 }

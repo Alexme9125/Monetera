@@ -68,7 +68,8 @@ public final class BankAccountManager {
         TRADE_SELL,
         NEGOTIATION,
         COMPANY_DISSOLVE,
-        SYSTEM_ADJUST
+        SYSTEM_ADJUST,
+        VILLAGE_WAGES
     }
 
     /**
@@ -183,6 +184,15 @@ public final class BankAccountManager {
         }
     }
 
+    /** Per-account payroll floor in UC. The transient revision rejects stale edits from other villages. */
+    public record PayrollReserve(long amount, long revision) {
+        private static final PayrollReserve NONE = new PayrollReserve(0L, 0L);
+
+        private static PayrollReserve read(Map<String, Object> map) {
+            return new PayrollReserve(Math.max(0L, JsonLite.getLong(map, "payrollReserveUc", 0L)), 0L);
+        }
+    }
+
     /**
      * Mutable personal bank account bound to a Minecraft player UUID.
      */
@@ -191,6 +201,7 @@ public final class BankAccountManager {
         private String displayName;
         private long balance;
         private String activeCompanyId;
+        private PayrollReserve payrollReserve = PayrollReserve.NONE;
         private final Deque<BankTransactionLog> logs = new ArrayDeque<>(MAX_TRANSACTION_LOGS);
         private final Map<String, Object> extensions = new LinkedHashMap<>();
 
@@ -283,6 +294,7 @@ public final class BankAccountManager {
             map.put("playerUuid", playerUuid.toString());
             map.put("displayName", displayName);
             map.put("balance", balance);
+            if (payrollReserve.amount() > 0L) map.put("payrollReserveUc", payrollReserve.amount());
             if (activeCompanyId != null) {
                 map.put("activeCompanyId", activeCompanyId);
             }
@@ -309,6 +321,7 @@ public final class BankAccountManager {
         private final Set<UUID> memberUuids = new LinkedHashSet<>();
         private String inviteCode;
         private long balance;
+        private PayrollReserve payrollReserve = PayrollReserve.NONE;
         private final Deque<BankTransactionLog> logs = new ArrayDeque<>(MAX_TRANSACTION_LOGS);
         private final Map<String, Object> extensions = new LinkedHashMap<>();
 
@@ -430,6 +443,7 @@ public final class BankAccountManager {
             map.put("memberUuids", members);
             map.put("inviteCode", inviteCode);
             map.put("balance", balance);
+            if (payrollReserve.amount() > 0L) map.put("payrollReserveUc", payrollReserve.amount());
             List<Map<String, Object>> logMaps = new ArrayList<>(logs.size());
             for (BankTransactionLog log : logs) {
                 logMaps.add(log.toDataMap());
@@ -984,6 +998,37 @@ public final class BankAccountManager {
      */
     public long getActiveBalance(UUID playerUuid) {
         return getBalance(resolveSettlementAccount(playerUuid));
+    }
+
+    /** Looks up the wage-only spending limit for the signed account without creating it. */
+    public synchronized PayrollReserve payrollReserve(AccountId account) {
+        if (account == null) return PayrollReserve.NONE;
+        if (account.isPersonal()) {
+            return account.keyAsUuid().map(personalAccounts::get).map(a -> a.payrollReserve)
+                    .orElse(PayrollReserve.NONE);
+        }
+        CompanyAccount company = account.isCompany() ? companyAccounts.get(account.key()) : null;
+        return company == null ? PayrollReserve.NONE : company.payrollReserve;
+    }
+
+    /** Only the personal account owner or company owner may disclose or change the shared floor. */
+    public synchronized boolean canManagePayrollReserve(AccountId account, UUID actor) {
+        if (account == null || actor == null) return false;
+        if (account.isPersonal()) return account.key().equals(actor.toString()) && personalAccounts.containsKey(actor);
+        CompanyAccount company = account.isCompany() ? companyAccounts.get(account.key()) : null;
+        return company != null && actor.equals(company.ownerUuid()) && checkCompanyPermission(company, actor,
+                CompanyPermissionPolicy.CompanyAction.MODIFY_SETTINGS, 0L).allowed();
+    }
+
+    /** Changes the floor without moving money or altering a different village's paid work. */
+    public synchronized boolean setPayrollReserve(AccountId account, UUID actor, long expectedRevision, long amount) {
+        if (amount < 0L || !canManagePayrollReserve(account, actor)) return false;
+        PayrollReserve current = payrollReserve(account);
+        if (current.revision() != expectedRevision || amount == current.amount()) return false;
+        PayrollReserve updated = new PayrollReserve(amount, current.revision() + 1L);
+        if (account.isPersonal()) personalAccounts.get(actor).payrollReserve = updated;
+        else companyAccounts.get(account.key()).payrollReserve = updated;
+        return true;
     }
 
     /**
@@ -1653,6 +1698,7 @@ public final class BankAccountManager {
                 String code = JsonLite.getString(map, "inviteCode", generateInviteCode(coId, owner));
                 long balance = JsonLite.getLong(map, "balance", 0L);
                 CompanyAccount co = new CompanyAccount(coId, name, owner, code, balance);
+                co.payrollReserve = PayrollReserve.read(map);
                 for (String memberStr : JsonLite.getStringList(map, "memberUuids")) {
                     co.memberUuids.add(UUID.fromString(memberStr));
                 }
@@ -1682,6 +1728,7 @@ public final class BankAccountManager {
                 long balance = JsonLite.getLong(map, "balance", 0L);
                 String activeCo = JsonLite.getString(map, "activeCompanyId", null);
                 PersonalAccount acc = new PersonalAccount(uuid, name, balance, activeCo);
+                acc.payrollReserve = PayrollReserve.read(map);
                 List<Object> logs = JsonLite.asArray(map.get("logs"));
                 if (logs != null) {
                     for (Object logObj : logs) {

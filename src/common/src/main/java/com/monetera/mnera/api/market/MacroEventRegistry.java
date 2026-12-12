@@ -224,6 +224,15 @@ public final class MacroEventRegistry {
         return Collections.unmodifiableList(live);
     }
 
+    /** Only specifically declared global shocks move the world index. Never reapply item price factors. */
+    public synchronized double cpiMultiplierAt(long tick) {
+        double log = 0;
+        for (MacroMarketEvent event : activeEvents.values()) {
+            if (event.cpiMultiplier() != 1.0 && event.isActiveAt(tick)) log += Math.log(event.cpiMultiplier());
+        }
+        return Math.exp(Math.max(-Math.log(8), Math.min(Math.log(8), log)));
+    }
+
     /**
      * Returns IDs of all active events live at {@code currentTick} (used for {@code PriceSnapshot} markers).
      *

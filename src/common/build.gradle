@@ -3,3 +3,17 @@ plugins { id 'java-library' }
 tasks.withType(JavaCompile).configureEach {
     options.release = 17
 }
+
+// Generate the pure Java defaults from the same definitions as the five datapacks.
+def catalogRoot = layout.buildDirectory.dir('generated/default-catalog')
+def catalog = catalogRoot.map { it.file('com/monetera/mnera/core/catalog.json') }
+def generateCatalog = tasks.register('generateCatalog', Exec) {
+    def generator = rootProject.file('src/datagen/generate_resources.py')
+    inputs.file(generator)
+    outputs.file(catalog)
+    commandLine 'python3', generator, '--catalog', '--output', catalog.get().asFile
+}
+tasks.named('processResources') {
+    dependsOn generateCatalog
+    from(catalogRoot)
+}

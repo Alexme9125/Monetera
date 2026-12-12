@@ -393,6 +393,8 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             "data/mnera/goods/mhera.json",
             "data/mnera/goods/ecera.json",
             "data/mnera/goods/avera.json",
+            "data/mnera/goods/trera.json",
+            "com/monetera/mnera/core/catalog.json",
             "data/mnera/goods/farmers_delight.json",
             "data/mnera/goods/kaleidoscope_cookery.json",
             "data/mnera/seasons/harvest_seasons.json",
@@ -402,6 +404,14 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         for req in required_data:
             if req not in entries:
                 issues.append(f"[{name}] Missing datapack preset: {req}")
+
+        if all(path in entries for path in required_data):
+            defaults = json.loads(zf.read("com/monetera/mnera/core/catalog.json"))
+            presets = [g for path in required_data if path.startswith("data/mnera/goods/")
+                       for g in json.loads(zf.read(path))["goods"]]
+            if len({g["id"] for g in defaults}) != len(defaults) or sorted(
+                    defaults, key=lambda g: g["id"]) != sorted(presets, key=lambda g: g["id"]):
+                issues.append(f"[{name}] Java and datapack goods differ or contain duplicate IDs")
 
         # 10. WTHIT, EMI, JEI, Jade, and optional Wikiera SPI checks
         if "wthit_plugins.json" not in entries:

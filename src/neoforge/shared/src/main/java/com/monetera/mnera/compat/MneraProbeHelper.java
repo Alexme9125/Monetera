@@ -11,6 +11,7 @@ import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.platform.MneraNbt;
 import com.monetera.mnera.village.AidConstructionProject;
+import com.monetera.mnera.village.CivicProject;
 import com.monetera.mnera.village.CooperationHubStorage;
 import com.monetera.mnera.village.OrderSide;
 import com.monetera.mnera.village.VillageEmploymentStats;
@@ -107,10 +108,11 @@ public final class MneraProbeHelper {
                 String archKey = (activeAid.archetype() != null && activeAid.archetype() != WorkplaceArchetype.GENERIC)
                         ? activeAid.archetype().langKey()
                         : "";
+                if (CivicProject.isCivic(activeAid.professionId())) archKey = CivicProject.langKey(activeAid.professionId());
                 tag.putString("mnera_aid_arch_key", archKey);
                 tag.putString("mnera_aid_fallback", activeAid.displayNameFallback() == null ? "" : activeAid.displayNameFallback());
                 tag.putBoolean("mnera_aid_large", activeAid.size() == WorkplaceSize.LARGE);
-                tag.putString("mnera_aid_status", activeAid.status().name());
+                tag.putString("mnera_aid_status", v.aidState(activeAid));
                 int aidPct = switch (activeAid.status()) {
                     case COLLECTING -> (int) Math.round(activeAid.completionRatio() * 100.0);
                     case BUILDING -> v.getConstructionQueue().stream()
@@ -350,11 +352,10 @@ public final class MneraProbeHelper {
         } else {
             profComp = Component.translatable(WorkplaceArchetype.GENERIC.langKey());
         }
-        Component sizeComp = Component.translatable(
-                MneraNbt.getBoolean(tag, "mnera_aid_large", false)
-                        ? "gui.mnera.aid.size.large"
-                        : "gui.mnera.aid.size.small"
-        );
+        boolean large = MneraNbt.getBoolean(tag, "mnera_aid_large", false);
+        Component sizeComp = Component.translatable(archKey.startsWith("gui.mnera.aid.")
+                ? (large ? "gui.mnera.aid.civic_large" : "gui.mnera.aid.civic_small")
+                : (large ? "gui.mnera.aid.size.large" : "gui.mnera.aid.size.small"));
         return profComp.append(" ").append(sizeComp);
     }
 
@@ -362,6 +363,7 @@ public final class MneraProbeHelper {
         String status = MneraNbt.getString(tag, "mnera_aid_status", "COLLECTING");
         int pct = MneraNbt.getInt(tag, "mnera_aid_pct", 0);
         return switch (status) {
+            case "BLOCKED" -> Component.translatable("gui.mnera.aid.status.blocked");
             case "BUILDING" -> Component.translatable("gui.mnera.aid.status.building", pct);
             case "WAITING_SITE" -> Component.translatable("gui.mnera.aid.status.waiting_site");
             case "NO_SITE" -> Component.translatable("gui.mnera.aid.status.no_site");

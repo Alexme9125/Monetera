@@ -273,20 +273,22 @@ Tracks the highest unlocked tier for each player (and max across members for a C
 Implemented cleanly in `com.monetera.mnera.core.MacroEconomyEngine`:
 
 ### 7.1 Tracked Macro Variables (Persisted in `MoneteraSavedData`)
-- `M` = **Total Active Money Supply**: `sum(all player/guild bank balances) + sum(all village balances) + netCashInCirculation` (incremented whenever Minting Machine mints coins; decremented when money sinks burn coins or coins are destroyed/spent on upgrades/expansion/upkeep).
-- `Q` = **Rolling Goods Circulation Volume (EMA)**: Exponential moving average of base-value goods traded across all villages over recent cycles (with baseline floor `Q_base = 2000.0` so early game is stable).
-- `M_base` = Reference baseline money supply (`2000.0`, scales gently with number of partnered villages: `2000.0 * max(1, partneredVillageCount)`).
+- `M` counts outstanding coins, personal and guild accounts and village treasuries, including inactive balances. Deposits and transfers conserve the total.
+- `K` sums `max(1000, targetReserve(level))` over partnered villages, with a minimum total of 1000 UC. The standalone API falls back to half the configured baseline when level data is unavailable.
+- `Q` tracks recent turnover for display. Global demand uses the difference between purchases and deliveries at catalog value.
 
 ### 7.2 Price Formula
 For an item `i` at village `v` in season `s`:
 $$P_{\text{final}}(i, v, s) = \text{round}\!\Big(P_{\text{base}}(i) \cdot I_{\text{CPI}} \cdot F_{\text{village}}(v) \cdot F_{\text{supply}}(i) \cdot F_{\text{season}}(i, s) \cdot F_{\text{biome}}(i, v)\Big)$$
 
-1. **Global CPI (Inflation / Deflation Index)**:
-   $$I_{\text{CPI}} = \text{clamp}\!\left(\left(\frac{M + 0.5\,M_{\text{base}}}{Q + 0.5\,M_{\text{base}}}\right)^{0.55},\; I_{\min},\; I_{\max}\right)$$
-   - Over-minting coins (`M >> Q`) drives `I_CPI > 1.0` → **Inflation (通货膨胀)**! All prices rise.
-   - Heavy trading + municipal upgrade/expansion/upkeep money sinks (`M < Q`) drives `I_CPI < 1.0` → **Deflation (通货紧缩)**! Purchasing power rises.
+1. **Global CPI** closes once per market week before village support is paid. Set `r = sqrt(0.5)` and `smooth(x, y) = r*x + (1-r)*y`. The opening observation anchors existing balances without issuing money.
+   - Money stock contributes `H = (M-K)/(M+K)`. Net issuance contributes `I = smooth(I, tanh((M-M_previous)/(0.20*K)))`. A single shock halves in two weeks.
+   - Let `B` be player purchases less deliveries at catalog prices. Update `N = smooth(N, (B_previous+B)/2)`, `A = smooth(A, (abs(B_previous)+abs(B))/2)` and `D = N/(0.50*K+A)`. The two-week window cancels equal reversals across week boundaries.
+   - `target = clamp(1.10^H * exp((cpiExponent/0.55) * (0.25*I + 0.35*D)), 0.50, 2.00)`. Each week multiply ordinary CPI by `clamp((target/ordinary)^0.25, 1/1.05, 1.05)`. Reciprocal limits keep equal opposing moves neutral.
+   - Only active, global `cpiMultiplier` events affect the index itself. Multiply ordinary CPI by the combined event factor and clamp to 0.25–4.00. Expiry restores the underlying level. Item and regional events still affect their own quotes only.
+   - Weekly player trade balance shows actual delivery receipts minus purchases in UC across all villages. Net settlement counts both legs once. Displayed trend compares the target and ordinary CPI with a 0.5% tolerance.
 2. **Village Liquidity Factor** `F_village(v)`:
-   - Target reserve `R_target(level) = 200 * level^1.8`.
+   - Target reserve `R_target(level) = 350 * level^1.8`.
    - `ratio = villageBalance / R_target`.
    - For **Village Buy Orders** (village paying player): wealthier villages pay up to `1.25×`, cash-strapped villages pay as low as `0.75×` (and cannot buy more than their `villageBalance` allows!).
    - For **Village Sell Orders** (player paying village): cash-strapped villages discount down to `0.80×` to raise cash; cash-rich villages hold firm up to `1.20×`.
@@ -299,7 +301,7 @@ $$P_{\text{final}}(i, v, s) = \text{round}\!\Big(P_{\text{base}}(i) \cdot I_{\te
    - Village Level-Up Capital Cost (burned from `villageBalance` into infrastructure).
    - Village Expansion Construction Cost (village pays builders/materials from `villageBalance`).
    - Periodic Municipal Upkeep (`2%` of excess village reserve per day above target reserve).
-   - Player-Funded Village Aid Construction (cash `recordMoneySink` or bank `recordBankMoneySink` infrastructure burn; cancelling prior to block placement calls `refundMoneySink(amount, refundedToCash)` so global money supply `M` remains strictly conserved).
+   - Aid orders charge the payer at booking. Cancelling before the first placement reverses the full charge. On the first successful block placement, 30% of the actual UC paid (rounded down) returns to the treasury once. Only the remainder is a permanent money sink.
 6. **Price History Ring Buffer**:
    - Records last **48 snapshots** of `(timestamp, cpiIndex, moneySupply, goodsCirculation)` for rendering an interactive **CPI & Inflation Trend Line Chart** in the Cooperation Hub & Comm Terminal GUI!
 
@@ -365,16 +367,16 @@ $$P_{\text{final}}(i, v, s) = \text{round}\!\Big(P_{\text{base}}(i) \cdot I_{\te
   - **Transitera Logistics Plaza / Waterfront Pier & Helipad** (Lv 3+ / riverside or Lv 4+): Stone Bricks + Planks + Smooth Stone Slabs + Iron Blocks/Fences + Lanterns — flat, cleanly accessible pad adjacent to water (for `trera:smart_port`) or open sky (for `trera:cargo_station`), marked in Village Record so subsequent buildings never block its water/airway clearance!
 
 ### 9.2 Strict Collision & Anti-Grief Safety Rules (`ExpansionPlanner`)
-1. **Bounding-Box Registry**: Every built structure and road segment registers its 3D AABB in `VillageRecord.occupiedZones`. Initial village buildings (detected around beds/doors/workstations/roads on partnership) are ALSO registered as protected occupied zones!
+1. **Bounding-Box Registry**: Buildings keep their reserved footprints in `VillageRecord.occupiedZones`. Road crews release their temporary bounds on completion so later widening and lighting can use the verge. Initial village buildings (detected around beds/doors/workstations/roads on partnership) are ALSO registered as protected occupied zones!
 2. **Player-Placed Block Protection**: Server tracks player-placed block positions (`PlayerPlacedBlockTracker` in `MoneteraSavedData`) + runtime scan rejects ANY candidate footprint containing:
    - Any `BlockEntity` (chests, furnaces, machines, pipes, Transitera ports/stations, Machinera generators/cables, modded tech blocks!)
    - Any player-placed block
    - Any existing village structure block (planks, cobblestone, stone bricks, doors, beds, glass, fences, bells, hubs, path blocks, workstations, terracotta, sandstone bricks)
    - Deep water/lava (except specifically for waterfront pier pilings)
    - Extreme elevation deltas (`> 4` blocks across footprint)
-3. **Natural-Only Clearance**: Only replaces whitelisted natural surface clutter (`air`, `grass`/`short_grass`, `tall_grass`, `fern`, `flowers`, `snow_layer`, `dead_bush`, `leaves`, `natural logs`) and lays neat foundation pillars down to solid ground on gentle slopes!
+3. Building footprints require natural support and clear space. Only whitelisted surface cover is replaceable. A sheltered entrance, supported steps and a path to the hub are checked on loaded terrain. Road repairs may reconnect natural gaps, and grading only fills shallow enclosed hollows.
 4. **Pause & No-Build Radius**: Hub GUI includes a **"暂停扩张" (Pause Expansion)** toggle and configurable **Min/Max expansion radius** (`10..72` blocks from Hub, growing outward in concentric rings!).
-5. **Gradual Construction Ticker**: Places `2` blocks per `3` ticks layer-by-layer (bottom foundation → floor → walls → windows/doors/beds → roof → lights/decor) with block-place sounds and dust particles! Zero tick spikes!
+5. By default the server attempts two placements every three ticks, bottom up. Each placement must succeed before progress advances. A site invalidated before aid starts can be surveyed again. A partially built site waits for obstructions to clear and never grants completion benefits early.
 6. **Natural Population Growth**: Completing a Residential Cottage / Medium Residence / Multi-Story Townhouse spawns `1 / 2 / 3` villagers (up to `min(40, level * 4 + 4)`) near the new house's beds (and an Iron Golem every 10 villagers if none nearby), enabling natural progression up to Lv 10!
 
 ### 9.3 7 Biome Architectural Templates (`BiomeStyle`)
@@ -387,7 +389,13 @@ All 7 biome styles (`PLAINS`, `DESERT`, `SAVANNA`, `TAIGA`, `SNOWY`, `JUNGLE`, `
 - `JUNGLE` (`jungle` / `bamboo` / `rainforest`): Jungle logs/planks/doors, mossy cobblestone, chiseled stone bricks, lime stained glass panes & lime beds, dirt-path + mossy cobble roads
 - `SWAMP` (`swamp` / `mangrove` / `marsh` / `bog` / `bayou`): Dark oak logs/doors, spruce/oak planks, mossy cobblestone, mud bricks, purple stained glass panes & purple beds, coarse-dirt + mud-brick roads
 
-### 9.4 Village Aid Construction & Low-Unemployment Bonus (`< 25%`)
+### 9.4 Village production and payroll
+
+`VillageIndustry` keeps the original specialty, staffing target, current paid shift and delivered count in the village save. A shift is 24,000 calendar ticks. Before production, `VillageLabor` transfers wages from the signed personal or company account to the village using the ledger. The transfer conserves total money and does not add trade volume. Normal wages are 5 UC per worker, manufacturing costs 10 UC. The server applies the current headcount, ownership and capacity checks before debiting.
+
+Output is delivered in whole units as time passes. A paid shift survives stop requests, relocation, storage congestion and restart. A time jump can complete that shift but does not invoice skipped days. A village with an unloaded hub cannot start another shift. Both menus require a second click and a current quote. See [treasury calculations](VILLAGE_FINANCE.md).
+
+### 9.5 Village Aid Construction & Low-Unemployment Bonus (`< 25%`)
 - **Workplace Catalog (`WorkplaceCatalog` + `WorkplaceArchitectureCatalog`)**:
   - Covers all **13 vanilla villager professions** (`farmer`, `fisherman`, `shepherd`, `fletcher`, `butcher`, `leatherworker`, `mason`, `cartographer`, `toolsmith`, `weaponsmith`, `armorer`, `cleric`, `librarian`) with dedicated architectural prototypes × 2 sizes × 7 biome palettes.
   - **Dynamic Modded Professions**: At startup and reload, the platform adapter scans `VillagerProfession` + `PoiType` registries (skipping `none`/`nitwit` and configurable blacklist entries) and automatically registers modded professions using the `GENERIC` workshop prototype and their resolved workstation block (`enableModdedProfessions = true`, default `450 UC` small / `2.2×` large).
@@ -395,14 +403,16 @@ All 7 biome styles (`PLAINS`, `DESERT`, `SAVANNA`, `TAIGA`, `SNOWY`, `JUNGLE`, `
     - `SMALL` (`7×6×7`, 1 workstation, Lv 1+, base `250–600 UC`, `aidGatherTicksSmall = 3,600` base ticks).
     - `LARGE` (`9×7×9`, 3 workstations, Lv 3+, `2.2×` small base cost, `aidGatherTicksLarge = 6,000` base ticks).
   - All workplace blueprints contain **zero beds** (adding job sites without population inflation) and emit `SpawnMarker(MarkerKind.WORKSTATION, dx, dy, dz, professionId)`. `LevelTerrainProbe` explicitly protects workstation blocks (`blast_furnace`, `smoker`, `brewing_stand`, `cauldron`, `water_cauldron`, `bookshelf`, etc.) from future builds.
+- Commissioned buildings share the aid queue. Townhouses (levels 3/5) and villas (4/6) add 3/5 and 4/6 beds respectively. Factories (5/7) and offices (6/8) provide 3/5 and 4/6 jobs. All seven biome palettes support both sizes. Residents arrive once on completion, subject to a fresh census and the level cap.
+- Resurfacing, widening and street lamps unlock at levels 2/4. Roadwork checks actual paths, support, nearby structures, reservations and entity collisions. Desert sandstone requires loaded village street pieces outside rigid building bounds. Shoulders are never eligible lane centres.
 - **Entry Points & Pricing**:
   - Available on partnered villages via **Cooperation Hub** (Growth → Aid sub-tab; cash or bank), **Commerce Comm Terminal** (Growth → Aid view; bank + `100 EU`), or OP command `/mnera aid <profession> [small|large]`.
-  - Live CPI quote: `max(1, round(baseCost * clamp(CPI, max(0.75, minPriceMultiplier), maxPriceMultiplier) * (1 + 0.75 * priorProfessionBuilds)))`, capped at `2` aided builds per profession per village (`MAX_AID_BUILDS_PER_PROFESSION = 2`) to prevent repeat demolish-and-rebuild workstation printing. Paid funds are burned as an infrastructure money sink (not added to `villageBalance`).
+  - Live CPI quote: `max(1, round(baseCost * clamp(CPI, max(0.75, minPriceMultiplier), maxPriceMultiplier) * (1 + 0.75 * priorProfessionBuilds)))`, capped at `2` aided builds per profession per village (`MAX_AID_BUILDS_PER_PROFESSION = 2`) to prevent repeat demolish-and-rebuild workstation printing. Civic orders bypass profession limits. All aid types share a hard cap of three concurrent orders. Legacy queues above that size can finish without losing orders.
 - **Decoupled Upstream / Shared Downstream Pipeline (`AidConstructionProject`)**:
   - Independent `aidQueue` (`maxQueuedAidProjects = 3`) never competes with `ExpansionDesire` and is **unaffected by `expansionPaused = true`**.
   - On loaded-chunk orders, `ExpansionPlanner.planBlueprint(..., /*ignorePause=*/true)` pre-validates terrain and pre-locks `reservedZone` in `occupiedZones` before charging UC or Terminal `100 EU` (rejecting cleanly with zero charge if no safe site exists).
   - **Virtual Background Gathering (`COLLECTING`)**: Runs every 20 ticks even while chunks are unloaded; accelerated by idle/unemployed adults via `v_gather = 1.0 + min(1.0, 0.125 * unemployedCount)` (`1.0×..2.0×`).
-  - **Priority Launch & Cancellation**: Once gathered (`WAITING_SITE`), plans terrain via `planBlueprintIgnoringZone` and inserts ahead of queued regular expansion via `commitPlanWithPriority(..., true)` (`NO_SITE` retries every 400 ticks). Projects in `COLLECTING` / `WAITING_SITE` / `NO_SITE` can be cancelled for a **100% refund** (releasing `reservedZone` and reversing the money sink to conserve `M`); cancellation is rejected once `BUILDING` starts.
+  - Ready aid jobs take priority. Failed surveys retry every 400 ticks. Work remains refundable until the first successful block placement, including a reserved but unstarted job.
   - **Completion**: Removes the aid project, automatically assigns nearby unemployed adult non-nitwit non-mayor villagers to each `WORKSTATION` marker (`JOB_SITE` POI + `VillagerData`), and refreshes `VillageEmploymentStats` immediately.
 - **Employment Stats & Low-Unemployment Bonus (`VillageEmploymentStats`)**:
   - Workforce denominator = living adult non-nitwit villagers within dynamic scan radius `max(48, maxExpansionRadius + 12)` (babies and nitwits excluded; living Mayor counts as employed public office; cached when unloaded).

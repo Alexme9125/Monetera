@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Immutable state record for a single player-funded villager workplace aid construction project.
+ * Immutable state record for a player-funded workplace or public work.
  *
  * <p>Lifecycle:
  * <ol>
@@ -24,8 +24,8 @@ import java.util.UUID;
  * </ol>
  *
  * @param projectId unique aid project identifier
- * @param professionId target villager profession ID (e.g. {@code "minecraft:librarian"})
- * @param workstationBlockId exact workstation block ID placed inside the structure
+ * @param professionId target profession or reserved {@link CivicProject} ID
+ * @param workstationBlockId exact workstation block or menu icon for a public work
  * @param archetype architectural blueprint archetype
  * @param displayNameFallback fallback display name (used for dynamically discovered modded professions)
  * @param size workplace size ({@link WorkplaceSize#SMALL} or {@link WorkplaceSize#LARGE})
@@ -277,7 +277,7 @@ public record AidConstructionProject(
                 nextTicks,
                 requiredTicks,
                 reservedZone,
-                plannedJobId,
+                nextStatus == Status.BUILDING ? plannedJobId : "",
                 payerPlayerUuid,
                 payerCompanyId,
                 paidWithCash);
@@ -348,6 +348,8 @@ public record AidConstructionProject(
      * @return workplace spec matching this project's persisted profession, workstation block, and archetype
      */
     public WorkplaceSpec toWorkplaceSpec() {
+        CivicProject civic = CivicProject.fromId(professionId);
+        if (civic != null) return civic.offer();
         return new WorkplaceSpec(
                 professionId,
                 workstationBlockId,

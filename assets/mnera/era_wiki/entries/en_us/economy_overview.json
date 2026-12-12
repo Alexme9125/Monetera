@@ -22,7 +22,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Monetera settles trade in Universal Currency (UC). It runs standalone in pure Vanilla Minecraft and activates optional integrations when Machinera, Ecolera, Transitera, or season and farming mods are installed. Global trade prices scale with the Consumer Price Index (CPI), computed from active money supply M (unbanked minted coins + personal and company bank balances + partnered village treasuries) and rolling goods circulation Q using `CPI = clamp(((M + 0.5 * M_base) / (Q + 0.5 * M_base))^0.55, 0.25, 4.00)`, where `M_base = 2,000 * max(1, partneredVillages)`."
+          "text": "Monetera settles trade in Universal Currency (UC). It runs standalone in pure Vanilla Minecraft and activates optional integrations when Machinera, Ecolera, Transitera, or season and farming mods are installed. CPI updates weekly. Outstanding cash, bank balances and village treasuries together can lift long-term prices by up to 10%. The extra pressure from new money halves every two weeks. Net player purchases raise prices and net deliveries lower them, measured at catalog prices."
         },
         {
           "type": "table",
@@ -33,14 +33,14 @@
           ],
           "rows": [
             [
-              "Deflation / Stable",
-              "< 0.92 / 0.92 to 1.08",
-              "High trade turnover Q or currency sinks keep prices low or near baseline"
+              "Ordinary CPI",
+              "0.50 to 2.00",
+              "Each week prices can rise or fall by a factor of up to 1.05. The stable range is 0.92 to 1.08."
             ],
             [
-              "Inflation / Hyperinflation",
-              "1.09 to 1.80 / > 1.80",
-              "Minting coins without matching goods trade (M far above Q) raises prices"
+              "Global CPI event",
+              "0.25 to 4.00",
+              "When an event ends, CPI returns to its underlying level. Local events affect individual quotes."
             ],
             [
               "Village liquidity F_village",
@@ -63,7 +63,7 @@
           "type": "bullets",
           "items": [
             "Depositing or withdrawing coins at an §<link;mnera:atm_machine#overview;Industrial ATM> shifts value between unbanked cash and bank balances without changing global money supply M.",
-            "Every 7-day restock cycle (168,000 ticks), rolling goods circulation Q decays by 20%. Village upgrade costs, workplace aid fees, and the daily 2% municipal upkeep on treasury reserves above `R_target` burn currency out of M to counter inflation."
+            "Rolling trade volume Q decays 20% per seven-day restock cycle. Upgrades, expansion, the uncredited part of aid payments and daily upkeep on 2% of excess reserves remove UC from circulation. Wages transfer existing UC into the treasury."
           ]
         }
       ]
@@ -83,7 +83,7 @@
             "Min / max pop",
             "Min volume / min funds",
             "Upgrade sink",
-            "Sell / buy orders (qty scale, max radius)"
+            "Seasonal sell / buy orders (quantity scale, max radius)"
           ],
           "rows": [
             [
@@ -190,12 +190,20 @@
               "0.75x in-season crop sell price; 1.40x to 1.65x off-season buy payout (1.65x in Winter, 1.55x single-season crops); 1.20x seasonal fuel and warm meal demand"
             ],
             [
-              "Machinera (mhera)",
-              "Adds Sticky Resin, Rubber, Terra Wart, Tin/Lead/Bronze/Silver/Steel Ingots, Circuits, Advanced Alloy, Carbon Plates, and Iridium Shards"
+              "Machinera",
+              "Villages buy ingots, circuits, chemical cells and building supplies. They offer rubber, alloys and industrial consumables."
             ],
             [
-              "Ecolera (ecera)",
-              "Unlocks Culture Medium Cells, Water Gas Cells, Methane Ice Clusters, Natural Gas Cells, Sunnarium, Sunnarium Alloy, and Iridium Ingots by tier"
+              "Ecolera",
+              "Villages buy irradiant glass, megastructure components and sunnarium alloys. Iridium ingots and quantum cores can be traded between villages."
+            ],
+            [
+              "Transitera",
+              "Villages buy RF chips, cargo boats and drones. High-level villages offer limited chunk loading upgrades."
+            ],
+            [
+              "Advera",
+              "Mana cells and healing spring water join the market. Villages buy rematch seals for installed Twilight Forest and Aether content."
             ],
             [
               "Farmer's Delight / Kaleidoscope Cookery",
@@ -207,16 +215,20 @@
     },
     {
       "id": "expansion_and_aid",
-      "title": "Automated village building and workplace aid",
+      "title": "Treasury, expansion and public works",
       "blocks": [
         {
           "type": "bullets",
           "items": [
+            "The partnership payment goes to the treasury. First-time funding brings the balance up to 500 UC by default. Sales and §<link;mnera:cooperation_hub#industry;production wages> pay into the treasury. Purchases, upgrades and expansion draw on its balance. Weekly support has a cap.",
             "Villages evaluate expansion desires every 18,000 ticks and post material checklists; once materials are delivered and municipal funds suffice, villagers build biome-styled roads and streetlights, irrigated farms, ranches, Small Cottages (+1 Pop), Medium Residences (+2 Pop), Multi-Story Townhouses (+3 Pop), and Transitera piers or helipads at 2 blocks every 3 ticks.",
-            "Expansion placement stays within the configurable 10 to 72 block radius, avoids player-placed blocks, block entities, and existing structures, and can be paused at any time from Hub Settings.",
+            "Builders check foundations, approach routes and doorway clearance before work and recheck placements during construction. Protected blocks or missing supports pause the job until the site is safe.",
             "When adult villagers are unemployed, players can commission Small Workplaces (1 job, Lv.1+, 250 to 600 UC base cost, 3,600 base gather ticks) or Large Workshops (3 jobs, Lv.3+, 2.2x cost, 6,000 base gather ticks) from the Aid tab of the Hub or §<link;mnera:comm_terminal#overview;Commerce Comm Terminal>, covering all 13 vanilla professions and dynamically discovered modded professions.",
             "Up to 3 aid projects can queue per village; each idle adult villager speeds up background material gathering by +12.5% (up to 2.0x total, progressing even while chunks are unloaded), and cancelling before block placement starts refunds 100% of the paid UC.",
-            "Keeping adult non-nitwit unemployment below 25% activates the low-unemployment bonus, increasing order batch quantities by +25% to +50%."
+            "Public works share the three slots with workplaces. On the first successful placement the village receives 30% of the paid fee rounded down. Projects light dark spots, reconnect paths, fill shallow hollows and add lit porches to existing homes.",
+            "Keeping adult non-nitwit unemployment below 25% activates the low-unemployment bonus, increasing order batch quantities by +25% to +50%.",
+            "The public fund reserves 50% of collected upkeep and 20% of aid payments once construction starts. Villages export purchased stock at 70% of cost each week and retain unsold stock when funds run low.",
+            "Each resident contributes 2 UC per week and each employed villager adds 3 UC until the treasury reaches its target. Resident tax and low-balance support share a weekly issuance cap."
           ]
         }
       ]

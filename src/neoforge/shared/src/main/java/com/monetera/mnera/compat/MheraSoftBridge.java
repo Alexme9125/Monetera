@@ -272,6 +272,10 @@ public final class MheraSoftBridge {
      * Lazy inner holder loaded ONLY when {@code mhera} is confirmed present in {@link ModList}.
      */
     private static final class Loaded {
+        private static boolean unused(ItemStack stack) {
+            return com.machinera.mhera.industrial.PowerPlatform.reactorUse(stack) == 0;
+        }
+
 
         private static final EnergyGraph.Ports ALL_SINK_PORTS = new EnergyGraph.Ports(
                 EnumSet.allOf(CapabilityFacade.Face.class),
@@ -550,4 +554,10 @@ public final class MheraSoftBridge {
             return !hasAdvanced;
         }
     }
+    /** Accepts intact hardware regardless of stored energy, but rejects damage and reactor use. */
+    public static boolean tradeConditionOk(ItemStack stack) {
+        return !stack.isEmpty() && stack.getDamageValue() == 0
+                && (!isMheraLoaded() || Loaded.unused(stack));
+    }
+
 }

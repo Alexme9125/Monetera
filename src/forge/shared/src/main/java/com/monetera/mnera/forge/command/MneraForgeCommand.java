@@ -1,12 +1,14 @@
 package com.monetera.mnera.forge.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.monetera.mnera.api.market.MacroEventRegistry;
 import com.monetera.mnera.api.market.MacroMarketEvent;
 import com.monetera.mnera.core.BankAccountManager;
+import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.core.Season;
@@ -59,6 +61,15 @@ public final class MneraForgeCommand {
                 .then(Commands.literal("season").executes(ctx -> showSeason(ctx.getSource())))
                 .then(Commands.literal("cpi").executes(ctx -> showCpi(ctx.getSource())))
                 .then(Commands.literal("villages").executes(ctx -> listVillages(ctx.getSource())))
+                .then(Commands.literal("goods")
+                        .requires(src -> src.hasPermission(2))
+                        .then(Commands.literal("inspect")
+                                .then(Commands.argument("item", StringArgumentType.greedyString())
+                                        .executes(ctx -> inspectGoods(ctx.getSource(), StringArgumentType.getString(ctx, "item")))))
+                        .then(Commands.literal("audit")
+                                .executes(ctx -> auditGoods(ctx.getSource(), 1))
+                                .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                                        .executes(ctx -> auditGoods(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "page"))))))
                 .then(Commands.literal("reload")
                         .requires(src -> src.hasPermission(2))
                         .executes(ctx -> reloadExternal(ctx.getSource())))
@@ -138,7 +149,7 @@ public final class MneraForgeCommand {
                         .then(Commands.argument("professionAndSize", StringArgumentType.greedyString())
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                         MneraRuntimeData.workplaceCatalog()
-                                                .getAvailableWorkplaces(MneraIds::blockExists)
+                                                .getAvailableAidProjects(MneraIds::blockExists)
                                                 .stream()
                                                 .map(WorkplaceSpec::professionId),
                                         builder
@@ -194,7 +205,7 @@ public final class MneraForgeCommand {
             }
         }
         int workplaces = MneraRuntimeData.workplaceCatalog().getAvailableWorkplaces(MneraIds::blockExists).size();
-        int activeEvents = MacroEventRegistry.global().activeEventsAt(src.getServer().overworld().getDayTime()).size();
+        int activeEvents = MacroEventRegistry.global().activeEventsAt(src.getServer().overworld().getGameTime()).size();
         ForgeCompat.sendSuccess(src, Component.literal(String.format(
                 Locale.ROOT,
                 "[MNERA] Machinera=%s Transitera=%s Season=%s | CPI=%.2f (%s) M=%d Q=%.0f Events=%d | Villages=%d (%d partnered, %d bonus, %d aid) | Recipes=%d Goods=%d Workplaces=%d",
@@ -381,16 +392,16 @@ public final class MneraForgeCommand {
     }
 
     private static int listMarketEvents(CommandSourceStack src) {
-        long dayTime = src.getServer().overworld().getDayTime();
+        long gameTime = src.getServer().overworld().getGameTime();
         MacroEventRegistry registry = MacroEventRegistry.global();
-        registry.pruneExpired(dayTime);
-        List<MacroMarketEvent> active = registry.activeEventsAt(dayTime);
+        registry.pruneExpired(gameTime);
+        List<MacroMarketEvent> active = registry.activeEventsAt(gameTime);
         List<MacroMarketEvent> templates = registry.allTemplates();
         ForgeCompat.sendSuccess(src, Component.literal(
                 "[MNERA] Market Events: " + active.size() + " active, " + templates.size() + " templates"
         ), false);
         for (MacroMarketEvent ev : active) {
-            long remTicks = ev.durationTicks() > 0L ? Math.max(0L, ev.endTick() - dayTime) : -1L;
+            long remTicks = ev.durationTicks() > 0L ? Math.max(0L, ev.endTick() - gameTime) : -1L;
             String dur = remTicks < 0L ? "permanent" : (remTicks / 24000L) + "d " + ((remTicks % 24000L) / 1000L) + "h";
             ForgeCompat.sendSuccess(src, Component.literal(String.format(
                     Locale.ROOT,
@@ -417,11 +428,11 @@ public final class MneraForgeCommand {
 
     private static int triggerMarketEvent(CommandSourceStack src, String rawId) {
         String id = rawId == null ? "" : rawId.trim().replace("\"", "").replace("'", "");
-        long dayTime = src.getServer().overworld().getDayTime();
+        long gameTime = src.getServer().overworld().getGameTime();
         MacroEventRegistry registry = MacroEventRegistry.global();
         Optional<MacroMarketEvent> activated = "random".equalsIgnoreCase(id)
-                ? registry.triggerRandomFromPool(dayTime, EVENT_RNG)
-                : registry.triggerFromPool(id, dayTime);
+                ? registry.triggerRandomFromPool(gameTime, EVENT_RNG)
+                : registry.triggerFromPool(id, gameTime);
         if (activated.isEmpty()) {
             src.sendFailure(Component.literal("[MNERA] Unknown or empty market event template: " + id));
             return 0;
@@ -470,7 +481,7 @@ public final class MneraForgeCommand {
         }
         int next = Math.min(maxLv, v.getLevel() + 1);
         v.setLevel(next);
-        MoneteraForgeWorldManager.refreshVillageOrders(level, data, v, src.getServer().overworld().getDayTime());
+        MoneteraForgeWorldManager.refreshVillageOrders(level, data, v, src.getServer().overworld().getGameTime());
         data.syncMacroAccountTotals();
         data.setDirty();
         ForgeCompat.sendSuccess(src, Component.literal("[MNERA] Upgraded " + v.getVillageName() + " to Lv." + next), true);
@@ -488,7 +499,7 @@ public final class MneraForgeCommand {
             return 0;
         }
         VillageRecord v = vOpt.get();
-        MoneteraForgeWorldManager.refreshVillageOrders(level, data, v, src.getServer().overworld().getDayTime());
+        MoneteraForgeWorldManager.refreshVillageOrders(level, data, v, src.getServer().overworld().getGameTime());
         data.setDirty();
         ForgeCompat.sendSuccess(src, Component.literal(
                 "[MNERA] Refreshed trade orders for " + v.getVillageName()
@@ -579,5 +590,28 @@ public final class MneraForgeCommand {
         }
         src.sendFailure(res.toComponent());
         return 0;
+    }
+
+    private static int auditGoods(CommandSourceStack src, int page) {
+        for (String line : MneraRuntimeData.diagnostics().auditPage(page)) {
+            ForgeCompat.sendSuccess(src, Component.literal(line), false);
+        }
+        return 1;
+    }
+
+    private static int inspectGoods(CommandSourceStack src, String query) {
+        ServerLevel level = src.getLevel();
+        MoneteraForgeSavedData data = MoneteraForgeSavedData.get(src.getServer());
+        VillageRecord v = data.findNearestVillage(level.dimension().location().toString(),
+                resolveSourcePos(src), VILLAGE_SEARCH_RADIUS).orElse(null);
+        boolean partnered = v != null && v.isPartnered();
+        var rows = MneraRuntimeData.diagnostics().inspect(query, v,
+                partnered ? data.resolveVillageOwnerTier(v) : IndustrialTier.TIER_0,
+                partnered ? data.resolveVillageOwnerMilestones(v) : java.util.Set.of(),
+                SeasonSoftBridge.currentSeason(level), data.economy(), MneraRuntimeData.config(), level.getGameTime());
+        for (String line : rows) {
+            ForgeCompat.sendSuccess(src, Component.literal(line), false);
+        }
+        return 1;
     }
 }

@@ -192,7 +192,7 @@ final class CommonTagCompatTest {
                     tagSpec -> "#ingots/tin".equals(tagSpec) ? Optional.of("mekanism:ingot_tin") : Optional.empty(),
                     VillageEmploymentStats.EMPTY, WorkplaceCatalog.createDefault(), new Random(seed));
             for (DemandGenerator.GeneratedOrder go : demand.buyOrders()) {
-                if (!go.optionalTag().isBlank()) {
+                if (go.optionalTag() != null && !go.optionalTag().isBlank()) {
                     sawTagOnOrder = true;
                     VillageTradeOrder order = new VillageTradeOrder(
                             "ord_test", OrderSide.VILLAGE_BUYS, go.itemId(), go.goodId(), "",

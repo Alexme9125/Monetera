@@ -44,6 +44,9 @@ public final class TradeGood {
     private final boolean buyableByVillage;
     private final int baseMinQty;
     private final int baseMaxQty;
+    private final boolean longTerm;
+    private final boolean interchangeable;
+    private final int weeklyLimit;
     private final String optionalEnchantmentSpec;
 
     private TradeGood(Builder b) {
@@ -64,7 +67,8 @@ public final class TradeGood {
         }
         this.id = b.id.trim();
         this.itemId = b.itemId.trim().toLowerCase(Locale.ROOT);
-        this.optionalTag = (b.optionalTag == null || b.optionalTag.isBlank()) ? null : b.optionalTag.trim().toLowerCase(Locale.ROOT);
+        this.interchangeable = b.interchangeable;
+        this.optionalTag = (!interchangeable || b.optionalTag == null || b.optionalTag.isBlank()) ? null : b.optionalTag.trim().toLowerCase(Locale.ROOT);
         this.requiredModId = (b.requiredModId == null || b.requiredModId.isBlank()) ? null : b.requiredModId.trim().toLowerCase(Locale.ROOT);
         if (b.categoryId != null && !b.categoryId.isBlank()) {
             CategorySpec resolved = GoodsCategoryRegistry.global().resolveOrCreateFallback(b.categoryId);
@@ -126,9 +130,26 @@ public final class TradeGood {
         this.buyableByVillage = b.buyableByVillage;
         this.baseMinQty = b.baseMinQty;
         this.baseMaxQty = b.baseMaxQty;
+        this.longTerm = b.longTerm;
+        this.weeklyLimit = b.weeklyLimit;
         this.optionalEnchantmentSpec = (b.optionalEnchantmentSpec == null || b.optionalEnchantmentSpec.isBlank())
                 ? null
                 : b.optionalEnchantmentSpec.trim();
+    }
+
+    /** Allows explicit or inferred delivery tags. False enforces an exact item ID. */
+    public boolean interchangeable() {
+        return interchangeable;
+    }
+
+    /** Whether this staple may also be selected for a long-term contract. */
+    public boolean longTerm() {
+        return longTerm;
+    }
+
+    /** Maximum final units per village week after every quantity multiplier. */
+    public int weeklyLimit() {
+        return weeklyLimit;
     }
 
     /**
@@ -398,23 +419,12 @@ public final class TradeGood {
      * @return updated {@link TradeGood}
      */
     public TradeGood withHarvestSeasons(Collection<Season> newSeasons) {
-        return new Builder(id, itemId, categoryId, basePrice)
-                .legacyCategory(category)
-                .optionalTag(optionalTag)
-                .requiredModId(requiredModId)
-                .levelRange(minLevel, maxLevel)
-                .industrialTier(industrialTierRequired)
-                .requiredMilestone(requiredMilestoneId)
-                .harvestSeasons(newSeasons)
-                .biomeAffinities(biomeAffinities)
-                .biomeExclusive(biomeExclusive)
-                .demandBiomes(demandBiomes)
-                .demandSeasons(demandSeasons)
-                .sellable(sellableByVillage)
-                .buyable(buyableByVillage)
-                .quantityRange(baseMinQty, baseMaxQty)
-                .enchantmentSpec(optionalEnchantmentSpec)
-                .build();
+        return copy(itemId).harvestSeasons(newSeasons).build();
+    }
+
+    /** Applies a resolved registry tag only to this draw, leaving the saved catalog unchanged. */
+    public TradeGood withDeliveryTag(String tag) {
+        return copy(itemId).optionalTag(tag).build();
     }
 
     /**
@@ -425,7 +435,12 @@ public final class TradeGood {
      * @return updated {@link TradeGood}
      */
     public TradeGood withItemId(String resolvedItemId) {
+        return copy(resolvedItemId).build();
+    }
+
+    private Builder copy(String resolvedItemId) {
         return new Builder(id, resolvedItemId, categoryId, basePrice)
+                .interchangeable(interchangeable)
                 .legacyCategory(category)
                 .optionalTag(optionalTag)
                 .requiredModId(requiredModId)
@@ -439,9 +454,10 @@ public final class TradeGood {
                 .demandSeasons(demandSeasons)
                 .sellable(sellableByVillage)
                 .buyable(buyableByVillage)
+                .longTerm(longTerm)
+                .weeklyLimit(weeklyLimit)
                 .quantityRange(baseMinQty, baseMaxQty)
-                .enchantmentSpec(optionalEnchantmentSpec)
-                .build();
+                .enchantmentSpec(optionalEnchantmentSpec);
     }
 
     /**
@@ -452,6 +468,13 @@ public final class TradeGood {
     public Map<String, Object> toDataMap() {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", id);
+        if (!interchangeable) map.put("interchangeable", false);
+        if (longTerm) {
+            map.put("longTerm", true);
+        }
+        if (weeklyLimit != Integer.MAX_VALUE) {
+            map.put("weeklyLimit", weeklyLimit);
+        }
         map.put("itemId", itemId);
         if (optionalTag != null) {
             map.put("optionalTag", optionalTag);
@@ -512,7 +535,7 @@ public final class TradeGood {
      * @return parsed {@link TradeGood}
      */
     public static TradeGood fromDataMap(Map<String, Object> map) {
-        Objects.requireNonNull(map, "TradeGood map must not be null");
+        map = GoodsInput.expand(Objects.requireNonNull(map, "TradeGood map must not be null"));
         String itemId = JsonLite.getString(map, "itemId", JsonLite.getString(map, "item", null));
         String id = JsonLite.getString(map, "id", itemId);
         if (id == null || id.isBlank() || itemId == null || itemId.isBlank()) {
@@ -589,6 +612,9 @@ public final class TradeGood {
                 .demandSeasons(demandSeasons)
                 .sellable(sellable)
                 .buyable(buyable)
+                .interchangeable(JsonLite.getBoolean(map, "interchangeable", true))
+                .longTerm(JsonLite.getBoolean(map, "longTerm", false))
+                .weeklyLimit(JsonLite.getInt(map, "weeklyLimit", Integer.MAX_VALUE))
                 .quantityRange(minQty, maxQty)
                 .enchantmentSpec(ench)
                 .build();
@@ -611,6 +637,9 @@ public final class TradeGood {
                 && buyableByVillage == that.buyableByVillage
                 && baseMinQty == that.baseMinQty
                 && baseMaxQty == that.baseMaxQty
+                && interchangeable == that.interchangeable
+                && longTerm == that.longTerm
+                && weeklyLimit == that.weeklyLimit
                 && id.equals(that.id)
                 && itemId.equals(that.itemId)
                 && Objects.equals(optionalTag, that.optionalTag)
@@ -631,7 +660,7 @@ public final class TradeGood {
         return Objects.hash(id, itemId, optionalTag, requiredModId, category, categoryId, basePrice,
                 minLevel, maxLevel, industrialTierRequired, requiredMilestoneId, harvestSeasons, biomeAffinities,
                 biomeExclusive, demandBiomes, demandSeasons,
-                sellableByVillage, buyableByVillage, baseMinQty, baseMaxQty, optionalEnchantmentSpec);
+                sellableByVillage, buyableByVillage, baseMinQty, baseMaxQty, longTerm, interchangeable, weeklyLimit, optionalEnchantmentSpec);
     }
 
     @Override
@@ -663,6 +692,28 @@ public final class TradeGood {
         private boolean buyableByVillage = false;
         private int baseMinQty = 4;
         private int baseMaxQty = 16;
+        private boolean longTerm;
+        private boolean interchangeable = true;
+
+        /** Enables or disables tag substitution for this entry. */
+        public Builder interchangeable(boolean value) {
+            interchangeable = value;
+            return this;
+        }
+
+        private int weeklyLimit = Integer.MAX_VALUE;
+
+        /** Marks a base commodity as a contract candidate. */
+        public Builder longTerm(boolean eligible) {
+            longTerm = eligible;
+            return this;
+        }
+
+        /** Sets the hard ceiling for this good after weekly scaling. */
+        public Builder weeklyLimit(int limit) {
+            weeklyLimit = Math.max(1, limit);
+            return this;
+        }
         private String optionalEnchantmentSpec;
 
         Builder(String id, String itemId, GoodsCategory category, long basePrice) {
