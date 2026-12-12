@@ -47,7 +47,7 @@ Pick the JAR that matches your Minecraft version and mod loader, then drop it in
 
 Monetera detects optional companion mods at startup and ignores any you do not install.
 
-- Era ecosystem companions: [Machinera (`mhera` v3.2.5+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/spectrum527/Advera), [Transitera (`trera`)](https://github.com/spectrum527/Transitera), [Wikiera (`wikiera`)](https://github.com/spectrum527/Wikiera)
+- Era ecosystem companions: [Machinera (`mhera` v3.2.5+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/spectrum527/Advera), [Transitera (`trera`)](https://github.com/spectrum527/Transitera), [Cultivera (`cvera`)](https://github.com/spectrum527/Cultivera), [Wikiera (`wikiera`)](https://github.com/spectrum527/Wikiera)
 - Seasons and farming: Serene Seasons, Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery
 - HUD and recipe viewers: The One Probe, Jade, WTHIT, JEI, EMI
 
@@ -117,7 +117,9 @@ The Consumer Price Index (CPI) updates weekly. Existing money can lift the long-
 
 The Hub and Comm Terminal adapt to the available screen space. Hover over the 48-point market chart for earlier readings. The panel shows the latest weekly change, net issuance and player trade balance across all villages. A positive balance means players earned more from deliveries than they spent on purchases.
 
-When Serene Seasons or Ecliptic Seasons is installed, farming villages sell in-season harvests at `0.75x` price and double volume. Once a crop goes out of season, especially in winter, villages stop selling it and post `1.45x` to `1.75x` buy orders instead, so you can stockpile harvests and sell them in the off-season. Farmer's Delight, Kaleidoscope Cookery, and Machinera crops and dishes join the catalog automatically when those mods are present.
+With Serene Seasons or Ecliptic Seasons, the harvest season multiplies the village sale price by `0.75` and the quantity by `1.5` before weekly limits. Out of season, villages stop selling the crop and can offer a premium to buy it. Farmer's Delight, Kaleidoscope Cookery and Machinera add their own goods when installed.
+
+The current source adds 16 Cultivera products without requiring Farmer's Delight. Villages at levels 1–6 can sell corn and sorghum, while those at levels 7–10 can buy them. Flax Fiber can appear in long-term contracts. Levels 5–7 buy Standard Wheat Beer and levels 8–10 buy Premium Red Wine. Only the listed grade counts. The village keeps the packaging. You can check the source and limits with `/mnera goods inspect cvera:corn`.
 
 #### Village revenue and employment
 

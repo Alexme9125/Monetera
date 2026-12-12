@@ -51,6 +51,8 @@ BANNED_ADVERTISING_PHRASES = (
 OPTIONAL_MOD_BYTECODE_PREFIXES = (
     b"com/machinera/mhera",
     b"com.machinera.mhera",
+    b"com/cultivera/cvera",
+    b"com.cultivera.cvera",
     b"mezz/jei",
     b"mezz.jei",
     b"snownee/jade",
@@ -169,7 +171,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             if "[[mixins]]" in toml_text:
                 issues.append(f"[{name}] Forbidden [[mixins]] section found in {mods_toml_path}")
             # Verify optional mods are NEVER marked mandatory/required
-            for opt_mod in ("mhera", "ecera", "trera", "avera", "cpera", "wikiera"):
+            for opt_mod in ("mhera", "ecera", "trera", "avera", "cpera", "wikiera", "cvera"):
                 pattern = re.compile(
                     rf'modId\s*=\s*"{opt_mod}".*?(?:mandatory\s*=\s*true|type\s*=\s*"required")',
                     re.DOTALL,
@@ -179,6 +181,8 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                         issues.append(f"[{name}] Optional mod '{opt_mod}' marked REQUIRED/mandatory in {mods_toml_path}!")
             if 'modId="ecera"' not in toml_text and 'modId = "ecera"' not in toml_text:
                 issues.append(f"[{name}] Optional mod 'ecera' missing from {mods_toml_path}")
+            if 'modId="cvera"' not in toml_text and 'modId = "cvera"' not in toml_text:
+                issues.append(f"[{name}] Optional mod 'cvera' missing from {mods_toml_path}")
             # Verify mhera optional dependency specifies >= 3.0.0
             mhera_dep_blocks = [
                 block for block in toml_text.split("[[dependencies")
@@ -397,6 +401,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             "com/monetera/mnera/core/catalog.json",
             "data/mnera/goods/farmers_delight.json",
             "data/mnera/goods/kaleidoscope_cookery.json",
+            "data/mnera/goods/cvera.json",
             "data/mnera/seasons/harvest_seasons.json",
             "data/mnera/levels/village_levels.json",
             "data/mnera/workplaces/vanilla_workplaces.json",

@@ -301,7 +301,7 @@ final class VillageProjectsTest {
 
     @Test
     void catalogVariantsAndCapsAndRandomQuotesRespectMintFloor() {
-        assertEquals(226, catalog.allGoods().size());
+        assertEquals(244, catalog.allGoods().size());
         var full = GoodsCatalog.createDefault(mod -> true);
         assertEquals(12, full.getById("mnera:golden_carrot").orElseThrow().basePrice());
         assertEquals(26, catalog.getById("mnera:golden_carrot").orElseThrow().basePrice());
@@ -316,6 +316,7 @@ final class VillageProjectsTest {
         assertTrue(full.getAvailableGoods(id -> true, "avera"::equals).stream()
                 .noneMatch(g -> g.itemId().endsWith("_seal")));
         assertEquals(7, full.allGoods().stream().filter(g -> "trera".equals(g.requiredModId())).count());
+        assertEquals(18, full.allGoods().stream().filter(g -> "cvera".equals(g.requiredModId())).count());
 
         GoodsCatalog sample = new GoodsCatalog();
         TradeGood iridium = catalog.getById("mnera:ecera_iridium_ingot").orElseThrow();

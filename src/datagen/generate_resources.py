@@ -259,6 +259,7 @@ def _good(
     long_term: bool = False,
     weekly_limit: int | None = None,
     when_loaded: dict | None = None,
+    interchangeable: bool = True,
 ) -> dict:
     entry: dict = {
         "id": gid,
@@ -266,6 +267,8 @@ def _good(
     }
     if optional_tag:
         entry["optionalTag"] = optional_tag
+    if not interchangeable:
+        entry["interchangeable"] = False
     if required_mod:
         entry["requiredModId"] = required_mod
     entry.update(
@@ -590,6 +593,66 @@ GOODS_KALEIDOSCOPE_COOKERY = {
     ],
 }
 
+def _cultivera_product(
+    path: str, price: int, first: int, last: int, quantity: tuple[int, int], limit: int,
+    biomes: list[str], season: str | None, *, category: str = "FOOD_BASIC",
+    tier: str = "TIER_1", long_term: bool = False,
+) -> dict:
+    # The packaging, ingredient namespace and wine grade are part of the item ID.
+    return _good(
+        "mnera:cvera_" + path.replace("/", "_"), "cvera:" + path, category, price,
+        first, last, False, True, *quantity, tier=tier, required_mod="cvera",
+        demand_biomes=biomes, demand_seasons=[season] if season else None,
+        long_term=long_term, weekly_limit=limit, interchangeable=False,
+    )
+
+
+CVERA_HARVEST = {
+    "cvera:corn": ["SUMMER", "AUTUMN"],
+    "cvera:sorghum": ["SUMMER", "AUTUMN"],
+    "cvera:grape": ["AUTUMN"],
+    "cvera:hops": ["SUMMER", "AUTUMN"],
+    "cvera:flax": ["SPRING", "SUMMER"],
+}
+
+GOODS_CVERA = {
+    "_comment": "Cultivera crops, textiles and packaged foods. No kitchen add-on required.",
+    "goods": [
+        # Infer crop tags only after the actual item is found. An explicit tag would
+        # activate a substitute even on servers without Cultivera.
+        _good("mnera:cvera_corn", "cvera:corn", "AGRICULTURE", 3, 1, 6, True, False, 2, 6,
+              seasons=CVERA_HARVEST["cvera:corn"], biomes=["plains"], required_mod="cvera", weekly_limit=24),
+        _good("mnera:cvera_sorghum", "cvera:sorghum", "AGRICULTURE", 3, 1, 6, True, False, 2, 6,
+              seasons=CVERA_HARVEST["cvera:sorghum"], biomes=["savanna"], required_mod="cvera", weekly_limit=24),
+        _good("mnera:cvera_grape", "cvera:grape", "AGRICULTURE", 5, 2, 6, True, False, 1, 4,
+              seasons=CVERA_HARVEST["cvera:grape"], biomes=["plains", "taiga"], required_mod="cvera", weekly_limit=16),
+        _good("mnera:cvera_hops", "cvera:hops", "AGRICULTURE", 4, 2, 6, True, False, 1, 3,
+              seasons=CVERA_HARVEST["cvera:hops"], biomes=["swamp"], required_mod="cvera", weekly_limit=12),
+        _good("mnera:cvera_flax", "cvera:flax", "AGRICULTURE", 2, 1, 6, True, False, 2, 6,
+              seasons=CVERA_HARVEST["cvera:flax"], biomes=["plains"], required_mod="cvera", weekly_limit=24),
+        *[
+            _good(f"mnera:cvera_{grain}_demand", f"cvera:{grain}", "AGRICULTURE", 4, 7, 10,
+                  False, True, 1, 2, seasons=CVERA_HARVEST[f"cvera:{grain}"],
+                  demand_biomes=["desert", "snowy"], required_mod="cvera", weekly_limit=16)
+            for grain in ("corn", "sorghum")
+        ],
+        _cultivera_product("flax_fiber", 1, 1, 6, (4, 8), 32, ["taiga", "snowy"], None,
+                           category="TEXTILE", tier="TIER_0", long_term=True),
+        _cultivera_product("roasted_corn", 6, 2, 6, (2, 4), 16, ["desert", "savanna"], "WINTER", tier="TIER_0"),
+        _cultivera_product("sorghum_flatbread", 8, 4, 7, (1, 3), 12, ["desert", "taiga"], "WINTER"),
+        _cultivera_product("bowl/corn_porridge", 7, 4, 6, (1, 3), 12, ["snowy", "taiga"], "WINTER"),
+        _cultivera_product("bowl/sorghum_porridge", 7, 4, 6, (1, 3), 12, ["snowy", "taiga"], "WINTER"),
+        _cultivera_product("bottle/juice/cvera/grape", 16, 5, 8, (1, 3), 8, ["desert", "savanna"], "SUMMER"),
+        _cultivera_product("bottle/sauce/minecraft/apple", 10, 5, 7, (1, 3), 8, ["plains", "taiga"], "WINTER"),
+        _cultivera_product("can/cvera/roasted_corn", 10, 5, 8, (1, 3), 12, ["desert", "snowy"], "WINTER"),
+        _cultivera_product("can/minecraft/cooked_beef", 18, 7, 10, (1, 3), 8, ["snowy", "taiga"], "WINTER",
+                           category="FOOD_FINE"),
+        _cultivera_product("bottle/wine/wheat_beer/young", 9, 5, 7, (1, 2), 6, ["plains", "savanna"], "SUMMER"),
+        _cultivera_product("bottle/wine/red_wine/aged", 13, 8, 10, (1, 2), 4, ["plains", "taiga"], "AUTUMN",
+                           category="FOOD_FINE"),
+    ],
+}
+
 HARVEST_SEASONS = {
     "_comment": "Canonical crop harvest seasons for Serene Seasons / Ecliptic Seasons arbitrage (DESIGN.md Section 8.3).",
     "seasons": {
@@ -628,6 +691,7 @@ HARVEST_SEASONS = {
         "kaleidoscope_cookery:rice": ["SUMMER", "AUTUMN"],
         "kaleidoscope_cookery:wild_rice": ["SUMMER", "AUTUMN"],
         "kaleidoscope_cookery:tea_leaf": ["SPRING", "SUMMER"],
+        **CVERA_HARVEST,
     },
 }
 
@@ -1081,6 +1145,7 @@ def generate(target: str, destination: Path) -> int:
         data("goods/trera", GOODS_TRERA)
         data("goods/farmers_delight", GOODS_FARMERS_DELIGHT)
         data("goods/kaleidoscope_cookery", GOODS_KALEIDOSCOPE_COOKERY)
+        data("goods/cvera", GOODS_CVERA)
 
         data("seasons/harvest_seasons", HARVEST_SEASONS)
         data("levels/village_levels", VILLAGE_LEVELS)
@@ -1149,7 +1214,7 @@ def main():
     args = parser.parse_args()
     if args.catalog:
         groups = [GOODS_VANILLA, GOODS_MHERA, GOODS_ECERA, GOODS_TRERA,
-                  GOODS_AVERA, GOODS_FARMERS_DELIGHT, GOODS_KALEIDOSCOPE_COOKERY]
+                  GOODS_AVERA, GOODS_FARMERS_DELIGHT, GOODS_KALEIDOSCOPE_COOKERY, GOODS_CVERA]
         goods = [good for group in groups for good in group["goods"]]
         if len({g["id"] for g in goods}) != len(goods):
             raise ValueError("Duplicate trade good ID")

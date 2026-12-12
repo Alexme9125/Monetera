@@ -49,6 +49,13 @@ ordering="NONE"
 side="BOTH"
 
 [[dependencies.mnera]]
+modId="cvera"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.mnera]]
 modId="sereneseasons"
 mandatory=false
 versionRange="[0,)"

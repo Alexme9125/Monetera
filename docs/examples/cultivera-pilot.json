@@ -1,0 +1,394 @@
+{
+  "replace": false,
+  "goods": [
+    {
+      "id": "mnera:cvera_corn",
+      "item": "cvera:corn",
+      "requiredModId": "cvera",
+      "category": "AGRICULTURE",
+      "direction": "sell",
+      "price": 3,
+      "minLevel": 1,
+      "maxLevel": 6,
+      "industrialTier": 0,
+      "minQty": 2,
+      "maxQty": 6,
+      "weeklyLimit": 24,
+      "biomeAffinities": [
+        "plains"
+      ],
+      "harvestSeasons": [
+        "SUMMER",
+        "AUTUMN"
+      ]
+    },
+    {
+      "id": "mnera:cvera_sorghum",
+      "item": "cvera:sorghum",
+      "requiredModId": "cvera",
+      "category": "AGRICULTURE",
+      "direction": "sell",
+      "price": 3,
+      "minLevel": 1,
+      "maxLevel": 6,
+      "industrialTier": 0,
+      "minQty": 2,
+      "maxQty": 6,
+      "weeklyLimit": 24,
+      "biomeAffinities": [
+        "savanna"
+      ],
+      "harvestSeasons": [
+        "SUMMER",
+        "AUTUMN"
+      ]
+    },
+    {
+      "id": "mnera:cvera_grape",
+      "item": "cvera:grape",
+      "requiredModId": "cvera",
+      "category": "AGRICULTURE",
+      "direction": "sell",
+      "price": 5,
+      "minLevel": 2,
+      "maxLevel": 6,
+      "industrialTier": 0,
+      "minQty": 1,
+      "maxQty": 4,
+      "weeklyLimit": 16,
+      "biomeAffinities": [
+        "plains",
+        "taiga"
+      ],
+      "harvestSeasons": [
+        "AUTUMN"
+      ]
+    },
+    {
+      "id": "mnera:cvera_hops",
+      "item": "cvera:hops",
+      "requiredModId": "cvera",
+      "category": "AGRICULTURE",
+      "direction": "sell",
+      "price": 4,
+      "minLevel": 2,
+      "maxLevel": 6,
+      "industrialTier": 0,
+      "minQty": 1,
+      "maxQty": 3,
+      "weeklyLimit": 12,
+      "biomeAffinities": [
+        "swamp"
+      ],
+      "harvestSeasons": [
+        "SUMMER",
+        "AUTUMN"
+      ]
+    },
+    {
+      "id": "mnera:cvera_flax",
+      "item": "cvera:flax",
+      "requiredModId": "cvera",
+      "category": "AGRICULTURE",
+      "direction": "sell",
+      "price": 2,
+      "minLevel": 1,
+      "maxLevel": 6,
+      "industrialTier": 0,
+      "minQty": 2,
+      "maxQty": 6,
+      "weeklyLimit": 24,
+      "biomeAffinities": [
+        "plains"
+      ],
+      "harvestSeasons": [
+        "SPRING",
+        "SUMMER"
+      ]
+    },
+    {
+      "id": "mnera:cvera_corn_demand",
+      "item": "cvera:corn",
+      "requiredModId": "cvera",
+      "category": "AGRICULTURE",
+      "direction": "buy",
+      "price": 4,
+      "minLevel": 7,
+      "maxLevel": 10,
+      "industrialTier": 0,
+      "minQty": 1,
+      "maxQty": 2,
+      "weeklyLimit": 16,
+      "demandBiomes": [
+        "desert",
+        "snowy"
+      ],
+      "harvestSeasons": [
+        "SUMMER",
+        "AUTUMN"
+      ]
+    },
+    {
+      "id": "mnera:cvera_sorghum_demand",
+      "item": "cvera:sorghum",
+      "requiredModId": "cvera",
+      "category": "AGRICULTURE",
+      "direction": "buy",
+      "price": 4,
+      "minLevel": 7,
+      "maxLevel": 10,
+      "industrialTier": 0,
+      "minQty": 1,
+      "maxQty": 2,
+      "weeklyLimit": 16,
+      "demandBiomes": [
+        "desert",
+        "snowy"
+      ],
+      "harvestSeasons": [
+        "SUMMER",
+        "AUTUMN"
+      ]
+    },
+    {
+      "id": "mnera:cvera_flax_fiber",
+      "item": "cvera:flax_fiber",
+      "requiredModId": "cvera",
+      "category": "TEXTILE",
+      "direction": "buy",
+      "price": 1,
+      "minLevel": 1,
+      "maxLevel": 6,
+      "industrialTier": 0,
+      "minQty": 4,
+      "maxQty": 8,
+      "weeklyLimit": 32,
+      "demandBiomes": [
+        "taiga",
+        "snowy"
+      ],
+      "longTerm": true,
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_roasted_corn",
+      "item": "cvera:roasted_corn",
+      "requiredModId": "cvera",
+      "category": "FOOD_BASIC",
+      "direction": "buy",
+      "price": 6,
+      "minLevel": 2,
+      "maxLevel": 6,
+      "industrialTier": 0,
+      "minQty": 2,
+      "maxQty": 4,
+      "weeklyLimit": 16,
+      "demandBiomes": [
+        "desert",
+        "savanna"
+      ],
+      "demandSeasons": [
+        "WINTER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_sorghum_flatbread",
+      "item": "cvera:sorghum_flatbread",
+      "requiredModId": "cvera",
+      "category": "FOOD_BASIC",
+      "direction": "buy",
+      "price": 8,
+      "minLevel": 4,
+      "maxLevel": 7,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 3,
+      "weeklyLimit": 12,
+      "demandBiomes": [
+        "desert",
+        "taiga"
+      ],
+      "demandSeasons": [
+        "WINTER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_bowl_corn_porridge",
+      "item": "cvera:bowl/corn_porridge",
+      "requiredModId": "cvera",
+      "category": "FOOD_BASIC",
+      "direction": "buy",
+      "price": 7,
+      "minLevel": 4,
+      "maxLevel": 6,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 3,
+      "weeklyLimit": 12,
+      "demandBiomes": [
+        "snowy",
+        "taiga"
+      ],
+      "demandSeasons": [
+        "WINTER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_bowl_sorghum_porridge",
+      "item": "cvera:bowl/sorghum_porridge",
+      "requiredModId": "cvera",
+      "category": "FOOD_BASIC",
+      "direction": "buy",
+      "price": 7,
+      "minLevel": 4,
+      "maxLevel": 6,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 3,
+      "weeklyLimit": 12,
+      "demandBiomes": [
+        "snowy",
+        "taiga"
+      ],
+      "demandSeasons": [
+        "WINTER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_bottle_juice_cvera_grape",
+      "item": "cvera:bottle/juice/cvera/grape",
+      "requiredModId": "cvera",
+      "category": "FOOD_BASIC",
+      "direction": "buy",
+      "price": 16,
+      "minLevel": 5,
+      "maxLevel": 8,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 3,
+      "weeklyLimit": 8,
+      "demandBiomes": [
+        "desert",
+        "savanna"
+      ],
+      "demandSeasons": [
+        "SUMMER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_bottle_sauce_minecraft_apple",
+      "item": "cvera:bottle/sauce/minecraft/apple",
+      "requiredModId": "cvera",
+      "category": "FOOD_BASIC",
+      "direction": "buy",
+      "price": 10,
+      "minLevel": 5,
+      "maxLevel": 7,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 3,
+      "weeklyLimit": 8,
+      "demandBiomes": [
+        "plains",
+        "taiga"
+      ],
+      "demandSeasons": [
+        "WINTER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_can_cvera_roasted_corn",
+      "item": "cvera:can/cvera/roasted_corn",
+      "requiredModId": "cvera",
+      "category": "FOOD_BASIC",
+      "direction": "buy",
+      "price": 10,
+      "minLevel": 5,
+      "maxLevel": 8,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 3,
+      "weeklyLimit": 12,
+      "demandBiomes": [
+        "desert",
+        "snowy"
+      ],
+      "demandSeasons": [
+        "WINTER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_can_minecraft_cooked_beef",
+      "item": "cvera:can/minecraft/cooked_beef",
+      "requiredModId": "cvera",
+      "category": "FOOD_FINE",
+      "direction": "buy",
+      "price": 18,
+      "minLevel": 7,
+      "maxLevel": 10,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 3,
+      "weeklyLimit": 8,
+      "demandBiomes": [
+        "snowy",
+        "taiga"
+      ],
+      "demandSeasons": [
+        "WINTER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_bottle_wine_wheat_beer_young",
+      "item": "cvera:bottle/wine/wheat_beer/young",
+      "requiredModId": "cvera",
+      "category": "FOOD_BASIC",
+      "direction": "buy",
+      "price": 9,
+      "minLevel": 5,
+      "maxLevel": 7,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 2,
+      "weeklyLimit": 6,
+      "demandBiomes": [
+        "plains",
+        "savanna"
+      ],
+      "demandSeasons": [
+        "SUMMER"
+      ],
+      "interchangeable": false
+    },
+    {
+      "id": "mnera:cvera_bottle_wine_red_wine_aged",
+      "item": "cvera:bottle/wine/red_wine/aged",
+      "requiredModId": "cvera",
+      "category": "FOOD_FINE",
+      "direction": "buy",
+      "price": 13,
+      "minLevel": 8,
+      "maxLevel": 10,
+      "industrialTier": 1,
+      "minQty": 1,
+      "maxQty": 2,
+      "weeklyLimit": 4,
+      "demandBiomes": [
+        "plains",
+        "taiga"
+      ],
+      "demandSeasons": [
+        "AUTUMN"
+      ],
+      "interchangeable": false
+    }
+  ]
+}

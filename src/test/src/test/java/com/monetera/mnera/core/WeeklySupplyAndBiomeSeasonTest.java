@@ -530,12 +530,31 @@ class WeeklySupplyAndBiomeSeasonTest {
         try (Stream<Path> s = Files.list(goodsDir)) {
             jsonFiles = s.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
         }
-        assertEquals(7, jsonFiles.size(), "Expected all generated goods files including Transitera");
+        assertEquals(List.of("avera.json", "cvera.json", "ecera.json", "farmers_delight.json",
+                        "kaleidoscope_cookery.json", "mhera.json", "trera.json", "vanilla.json"),
+                jsonFiles.stream().map(path -> path.getFileName().toString()).toList());
 
         for (Path jsonFile : jsonFiles) {
             String text = Files.readString(jsonFile, StandardCharsets.UTF_8);
             mergedOnDefaults.mergeFromJson(text);
             datapackOnly.mergeFromJson(text);
+        }
+
+        // Compare normalized definitions, since the editor exports shorter field names.
+        var example = new GoodsCatalog();
+        example.mergeFromJson(Files.readString(repoRoot.resolve("docs/examples/cultivera-pilot.json")));
+        var cultivera = new GoodsCatalog();
+        cultivera.mergeFromJson(Files.readString(goodsDir.resolve("cvera.json")));
+        assertEquals(Set.copyOf(example.allGoods()), Set.copyOf(cultivera.allGoods()));
+        var seasons = JsonLite.parseObject(Files.readString(outputDir.resolve("data/mnera/seasons/harvest_seasons.json")));
+        var harvest = JsonLite.asObject(seasons.get("seasons"));
+        for (var good : cultivera.allGoods()) {
+            if (good.category() == GoodsCategory.AGRICULTURE) {
+                assertEquals(good.harvestSeasons().stream().map(Season::name).toList(),
+                        JsonLite.getStringList(harvest, good.itemId()), good.id());
+            } else {
+                assertFalse(harvest.containsKey(good.itemId()), good.id());
+            }
         }
 
         // Exact 1:1 parity for all GoodsCatalog.createDefault() entries (including biomeExclusive, demandBiomes,
@@ -554,8 +573,7 @@ class WeeklySupplyAndBiomeSeasonTest {
         // Optional ecosystem expansion goods must be silently filtered when those optional mods are absent
         List<TradeGood> vanillaOnlyAvailable = datapackOnly.getAvailableGoods(
                 id -> id.startsWith("minecraft:"), mod -> false);
-        assertTrue(vanillaOnlyAvailable.stream().noneMatch(g ->
-                g.itemId().startsWith("avera:") || g.itemId().startsWith("ecera:") || g.itemId().startsWith("mhera:")),
+        assertTrue(vanillaOnlyAvailable.stream().allMatch(g -> g.itemId().startsWith("minecraft:")),
                 "Optional ecosystem goods must stay silent when their required mods are absent");
         for (Map.Entry<String, TradeGood> e : expectedById.entrySet()) {
             assertEquals(e.getValue(), datapackById.get(e.getKey()),

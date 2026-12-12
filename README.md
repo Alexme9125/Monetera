@@ -43,7 +43,7 @@
 
 所有联动模组都按需安装，未安装时自动跳过，不会影响启动。
 
-- **纪元生态联动**：[机电纪元（`mhera` v3.2.5+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
+- **纪元生态联动**：[机电纪元（`mhera` v3.2.5+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[农厨纪元（`cvera`）](https://github.com/spectrum527/Cultivera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
 - **季节与农业**：静谧四季（Serene Seasons）、节气（Ecliptic Seasons）、农夫乐事（Farmer's Delight）、森罗物语：厨房（Kaleidoscope Cookery）
 - **界面与配方查询**：The One Probe、Jade、WTHIT、JEI、EMI
 
@@ -121,7 +121,9 @@
 
 #### 季节套利与农业联动
 
-安装静谧四季或节气后，农业村庄在丰收季会以 `0.75` 倍低价和双倍数量大量出售当季作物；进入反季或冬季后，村里停售这些作物，转而挂出 `1.45` 到 `1.75` 倍的高价收购单，你可以趁丰收囤仓、冬季出货赚差价。安装农夫乐事、森罗物语：厨房或机电纪元后，对应农作物、树脂与料理会自动进入目录，未安装的模组自动忽略。
+安装静谧四季或节气后，丰收季的村庄作物售价乘以 `0.75`，供货量乘以 `1.5`，再受每周上限约束。反季时村庄停售该作物，也可能加价收购。安装农夫乐事、森罗物语：厨房或机电纪元后，对应的农作物、树脂与料理会自动进入目录。
+
+当前源码支持[农厨纪元的 16 种商品](docs/CULTIVERA_TRADE_PLAN.zh-CN.md)，无需农夫乐事。1–6 级村庄可出售玉米和高粱，7–10 级村庄可收购这两种粮食，亚麻纤维可签长期收购合同。5–7 级收标准麦香啤酒，8–10 级收佳品红葡萄酒。酒要按品质交付，瓶、碗和罐随货交出。用 `/mnera goods inspect cvera:corn` 可查商品来源和周限。
 
 #### 村库收支与产业雇佣
 
