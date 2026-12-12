@@ -76,7 +76,7 @@ Craft an Industrial ATM (`mnera:atm_machine`) from iron ingots, glass panes, gol
 
 Every player gets a personal bank account automatically. On multiplayer servers, you can also create a named company account, generate an invite code for teammates, switch your active settlement account between personal and company, send 1:1 transfers to players or companies, and inspect the last `32` transactions.
 
-Next, craft a handheld Commerce Comm Terminal (`mnera:comm_terminal`, capacity `20,000 EU` or `80,000 FE`). Recharge it in the ATM's right-side charging slot. Because the ATM accepts EU, FE, and coal or redstone fuel as a fallback, standalone Vanilla players can always recharge their terminal. With Machinera installed, the terminal also charges inside BatBoxes, CESUs, MFEs, MFSUs, and charge pads.
+Next, craft a handheld Commerce Comm Terminal (`mnera:comm_terminal`, capacity `20,000 EU` or `80,000 FE`). Recharge it in the ATM's right-side charging slot. Because the ATM accepts EU, FE, and coal or redstone fuel as a fallback, standalone Vanilla players can always recharge their terminal. With Machinera installed, the terminal also charges inside storage units and charge pads of any tier.
 
 ### Negotiate with a village mayor
 
