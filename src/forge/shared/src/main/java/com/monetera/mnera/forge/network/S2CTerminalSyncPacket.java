@@ -112,15 +112,9 @@ public final class S2CTerminalSyncPacket {
                         player, v, null, CooperationHubStorage.Zone.INBOUND, 0, "", safeFeedback
                 );
                 for (Map.Entry<String, Integer> e : v.getStorage().getItemSummary(CooperationHubStorage.Zone.INBOUND).entrySet()) {
-                    if (inSum.size() >= 32) {
-                        break;
-                    }
                     inSum.add(new StockEntry(e.getKey(), e.getValue()));
                 }
                 for (Map.Entry<String, Integer> e : v.getStorage().getItemSummary(CooperationHubStorage.Zone.OUTBOUND).entrySet()) {
-                    if (outSum.size() >= 32) {
-                        break;
-                    }
                     outSum.add(new StockEntry(e.getKey(), e.getValue()));
                 }
             }
@@ -187,12 +181,18 @@ public final class S2CTerminalSyncPacket {
             ));
         }
         S2CHubSyncPacket sel = buf.readBoolean() ? S2CHubSyncPacket.decode(buf) : null;
-        int inCount = Math.min(64, buf.readVarInt());
+        int inCount = buf.readVarInt();
+        if (inCount < 0 || inCount > CooperationHubStorage.INBOUND_SLOTS) {
+            throw new IllegalArgumentException("Invalid inbound summary size");
+        }
         List<StockEntry> inSum = new ArrayList<>(inCount);
         for (int i = 0; i < inCount; i++) {
             inSum.add(new StockEntry(buf.readUtf(96), buf.readVarInt()));
         }
-        int outCount = Math.min(64, buf.readVarInt());
+        int outCount = buf.readVarInt();
+        if (outCount < 0 || outCount > CooperationHubStorage.OUTBOUND_SLOTS) {
+            throw new IllegalArgumentException("Invalid outbound summary size");
+        }
         List<StockEntry> outSum = new ArrayList<>(outCount);
         for (int i = 0; i < outCount; i++) {
             outSum.add(new StockEntry(buf.readUtf(96), buf.readVarInt()));

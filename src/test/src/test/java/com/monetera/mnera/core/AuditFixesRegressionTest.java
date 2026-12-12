@@ -168,10 +168,16 @@ final class AuditFixesRegressionTest {
         assertFalse(steel.isSellableByVillage(), "IC2 steel ingot must not be sold by villages (mint arbitrage)");
         assertTrue(steel.isBuyableByVillage());
 
-        // Extreme deflation (huge Q, tiny M) must still respect exact dynamic gross minting floors (C3)
+        // Extreme event pricing must still respect exact dynamic gross minting floors (C3)
         // without IEEE-754 rounding errors (+1 IC) or distorting secondary co-ingredients!
         MacroEconomyEngine deflated = new MacroEconomyEngine(cfg);
         deflated.recordTrade("minecraft:wheat", 100_000, 100L, true);
+        var crash = new com.monetera.mnera.api.market.MacroEventRegistry();
+        crash.triggerEvent(com.monetera.mnera.api.market.MacroMarketEvent.builder("test:crash")
+                .cpiMultiplier(0.1).build());
+        deflated.setMacroEventRegistry(crash);
+        deflated.refreshMarketEvents(0L);
+        assertEquals(0.25, deflated.computeCpi(), 1e-12);
         assertEquals(110L, deflated.computeMintingArbitrageFloor("mhera:alloy"),
                 "mhera:alloy must stay at 110 UC (not polluted to 1,100 UC by iridium+alloy)");
         assertEquals(550L, deflated.computeMintingArbitrageFloor("minecraft:netherite_scrap"));

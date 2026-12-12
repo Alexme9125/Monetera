@@ -99,6 +99,19 @@ public final class MneraQaPlatform {
         player.teleportTo(level, x, y, z, Set.of(), yaw, pitch, false);
     }
 
+    /** Ask vanilla villager navigation to find a route through the actual entrance. */
+    public static boolean canEnterBuilding(ServerLevel level, BlockPos start, BlockPos inside) {
+        Villager walker = (Villager) spawnAdultVillager(
+                level, start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        try {
+            walker.setOnGround(true);
+            var path = walker.getNavigation().createPath(inside, 0);
+            return path != null && path.canReach();
+        } finally {
+            walker.discard();
+        }
+    }
+
     public static Entity spawnAdultVillager(ServerLevel level, double x, double y, double z) {
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE
                 .getOptional(Identifier.withDefaultNamespace("villager"))

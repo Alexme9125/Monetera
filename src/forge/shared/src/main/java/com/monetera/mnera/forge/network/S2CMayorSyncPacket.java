@@ -22,6 +22,7 @@ public final class S2CMayorSyncPacket {
     public final UUID villageId;
     public final String villageName;
     public final String biomeStyleId;
+    public final String originalTrait;
     public final int population;
     public final long cashIc;
     public final long bankIc;
@@ -40,6 +41,7 @@ public final class S2CMayorSyncPacket {
             UUID villageId,
             String villageName,
             String biomeStyleId,
+            String originalTrait,
             int population,
             long cashIc,
             long bankIc,
@@ -56,6 +58,7 @@ public final class S2CMayorSyncPacket {
         this.villageId = villageId;
         this.villageName = villageName == null ? "" : villageName;
         this.biomeStyleId = biomeStyleId == null ? "plains" : biomeStyleId;
+        this.originalTrait = originalTrait;
         this.population = population;
         this.cashIc = cashIc;
         this.bankIc = bankIc;
@@ -102,7 +105,7 @@ public final class S2CMayorSyncPacket {
         int pop = vOpt.map(VillageRecord::getPopulation).orElse(2);
         boolean partnered = vOpt.map(VillageRecord::isPartnered).orElse(false);
         return new S2CMayorSyncPacket(
-                villageId, name, biome, pop,
+                villageId, name, biome, vOpt.map(v -> v.industry().originalTrait()).orElse(""), pop,
                 st.cashIc(), st.bankIc(), st.requiredIc(),
                 st.haveLogs(), st.requiredLogs(),
                 st.haveIron(), st.requiredIron(),
@@ -115,6 +118,7 @@ public final class S2CMayorSyncPacket {
         buf.writeUUID(pkt.villageId);
         buf.writeUtf(pkt.villageName, 64);
         buf.writeUtf(pkt.biomeStyleId, 32);
+        buf.writeUtf(pkt.originalTrait, 32);
         buf.writeVarInt(pkt.population);
         buf.writeVarLong(pkt.cashIc);
         buf.writeVarLong(pkt.bankIc);
@@ -133,6 +137,7 @@ public final class S2CMayorSyncPacket {
         return new S2CMayorSyncPacket(
                 buf.readUUID(),
                 buf.readUtf(64),
+                buf.readUtf(32),
                 buf.readUtf(32),
                 buf.readVarInt(),
                 buf.readVarLong(),

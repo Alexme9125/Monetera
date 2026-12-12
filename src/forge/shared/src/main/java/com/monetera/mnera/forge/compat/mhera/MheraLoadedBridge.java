@@ -44,6 +44,11 @@ import net.minecraft.world.level.block.state.BlockState;
  * and zero private reflection, binding exclusively to Machinera 3.0.0 public APIs.
  */
 public final class MheraLoadedBridge {
+    /** Tests the registered reactor wear counter only when Machinera is installed. */
+    public static boolean unused(ItemStack stack) {
+        return com.machinera.mhera.industrial.PowerPlatform.reactorUse(stack) == 0;
+    }
+
 
     private static final EnergyGraph.Ports ALL_FACE_SINK =
             new EnergyGraph.Ports(EnumSet.allOf(CapabilityFacade.Face.class), Set.of(), false);

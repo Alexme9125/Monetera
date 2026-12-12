@@ -85,6 +85,16 @@ public final class LedgerService {
      * @return immutable {@link LedgerReceipt}
      */
     public synchronized LedgerReceipt execute(LedgerTransaction transaction) {
+        return executeExact(transaction, null);
+    }
+
+    /**
+     * Commits a quoted exchange only after all bank checks succeed. When present, the
+     * server-thread gate accepts the goods exactly once or returns false without mutation.
+     * A changed amount or additional fee requires a new quote.
+     */
+    public synchronized LedgerReceipt executeExact(LedgerTransaction transaction,
+            java.util.function.BooleanSupplier acceptGoods) {
         if (transaction == null) {
             return LedgerReceipt.fail("status.mnera.ledger.invalid_transaction", null);
         }
@@ -107,6 +117,9 @@ public final class LedgerService {
                     transaction.timestamp()));
             if (pre.isCancelled()) {
                 return LedgerReceipt.fail(pre.cancelReason(), transaction);
+            }
+            if (acceptGoods != null && (pre.amountUc() != grossAmount || !pre.extraLegs().isEmpty())) {
+                return LedgerReceipt.fail("status.mnera.basket.changed", transaction);
             }
             if (!pre.extraLegs().isEmpty()) {
                 effectiveTx = transaction.withAddedLegs(pre.extraLegs());
@@ -194,14 +207,24 @@ public final class LedgerService {
                     }
                 } else {
                     long current = bank.getBalance(accId);
-                    if (delta < 0L && current < Math.negateExact(delta)) {
+                    if (delta < -current) {
                         return LedgerReceipt.fail("status.mnera.atm.insufficient_balance", effectiveTx);
+                    }
+                    // Validate the wage payer after extensions have added any taxes or fees.
+                    if (delta < 0L && TransactionKind.VILLAGE_WAGES.equals(legs.get(0).kind())
+                            && legs.get(0).accountId().equals(accId)
+                            && current + delta < bank.payrollReserve(accId).amount()) {
+                        return LedgerReceipt.fail("status.mnera.industry.reserve", effectiveTx);
                     }
                     if (delta > 0L && Long.MAX_VALUE - current < delta) {
                         return LedgerReceipt.fail("status.mnera.ledger.overflow", effectiveTx);
                     }
                 }
             }
+        }
+
+        if (acceptGoods != null && !acceptGoods.getAsBoolean()) {
+            return LedgerReceipt.fail("status.mnera.basket.changed", transaction);
         }
 
         // Phase 4: Commit all balance mutations atomically

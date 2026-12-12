@@ -46,6 +46,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -244,6 +245,13 @@ public final class MneraNative {
         String raw = (tagId.startsWith("#") ? tagId.substring(1) : tagId).trim().toLowerCase(Locale.ROOT);
         TagKey<Item> key = itemTagKey(raw);
         return key != null && stack.is(key);
+    }
+
+    /** Returns live item tag identifiers without a leading hash, including datapack tags. */
+    public static Collection<String> itemTradeTags(String itemId) {
+        Item item = findItem(itemId).orElse(null);
+        if (item == null || item == Items.AIR) return List.of();
+        return item.builtInRegistryHolder().tags().map(tag -> tag.location().toString()).toList();
     }
 
     /** Checks whether a registered item ID belongs to item tag {@code tagId}. */
@@ -1115,17 +1123,23 @@ public final class MneraNative {
 
     /** Spawns a new adult Villager at {@code pos}. */
     public static void spawnVillager(ServerLevel level, BlockPos pos) {
+        trySpawnVillager(level, pos);
+    }
+
+    /** Returns true only if a new resident could actually move into a clear cell. */
+    public static boolean trySpawnVillager(ServerLevel level, BlockPos pos) {
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE
                 .getOptional(Identifier.withDefaultNamespace("villager"))
                 .orElse(null);
         if (type == null) {
-            return;
+            return false;
         }
         Entity entity = type.create(level, EntitySpawnReason.STRUCTURE);
         if (entity != null) {
             entity.snapTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, level.getRandom().nextFloat() * 360.0F, 0.0F);
-            level.addFreshEntity(entity);
+            return level.noCollision(entity) && level.addFreshEntity(entity);
         }
+        return false;
     }
 
     /** Spawns a livestock animal matching {@code entityIdHint} (defaulting to Cow) at {@code pos}. */
@@ -1234,11 +1248,48 @@ public final class MneraNative {
                     .map(Object::toString)
                     .orElse("");
         }
+        if (nbtJson.isEmpty()) {
+            String origin = MneraNbt.getString(MneraNbt.copyStackTag(stack), "mnera_work", "");
+            if (!origin.isEmpty()) nbtJson = "{mnera_work:\"" + origin + "\"}";
+        }
         return new SlotStack(id, stack.getCount(), nbtJson);
+    }
+
+    /** Rejects containers with contents even when they share a trade tag with an empty item. */
+    public static boolean hasTradeCargo(ItemStack stack) {
+        var contents = stack.get(DataComponents.CONTAINER);
+        if (contents != null && contents.nonEmptyItems().iterator().hasNext()) return true;
+        var bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null && !bundle.isEmpty()) return true;
+        var ammunition = stack.get(DataComponents.CHARGED_PROJECTILES);
+        if (ammunition != null && !ammunition.isEmpty()) return true;
+        try {
+            var handler = ItemAccess.forStack(stack.copy()).getCapability(Capabilities.Item.ITEM);
+            if (handler != null) for (int slot = 0; slot < handler.size(); slot++) {
+                if (!handler.getResource(slot).isEmpty()) return true;
+            }
+        } catch (RuntimeException | LinkageError inaccessible) {
+            // An incompatible inventory provider must not turn cargo into a sellable empty container.
+            return true;
+        }
+        if (!stack.has(DataComponents.CUSTOM_DATA)) return false;
+        CompoundTag data = MneraNbt.copyStackTag(stack);
+        return !MneraNbt.getCompoundList(data, "Items").isEmpty()
+                || !MneraNbt.getCompoundList(MneraNbt.getCompound(data, "BlockEntityTag"), "Items").isEmpty();
+    }
+
+    /** Delivery must not silently downgrade missing, malformed or mismatched component data. */
+    public static ItemStack deliveryStack(SlotStack slotStack, HolderLookup.Provider registries) {
+        ItemStack restored = restoreSlot(slotStack, registries, true);
+        return restored.isEmpty() || !slotStack.itemId().equals(itemId(restored)) ? ItemStack.EMPTY : restored;
     }
 
     /** Reconstructs a live Minecraft {@link ItemStack} from a {@link SlotStack}. */
     public static ItemStack fromSlotStack(SlotStack slotStack, HolderLookup.Provider registries) {
+        return restoreSlot(slotStack, registries, false);
+    }
+
+    private static ItemStack restoreSlot(SlotStack slotStack, HolderLookup.Provider registries, boolean strict) {
         if (slotStack == null || slotStack.count() <= 0) {
             return ItemStack.EMPTY;
         }
@@ -1248,6 +1299,13 @@ public final class MneraNative {
                 ItemStack book = createEnchantedBook(registries, meta.substring("enchant:".length()));
                 book.setCount(slotStack.count());
                 return book;
+            }
+            var source = com.monetera.mnera.village.PayrollDelivery.source(meta);
+            if (source != null && meta.equals(com.monetera.mnera.village.PayrollDelivery.marker(source))) {
+                ItemStack produced = stack(slotStack.itemId(), slotStack.count());
+                if (!produced.isEmpty()) MneraNbt.updateStackTag(produced,
+                        tag -> tag.putString("mnera_work", source.toString()));
+                return produced;
             }
             if (registries != null && meta.startsWith("{")) {
                 try {
@@ -1260,9 +1318,10 @@ public final class MneraNative {
                         return restored;
                     }
                 } catch (Exception ignored) {
-                    // Fall back to plain item stack below
+                    // Ordinary warehouse display still has its legacy fallback, settlement does not.
                 }
             }
+            if (strict && !"{}".equals(meta)) return ItemStack.EMPTY;
         }
         return stack(slotStack.itemId(), slotStack.count());
     }
@@ -1282,5 +1341,11 @@ public final class MneraNative {
         private static void sendToServer(CustomPacketPayload payload) {
             ClientPacketDistributor.sendToServer(payload);
         }
+    }
+
+    /** Limits sandstone road conversion to the original desert village structure. */
+    public static boolean isDesertVillage(ServerLevel level, Structure structure) {
+        var id = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(structure);
+        return id != null && "minecraft:village_desert".equals(id.toString());
     }
 }

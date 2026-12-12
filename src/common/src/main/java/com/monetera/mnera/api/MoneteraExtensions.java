@@ -35,6 +35,13 @@ public final class MoneteraExtensions {
     private static final Object LOCK = new Object();
     private static final Set<String> LOADED_IDS = new LinkedHashSet<>();
     private static volatile boolean defaultDiscovered = false;
+    private static final ThreadLocal<String> REGISTERING = new ThreadLocal<>();
+
+    /** Labels catalog registrations made synchronously by a provider, without retaining its class loader. */
+    public static String registrationSource() {
+        String id = REGISTERING.get();
+        return id == null ? "Java API" : "SPI " + id;
+    }
 
     private MoneteraExtensions() {
     }
@@ -182,7 +189,14 @@ public final class MoneteraExtensions {
             return false;
         }
         try {
-            provider.register(MoneteraExtensionContext.GLOBAL);
+            String previous = REGISTERING.get();
+            REGISTERING.set(id);
+            try {
+                provider.register(MoneteraExtensionContext.GLOBAL);
+            } finally {
+                if (previous == null) REGISTERING.remove();
+                else REGISTERING.set(previous);
+            }
             LOADED_IDS.add(id);
             return true;
         } catch (Throwable t) {

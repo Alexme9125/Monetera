@@ -170,9 +170,17 @@ public final class MacroEconomyEngine {
     private long villageBankTotal;
     private long cumulativeMinted;
     private long cumulativeSinks;
+    // A non-spendable earmark within confirmed sinks. Reserved/refundable payments never enter it.
+    private long exportExternal;
+    private long exportCash;
+    private long quotaAnchor = -1L;
+    private long exportAllowance;
     private long cumulativeExternalIssuance;
     private long cumulativeExternalSinks;
     private double rollingGoodsCirculation;
+    private final WeeklyPrices weekly = new WeeklyPrices();
+    private boolean migratingBalances;
+    private double marketCapacity;
     private int partneredVillageCount = 1;
     private long lastDemandCycleTick = Long.MIN_VALUE;
     private final Map<String, Double> netSupplyFlow = new LinkedHashMap<>();
@@ -573,6 +581,60 @@ public final class MacroEconomyEngine {
         playerAndGuildBankTotal = Math.max(0L, playerAndGuildBankTotal - amount);
     }
 
+    /** Earmarks an already burned share of a non-refundable payment, without changing M. */
+    public synchronized void reserveForExports(long amount, boolean cash) {
+        if (amount <= 0) return;
+        long unused = Math.max(0, cumulativeSinks - exportPool());
+        if (cash) exportCash += Math.min(amount, unused);
+        else exportExternal += Math.min(Math.min(amount, unused), Math.max(0, cumulativeExternalSinks - exportExternal));
+    }
+
+    /** Remaining worldwide purchasing power reserved out of completed sinks. */
+    public synchronized long exportPool() {
+        return saturatedAdd(exportExternal, exportCash);
+    }
+
+    /** Freeze equal maximum shares for a week, so the first village cannot empty the pool. */
+    public synchronized long exportQuota(long now, int period) {
+        if (quotaAnchor < 0 || now < quotaAnchor || now - quotaAnchor >= Math.max(1, period)) {
+            quotaAnchor = Math.max(0, now);
+            exportAllowance = exportPool() / Math.max(1, partneredVillageCount);
+        }
+        return exportAllowance;
+    }
+
+    /** Releases exactly the cost of an external purchase back into village circulation. */
+    public synchronized boolean payExport(long amount) {
+        if (amount <= 0 || amount > exportPool() || amount > cumulativeSinks
+                || amount > Long.MAX_VALUE - villageBankTotal) return false;
+        long external = Math.min(amount, exportExternal);
+        if (external > cumulativeExternalSinks) return false;
+        exportExternal -= external;
+        exportCash -= amount - external;
+        cumulativeSinks -= amount;
+        cumulativeExternalSinks -= external;
+        villageBankTotal += amount;
+        return true;
+    }
+
+    /**
+     * Returns part of a previously charged aid order to its village. Bank-funded orders went
+     * through the external ledger. Both funding paths reverse the burn without issuing money.
+     */
+    public synchronized void releaseAidToVillage(long amount, boolean paidWithCash) {
+        if (amount <= 0L) return;
+        cumulativeSinks = Math.max(0L, cumulativeSinks - amount);
+        if (!paidWithCash) cumulativeExternalSinks = Math.max(0L, cumulativeExternalSinks - amount);
+        villageBankTotal = saturatedAdd(villageBankTotal, amount);
+    }
+
+    /** Cancels a reserved aid order before work starts, including the original ledger statistic. */
+    public synchronized void refundAid(long amount, boolean paidWithCash, boolean refundToCash) {
+        if (amount <= 0L) return;
+        if (!paidWithCash) cumulativeExternalSinks = Math.max(0L, cumulativeExternalSinks - amount);
+        refundMoneySink(amount, refundToCash);
+    }
+
     /**
      * Reverses a previously recorded deflationary cash money sink.
      *
@@ -625,6 +687,14 @@ public final class MacroEconomyEngine {
      * @param playerSoldToVillage {@code true} if player sold into village; {@code false} if player bought from village
      */
     public synchronized void recordTrade(String itemId, int quantity, long baseUnitPrice, boolean playerSoldToVillage) {
+        long estimated = quantity <= 0 || baseUnitPrice <= 0 ? 0
+                : baseUnitPrice > Long.MAX_VALUE / quantity ? Long.MAX_VALUE : baseUnitPrice * quantity;
+        recordTrade(itemId, quantity, baseUnitPrice, playerSoldToVillage, estimated);
+    }
+
+    /** Records actual cash for the trade balance, keeping physical demand independent of live prices. */
+    public synchronized void recordTrade(String itemId, int quantity, long baseUnitPrice, boolean playerSoldToVillage,
+            long settledUc) {
         if (quantity <= 0 || baseUnitPrice <= 0L) {
             return;
         }
@@ -635,6 +705,7 @@ public final class MacroEconomyEngine {
         }
 
         if (itemId != null && !itemId.isBlank()) {
+            weekly.trade(baseUnitPrice, quantity, playerSoldToVillage, Math.max(0L, settledUc));
             String key = itemId.trim().toLowerCase(Locale.ROOT);
             double normalizedDelta = quantity / ITEM_FLOW_BATCH_SIZE;
             double signedDelta = playerSoldToVillage ? normalizedDelta : -normalizedDelta;
@@ -654,13 +725,23 @@ public final class MacroEconomyEngine {
      * @return recorded snapshot if decay ran, otherwise empty
      */
     public synchronized Optional<PriceSnapshot> advanceDemandCycleIfDue(long timestamp, long minIntervalTicks) {
-        long interval = Math.max(1L, minIntervalTicks);
-        if (lastDemandCycleTick != Long.MIN_VALUE
-                && timestamp >= lastDemandCycleTick
-                && (timestamp - lastDemandCycleTick) < interval) {
+        return advanceDemandCycleIfDue(timestamp, minIntervalTicks, timestamp);
+    }
+
+    /** Whether a world needs to refresh live account totals before its next market close. */
+    public synchronized boolean demandCycleDue(long timestamp, long minIntervalTicks) {
+        return lastDemandCycleTick == Long.MIN_VALUE || (timestamp >= lastDemandCycleTick
+                && timestamp - lastDemandCycleTick >= Math.max(1L, minIntervalTicks));
+    }
+
+    /** The village calendar advances through nights. Event duration uses elapsed game time. */
+    public synchronized Optional<PriceSnapshot> advanceDemandCycleIfDue(long timestamp, long minIntervalTicks,
+            long eventTick) {
+        if (!demandCycleDue(timestamp, minIntervalTicks)) {
+            if (timestamp < lastDemandCycleTick) lastDemandCycleTick = timestamp;
             return Optional.empty();
         }
-        return Optional.of(advanceDemandCycle(timestamp));
+        return Optional.of(advanceDemandCycle(timestamp, eventTick));
     }
 
     /**
@@ -673,6 +754,10 @@ public final class MacroEconomyEngine {
      * @return newly recorded snapshot
      */
     public synchronized PriceSnapshot advanceDemandCycle(long timestamp) {
+        return advanceDemandCycle(timestamp, timestamp);
+    }
+
+    private PriceSnapshot advanceDemandCycle(long timestamp, long eventTick) {
         double qDecay = config.goodsCirculationDecay();
         double flowDecay = config.itemSupplyFlowDecay();
         EconomyEventBus bus = eventBus();
@@ -687,7 +772,11 @@ public final class MacroEconomyEngine {
         }
 
         lastDemandCycleTick = timestamp;
-        macroEventRegistry().pruneExpired(timestamp);
+        migratingBalances = false;
+        macroEventRegistry().pruneExpired(eventTick);
+        refreshMarketEvents(eventTick);
+        double previous = history.isEmpty() ? 1 : history.peekLast().cpiIndex();
+        weekly.close(totalMoneySupply(), marketCapacity(), config.cpiExponent() / 0.55, previous);
 
         if (!Double.isFinite(rollingGoodsCirculation) || rollingGoodsCirculation < 0.0) {
             rollingGoodsCirculation = 0.0;
@@ -709,7 +798,7 @@ public final class MacroEconomyEngine {
                 entry.setValue(decayed);
             }
         }
-        PriceSnapshot snap = recordSnapshot(timestamp);
+        PriceSnapshot snap = recordSnapshot(timestamp, eventTick);
         if (bus.hasListeners(MacroCycleEvent.Post.class)) {
             bus.post(new MacroCycleEvent.Post(
                     timestamp, snap, getInflationState(), snap.eventMarkers()));
@@ -725,7 +814,11 @@ public final class MacroEconomyEngine {
      * @return recorded snapshot
      */
     public synchronized PriceSnapshot recordSnapshot(long timestamp) {
-        List<String> eventMarkers = macroEventRegistry().activeEventIdsAt(timestamp);
+        return recordSnapshot(timestamp, timestamp);
+    }
+
+    private PriceSnapshot recordSnapshot(long timestamp, long eventTick) {
+        List<String> eventMarkers = macroEventRegistry().activeEventIdsAt(eventTick);
         PriceSnapshot snap = new PriceSnapshot(
                 timestamp,
                 computeCpi(),
@@ -761,22 +854,44 @@ public final class MacroEconomyEngine {
         return config.baselineMoneyPerVillage() * Math.max(1, partneredVillageCount);
     }
 
+    /** Reported issuance, player net receipts and relative change refer to the last completed week. */
+    public record MarketWeek(long netIssuance, long tradeBalance, double change, double target,
+            double issuancePressure, double ordinary, double eventMultiplier) {}
+
     /**
-     * Computes global Consumer Price Index (CPI):
-     * {@code clamp(((M + 0.5 * M_base) / (Q + 0.5 * M_base))^0.55, minMultiplier, maxMultiplier)}.
-     *
-     * @return clamped global CPI index
+     * Completes a pre-weekly save migration once the separately stored bank and village records
+     * have loaded. A save with an open accounting week always keeps its original opening balance.
      */
-    public synchronized double computeCpi() {
-        double m = totalMoneySupply();
-        double q = Double.isFinite(rollingGoodsCirculation) ? Math.max(0.0, rollingGoodsCirculation) : 0.0;
-        double damper = Math.max(1.0, 0.5 * baselineMoneySupply());
-        double ratio = (m + damper) / (q + damper);
-        if (!Double.isFinite(ratio) || ratio <= 0.0) {
-            return clamp(1.0, config.minPriceMultiplier(), config.maxPriceMultiplier());
+    public synchronized void finishLoadingAccounts() {
+        if (migratingBalances) {
+            weekly.anchor(totalMoneySupply(), weekly.report().ordinary());
+            migratingBalances = false;
         }
-        double raw = Math.pow(ratio, config.cpiExponent());
-        return clamp(raw, config.minPriceMultiplier(), config.maxPriceMultiplier());
+    }
+
+    /** Updates the level-weighted economic capacity without moving prices midweek. */
+    public synchronized void setMarketCapacity(double capacity) {
+        marketCapacity = Double.isFinite(capacity) && capacity > 0 ? capacity : 0;
+    }
+
+    /** Returns the current market capacity, including the standalone API fallback. */
+    public synchronized double marketCapacity() {
+        return Math.max(1_000, marketCapacity > 0 ? marketCapacity : baselineMoneySupply() * 0.5);
+    }
+
+    /** Reconciles short-lived world events without advancing time or leaking the shock into the next period. */
+    public synchronized void refreshMarketEvents(long eventTick) {
+        weekly.event(macroEventRegistry().cpiMultiplierAt(eventTick));
+    }
+
+    /** Returns completed receipts, trend target and the active multiplier for clients and add-ons. */
+    public synchronized MarketWeek marketWeek() {
+        return weekly.report();
+    }
+
+    /** Global price level locked until the next weekly update except for explicit global events. */
+    public synchronized double computeCpi() {
+        return weekly.index();
     }
 
     /**
@@ -1023,6 +1138,10 @@ public final class MacroEconomyEngine {
         map.put("villageBankTotal", villageBankTotal);
         map.put("cumulativeMinted", cumulativeMinted);
         map.put("cumulativeSinks", cumulativeSinks);
+        map.put("exportExternal", exportExternal);
+        map.put("exportCash", exportCash);
+        map.put("exportQuotaTick", quotaAnchor);
+        map.put("exportAllowance", exportAllowance);
         if (cumulativeExternalIssuance > 0L) {
             map.put("cumulativeExternalIssuance", cumulativeExternalIssuance);
         }
@@ -1031,6 +1150,8 @@ public final class MacroEconomyEngine {
         }
         map.put("rollingGoodsCirculation", Double.isFinite(rollingGoodsCirculation) ? rollingGoodsCirculation : 0.0);
         map.put("partneredVillageCount", partneredVillageCount);
+        map.put("weeklyPrices", weekly.save());
+        map.put("marketCapacity", marketCapacity);
         if (lastDemandCycleTick != Long.MIN_VALUE) {
             map.put("lastDemandCycleTick", lastDemandCycleTick);
         }
@@ -1072,6 +1193,12 @@ public final class MacroEconomyEngine {
         engine.cumulativeSinks = Math.max(0L, JsonLite.getLong(map, "cumulativeSinks", 0L));
         engine.cumulativeExternalIssuance = Math.max(0L, JsonLite.getLong(map, "cumulativeExternalIssuance", 0L));
         engine.cumulativeExternalSinks = Math.max(0L, JsonLite.getLong(map, "cumulativeExternalSinks", 0L));
+        engine.exportExternal = Math.min(Math.min(engine.cumulativeSinks, engine.cumulativeExternalSinks),
+                Math.max(0L, JsonLite.getLong(map, "exportExternal", 0L)));
+        engine.exportCash = Math.min(engine.cumulativeSinks - engine.exportExternal,
+                Math.max(0L, JsonLite.getLong(map, "exportCash", 0L)));
+        engine.quotaAnchor = JsonLite.getLong(map, "exportQuotaTick", -1L);
+        engine.exportAllowance = Math.max(0L, JsonLite.getLong(map, "exportAllowance", 0L));
         double loadedQ = JsonLite.getDouble(map, "rollingGoodsCirculation", 0.0);
         engine.rollingGoodsCirculation = (Double.isFinite(loadedQ) && loadedQ >= 0.0) ? loadedQ : 0.0;
         engine.partneredVillageCount = Math.max(1, JsonLite.getInt(map, "partneredVillageCount", 1));
@@ -1102,6 +1229,16 @@ public final class MacroEconomyEngine {
                     engine.history.addLast(PriceSnapshot.fromDataMap(sMap));
                 }
             }
+        }
+        engine.setMarketCapacity(JsonLite.getDouble(map, "marketCapacity", 0));
+        var saved = JsonLite.asObject(map.get("weeklyPrices"));
+        if (saved != null) {
+            engine.weekly.restore(saved);
+        } else {
+            // Old saves have no net trade counters. Start from the observed price, without an issuance spike.
+            double initial = engine.history.isEmpty() ? 1 : engine.history.peekLast().cpiIndex();
+            engine.weekly.anchor(engine.totalMoneySupply(), initial);
+            engine.migratingBalances = true;
         }
         return engine;
     }

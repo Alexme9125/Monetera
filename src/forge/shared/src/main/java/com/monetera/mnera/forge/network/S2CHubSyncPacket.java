@@ -1,6 +1,6 @@
 package com.monetera.mnera.forge.network;
 
-import com.monetera.mnera.core.CommonTagAliases;
+import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.Season;
 import com.monetera.mnera.core.MneraConfig;
@@ -19,6 +19,7 @@ import com.monetera.mnera.village.ExpansionDesire;
 import com.monetera.mnera.village.OrderSide;
 import com.monetera.mnera.village.SupplyCycleClock;
 import com.monetera.mnera.village.VillageEmploymentStats;
+import com.monetera.mnera.village.VillageLabor;
 import com.monetera.mnera.village.VillageLevelTable;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.VillageTradeOrder;
@@ -63,6 +64,15 @@ public final class S2CHubSyncPacket {
             boolean biomeSpecialty,
             String optionalTag
     ) {
+        /** Adapts a preview for display only. Its ID is not an executable order ID. */
+        public static OrderDto preview(Map<String, Object> row) {
+            return new OrderDto(JsonLite.getString(row, "id", ""),
+                    OrderSide.VILLAGE_BUYS.name().equals(row.get("side")),
+                    JsonLite.getString(row, "itemId", ""), "", JsonLite.getInt(row, "totalQty", 1),
+                    0, JsonLite.getLong(row, "unitPrice", 1), false, false,
+                    JsonLite.getBoolean(row, "biomeSpecialty", false), JsonLite.getString(row, "optionalTag", ""));
+        }
+
         public int remainingQty() {
             return Math.max(0, totalQty - fulfilledQty);
         }
@@ -122,6 +132,7 @@ public final class S2CHubSyncPacket {
     public final long activeBankBalance;
 
     public final List<OrderDto> orders;
+    public final Map<String, Object> projects;
 
     public final boolean outboundZone;
     public final int pageIndex;
@@ -137,6 +148,7 @@ public final class S2CHubSyncPacket {
     public final String seasonKey;
     public final int playerTierLevel;
     public final double[] cpiHistory;
+    public final Map<String, Object> marketBoard;
 
     public final boolean canUpgrade;
     public final int nextMinPop;
@@ -188,6 +200,7 @@ public final class S2CHubSyncPacket {
             long refreshTotalTicks,
             long activeBankBalance,
             List<OrderDto> orders,
+            Map<String, Object> projects,
             boolean outboundZone,
             int pageIndex,
             int totalPages,
@@ -201,6 +214,7 @@ public final class S2CHubSyncPacket {
             String seasonKey,
             int playerTierLevel,
             double[] cpiHistory,
+            Map<String, Object> marketBoard,
             boolean canUpgrade,
             int nextMinPop,
             long nextMinVol,
@@ -247,6 +261,7 @@ public final class S2CHubSyncPacket {
         this.refreshTotalTicks = refreshTotalTicks;
         this.activeBankBalance = activeBankBalance;
         this.orders = orders;
+        this.projects = projects;
         this.outboundZone = outboundZone;
         this.pageIndex = pageIndex;
         this.totalPages = totalPages;
@@ -260,6 +275,7 @@ public final class S2CHubSyncPacket {
         this.seasonKey = seasonKey;
         this.playerTierLevel = playerTierLevel;
         this.cpiHistory = cpiHistory;
+        this.marketBoard = marketBoard;
         this.canUpgrade = canUpgrade;
         this.nextMinPop = nextMinPop;
         this.nextMinVol = nextMinVol;
@@ -318,10 +334,12 @@ public final class S2CHubSyncPacket {
         );
         int refreshSecs = (int) Math.max(0L, refreshRemainingTicks / 20L);
 
+        MoneteraForgeWorldManager.ensureProjects(dimLevel, data, village);
         List<OrderDto> orderDtos = new ArrayList<>();
         for (VillageTradeOrder o : village.getActiveOrders()) {
-            String optTag = MoneteraForgeWorldManager.resolveOrderOptionalTag(o);
-            String displayTag = optTag == null ? "" : CommonTagAliases.displayTagLabel(optTag, true);
+            String displayTag = o.side() == OrderSide.VILLAGE_BUYS
+                    ? MneraRuntimeData.goodsCatalog().deliveryTagLabel(o.displayHint(), o.itemId(), o.optionalTag(), true)
+                    : "";
             orderDtos.add(new OrderDto(
                     o.orderId(),
                     o.side() == OrderSide.VILLAGE_BUYS,
@@ -400,7 +418,7 @@ public final class S2CHubSyncPacket {
         int thresholdPct = (int) Math.round(cfg.lowUnemploymentThreshold() * 100.0);
 
         List<WorkplaceDto> workplaceDtos = new ArrayList<>();
-        for (WorkplaceSpec spec : MneraRuntimeData.workplaceCatalog().getAvailableWorkplaces(MneraIds::blockExists)) {
+        for (WorkplaceSpec spec : MneraRuntimeData.workplaceCatalog().getAvailableAidProjects(MneraIds::blockExists)) {
             int priorBuilds = village.getTotalAidCountForProfession(spec.professionId());
             boolean limitReached = !village.canStartAidForProfession(spec.professionId());
             workplaceDtos.add(new WorkplaceDto(
@@ -432,14 +450,23 @@ public final class S2CHubSyncPacket {
                     proj.archetype().name(),
                     proj.displayNameFallback(),
                     proj.size() == WorkplaceSize.LARGE,
-                    proj.status().name(),
+                    village.aidState(proj),
                     MoneteraForgeWorldManager.resolveAidProgressPct(village, proj),
                     proj.paidIc(),
-                    proj.canCancel(),
+                    village.canCancelAid(proj),
                     aidMats
             ));
         }
 
+        var projects = VillageLabor.snapshot(village, MoneteraForgeWorldManager.canManageVillage(player, data, village),
+                cfg, MneraIds::findAllItemIdsForTag, dayTime, data.bank(), data.allVillages(), player.getUUID());
+        for (Object entry : JsonLite.asArray(projects.get("rows"))) {
+            var row = JsonLite.asObject(entry);
+            if (OrderSide.VILLAGE_BUYS.name().equals(row.get("side"))) {
+                row.put("optionalTag", MneraRuntimeData.goodsCatalog().deliveryTagLabel(JsonLite.getString(row, "id", ""),
+                        JsonLite.getString(row, "itemId", ""), JsonLite.getString(row, "optionalTag", ""), true));
+            }
+        }
         return new S2CHubSyncPacket(
                 village.getVillageId(),
                 village.getVillageName(),
@@ -458,6 +485,7 @@ public final class S2CHubSyncPacket {
                 refreshTicks,
                 playerBankBal,
                 orderDtos,
+                projects,
                 zone == CooperationHubStorage.Zone.OUTBOUND,
                 page.pageIndex(),
                 page.totalPages(),
@@ -471,6 +499,8 @@ public final class S2CHubSyncPacket {
                 season.key(),
                 ownerTier,
                 histArr,
+                com.monetera.mnera.village.MarketBoard.snapshot(econ, village, cfg, season.key(),
+                        ownerTier, player.getServer().overworld().getGameTime()),
                 upg.eligible(),
                 nPop,
                 nVol,
@@ -482,7 +512,7 @@ public final class S2CHubSyncPacket {
                 exp != null && exp.autoFulfill(),
                 matDtos,
                 jobOpt.isPresent(),
-                jobOpt.map(j -> j.getProjectType().name().toLowerCase(Locale.ROOT)).orElse(""),
+                jobOpt.map(village::buildKey).orElse(""),
                 jobOpt.map(ConstructionJob::getPlacedCount).orElse(0),
                 jobOpt.map(ConstructionJob::getTotalBlocks).orElse(0),
                 treraStations,
@@ -526,6 +556,7 @@ public final class S2CHubSyncPacket {
         buf.writeVarLong(p.refreshRemainingTicks);
         buf.writeVarLong(p.refreshTotalTicks);
         buf.writeVarLong(p.activeBankBalance);
+        buf.writeUtf(JsonLite.toJson(p.projects), 32767);
 
         int orderCount = Math.min(64, p.orders.size());
         buf.writeVarInt(orderCount);
@@ -541,7 +572,7 @@ public final class S2CHubSyncPacket {
             buf.writeBoolean(o.autoFulfill());
             buf.writeBoolean(o.seasonalBonus());
             buf.writeBoolean(o.biomeSpecialty());
-            buf.writeUtf(clip(o.optionalTag(), 64), 64);
+            buf.writeUtf(clip(o.optionalTag(), 256), 256);
         }
 
         buf.writeBoolean(p.outboundZone);
@@ -572,6 +603,7 @@ public final class S2CHubSyncPacket {
             buf.writeDouble(Double.isFinite(v) ? v : 1.0);
         }
 
+        buf.writeUtf(JsonLite.toJson(p.marketBoard), 8192);
         buf.writeBoolean(p.canUpgrade);
         buf.writeVarInt(p.nextMinPop);
         buf.writeVarLong(p.nextMinVol);
@@ -669,6 +701,7 @@ public final class S2CHubSyncPacket {
         long refRemTicks = buf.readVarLong();
         long refTotTicks = buf.readVarLong();
         long bankBal = buf.readVarLong();
+        Map<String, Object> projects = JsonLite.parseObject(buf.readUtf(32767));
 
         int oCount = Math.min(64, buf.readVarInt());
         List<OrderDto> orders = new ArrayList<>(oCount);
@@ -684,7 +717,7 @@ public final class S2CHubSyncPacket {
                     buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readBoolean(),
-                    buf.readUtf(64)
+                    buf.readUtf(256)
             ));
         }
 
@@ -711,6 +744,7 @@ public final class S2CHubSyncPacket {
             hist[i] = buf.readDouble();
         }
 
+        Map<String, Object> board = JsonLite.parseObject(buf.readUtf(8192));
         boolean canUpg = buf.readBoolean();
         int nPop = buf.readVarInt();
         long nVol = buf.readVarLong();
@@ -787,8 +821,8 @@ public final class S2CHubSyncPacket {
 
         return new S2CHubSyncPacket(
                 vid, name, biome, lv, pop, vol, bal, mayor, depop, expPaused, manage, chunk,
-                refSecs, refRemTicks, refTotTicks, bankBal, orders, outZone, pIdx, totPages, inUsed, outUsed, slots,
-                cpi, inf, ms, gc, season, tier, hist, canUpg, nPop, nVol, nBal, nSink,
+                refSecs, refRemTicks, refTotTicks, bankBal, orders, projects, outZone, pIdx, totPages, inUsed, outUsed, slots,
+                cpi, inf, ms, gc, season, tier, hist, board, canUpg, nPop, nVol, nBal, nSink,
                 hasExp, expProj, expBud, expAuto, mats, hasJob, jobProj, jobPlaced, jobTotal, lc2,
                 wf, empCnt, unempCnt, unempPct, bonusAct, restockPct, qtyPct, gatherMult,
                 threshPct, maxAid, wps, aids, fb

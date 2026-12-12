@@ -119,7 +119,7 @@
           "type": "bullets",
           "items": [
             "Crafting 1 Netherite Ingot normally consumes 4 Netherite Scraps and 4 Gold Ingots: pressing each Netherite Scrap with 2 Gold Ingots yields 500 UC per scrap (2,000 UC across 4 scraps for 16,000 EU), whereas pressing an existing Netherite Ingot yields 2x 500 UC coins (1,000 UC) in a single 4,000 EU cycle.",
-            "At 20 EU/t base draw, installing 2 or more Overclocker Upgrades pushes active draw above LV 32 EU/t (52 EU/t at 2 overclockers), so pair overclocking with Transformer Upgrades for continuous pressing."
+            "At 20 EU/t base draw, installing 2 or more Overclocker Upgrades pushes active draw above the base input rate of 32 EU/t (52 EU/t at 2 overclockers), so pair overclocking with Transformer Upgrades for continuous pressing."
           ]
         }
       ]

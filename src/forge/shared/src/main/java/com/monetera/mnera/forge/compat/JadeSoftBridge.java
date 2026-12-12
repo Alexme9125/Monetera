@@ -122,7 +122,9 @@ public final class JadeSoftBridge {
                     Component wpName = MneraVillagerHelpers.workplaceDisplayComponent(
                             headAid.professionId(), headAid.archetype(), headAid.displayNameFallback(), headAid.size()
                     );
-                    Component statusComp = MneraVillagerHelpers.aidStatusComponent(headAid.status(), progPct);
+                    Component statusComp = "BLOCKED".equals(v.aidState(headAid))
+                            ? Component.translatable("gui.mnera.aid.status.blocked")
+                            : MneraVillagerHelpers.aidStatusComponent(headAid.status(), progPct);
                     lines.add(Component.translatable("hud.mnera.hub.aid_active", wpName, statusComp));
                 }
             }

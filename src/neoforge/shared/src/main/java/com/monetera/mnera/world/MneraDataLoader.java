@@ -16,6 +16,7 @@ import com.monetera.mnera.api.market.MacroMarketEvent;
 import com.monetera.mnera.compat.MheraSoftBridge;
 import com.monetera.mnera.core.DemandGenerator;
 import com.monetera.mnera.core.GoodsCatalog;
+import com.monetera.mnera.core.GoodsDiagnostics;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MintRecipe;
@@ -77,6 +78,27 @@ public final class MneraDataLoader {
 
     private static volatile MneraConfig config = MneraConfig.defaults();
     private static volatile MintRecipeRegistry mintRecipes = MintRecipeRegistry.createDefault();
+    private static volatile boolean auditPending;
+
+    /** Rebuilds a read-only snapshot with the current server's item tags. */
+    public static GoodsDiagnostics diagnostics() {
+        return new GoodsDiagnostics(goodsCatalog, MneraNative::itemExists, MneraNative::isModLoaded,
+                MneraNative::findFirstItemIdForTag, MneraNative::findAllItemIdsForTag, false);
+    }
+
+    /** Defer until the server has committed the tag bindings for this reload. */
+    public static void runPendingGoodsAudit() {
+        if (!auditPending) return;
+        auditPending = false;
+        try {
+            var lines = diagnostics().auditPage(1);
+            LOGGER.info("{}", lines.get(0));
+            for (int i = 1; i < lines.size(); i++) LOGGER.warn("{}", lines.get(i));
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Monetera goods audit failed", ex);
+        }
+    }
+
     private static volatile GoodsCatalog goodsCatalog = GoodsCatalog.createDefault();
     private static volatile VillageLevelTable levelTable = VillageLevelTable.DEFAULT;
     private static volatile WorkplaceCatalog workplaceCatalog = WorkplaceCatalog.createDefault();
@@ -192,10 +214,11 @@ public final class MneraDataLoader {
         NegotiationRequirementRegistry.global().registerBuiltInDefaults(config);
 
         MintRecipeRegistry recipes = MintRecipeRegistry.createDefault();
-        GoodsCatalog goods = GoodsCatalog.createDefault();
+        GoodsCatalog goods = GoodsCatalog.createDefault(MneraNative::isModLoaded)
+                .setItemTagResolver(MneraNative::itemTradeTags);
         WorkplaceCatalog workplaces = WorkplaceCatalog.createDefault();
         VillageLevelTable levels = VillageLevelTable.DEFAULT;
-        List<String> seasonOverlays = new ArrayList<>();
+        List<Map.Entry<String, String>> seasonOverlays = new ArrayList<>();
 
         // Layer 3: Datapack overlays applied in deterministic dependency order
         Map<String, List<Map.Entry<String, String>>> byCategory = new LinkedHashMap<>();
@@ -215,6 +238,7 @@ public final class MneraDataLoader {
         for (String category : ORDERED_CATEGORIES) {
             for (Map.Entry<String, String> entry : byCategory.get(category)) {
                 String id = entry.getKey();
+                String source = id.substring(id.indexOf('|') + 1);
                 String json = entry.getValue();
                 try {
                     switch (category) {
@@ -226,10 +250,10 @@ public final class MneraDataLoader {
                         case "negotiation" -> NegotiationRequirementRegistry.global().mergeFromJson(json, false);
                         case "upgrades" -> HubUpgradeRegistry.global().mergeFromJson(json, false);
                         case "fuels" -> FuelRegistry.global().mergeFromJson(json, false);
-                        case "tag_goods" -> TagGoodsRegistry.global().mergeFromJson(json, false);
+                        case "tag_goods" -> TagGoodsRegistry.global().mergeFromJson(json, false, source);
                         case "mint_recipes" -> recipes.mergeFromJson(json);
-                        case "goods" -> goods.mergeFromJson(json);
-                        case "seasons" -> seasonOverlays.add(json);
+                        case "goods" -> goods.mergeFromJson(json, source);
+                        case "seasons" -> seasonOverlays.add(entry);
                         case "levels" -> levels = levels.mergeFromJson(json);
                         case "workplaces" -> workplaces.mergeFromJson(json);
                         default -> {
@@ -241,9 +265,9 @@ public final class MneraDataLoader {
             }
         }
 
-        for (String overlay : seasonOverlays) {
+        for (var overlay : seasonOverlays) {
             try {
-                goods.mergeSeasonsOverlayJson(overlay);
+                goods.mergeSeasonsOverlayJson(overlay.getValue(), overlay.getKey().substring(overlay.getKey().indexOf('|') + 1));
             } catch (Exception ex) {
                 LOGGER.warn("Failed to apply Monetera season overlay: {}", ex.getMessage());
             }
@@ -256,6 +280,7 @@ public final class MneraDataLoader {
         VillageLevelTable.setActive(levels);
         mintRecipes = recipes;
         goodsCatalog = goods;
+        auditPending = true;
         levelTable = levels;
         workplaceCatalog = workplaces;
         demandGenerator = new DemandGenerator(goodsCatalog, config, levels);
@@ -461,7 +486,7 @@ public final class MneraDataLoader {
                 clientRecipes = MintRecipeRegistry.createDefault();
             }
 
-            GoodsCatalog clientGoods = new GoodsCatalog();
+            GoodsCatalog clientGoods = new GoodsCatalog().setItemTagResolver(MneraNative::itemTradeTags);
             List<Object> rawGoods = JsonLite.asArray(root.get("goods"));
             if (rawGoods != null) {
                 for (Object elem : rawGoods) {

@@ -2,8 +2,12 @@ package com.monetera.mnera.village;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Stateful gradual construction job that places a planned structure's blocks bottom-up
@@ -57,6 +61,10 @@ public final class ConstructionJob {
     private int nextIndex;
     private int tickAccumulator;
     private boolean completed;
+    // Temporary obstruction state is re-evaluated on load. Progress remains at the first unwritten cell.
+    private boolean blocked;
+    private final Aabb3i workArea;
+    private final Map<BlockPos3i, String> targets = new HashMap<>();
 
     /**
      * Creates a new unstarted {@link ConstructionJob} using default pacing
@@ -139,6 +147,27 @@ public final class ConstructionJob {
         List<WorldBlockPlacement> sorted = new ArrayList<>(Objects.requireNonNull(placements, "placements"));
         sorted.sort(WorldBlockPlacement.BOTTOM_UP_ORDER);
         this.placements = Collections.unmodifiableList(sorted);
+        Aabb3i area = boundingBox;
+        for (WorldBlockPlacement placement : sorted) {
+            targets.put(placement.pos(), placement.blockId());
+            if (!area.contains(placement.pos())) area = area.union(Aabb3i.singleBlock(placement.pos()));
+        }
+        if (projectType.isResidential() || (projectType.isAidWorkplace() && !CivicPlanner.isCivic(this))) {
+            BlockPos3i step = sill();
+            int landings = 0;
+            for (int n = 1; n <= ExpansionPlanner.MAX_ROAD_SPUR_LENGTH; n++) {
+                step = step.offset(facing, 1);
+                String target = targetAt(step);
+                if (target != null && target.endsWith("_stairs")) {
+                    step = step.below();
+                    landings = 0;
+                } else if (++landings == 2) {
+                    break;
+                }
+            }
+            area = area.union(Aabb3i.singleBlock(step));
+        }
+        this.workArea = area;
         this.spawnMarkers = List.copyOf(Objects.requireNonNull(spawnMarkers, "spawnMarkers"));
         if (blocksPerStep < 1) {
             throw new IllegalArgumentException("blocksPerStep must be >= 1, got " + blocksPerStep);
@@ -151,6 +180,84 @@ public final class ConstructionJob {
         this.nextIndex = Math.max(0, Math.min(nextIndex, this.placements.size()));
         this.tickAccumulator = Math.max(0, tickAccumulator);
         this.completed = completed || this.nextIndex >= this.placements.size();
+    }
+
+    BlockPos3i sill() {
+        int halfDepth = (facing.swapsHorizontalAxes() ? boundingBox.sizeX() : boundingBox.sizeZ()) / 2;
+        return new BlockPos3i(boundingBox.minX() + boundingBox.sizeX() / 2, origin.y(),
+                boundingBox.minZ() + boundingBox.sizeZ() / 2).offset(facing, halfDepth);
+    }
+
+    String targetAt(BlockPos3i pos) {
+        return targets.get(pos);
+    }
+
+    /** A blocked job keeps its progress and retries without monopolizing other work. */
+    public boolean isBlocked() {
+        return blocked;
+    }
+
+    /** Chooses a loaded job, also checking approach steps outside the main footprint. */
+    public static Optional<ConstructionJob> runnable(VillageRecord village, TerrainProbe probe, long gameTime) {
+        int retryOffset = 0;
+        for (ConstructionJob job : village.getConstructionQueue()) {
+            // Stagger retries so a permanently obstructed first site cannot starve a second one.
+            if (job.completed || (job.blocked && gameTime % 40L != retryOffset++ % 40)) continue;
+            Aabb3i area = job.workArea;
+            boolean loaded = true;
+            for (int cx = area.minX() >> 4; loaded && cx <= area.maxX() >> 4; cx++) {
+                for (int cz = area.minZ() >> 4; cz <= area.maxZ() >> 4; cz++) {
+                    if (!probe.isLoaded(cx << 4, area.minY(), cz << 4)) {
+                        loaded = false;
+                        break;
+                    }
+                }
+            }
+            if (loaded) return Optional.of(job);
+        }
+        return Optional.empty();
+    }
+
+    /** Releases an obsolete reservation only when aid has not placed a single block or been credited. */
+    public boolean retryUnstartedAid(VillageRecord village) {
+        if (!blocked || nextIndex != 0) return false;
+        AidConstructionProject aid = village.findAidProjectByJobId(jobId).orElse(null);
+        if (aid == null || !village.canCancelAid(aid) || !village.removeConstructionJob(this)) return false;
+        if (aid.reservedZone() != null) village.removeOccupiedZone(aid.reservedZone());
+        village.updateAidProject(aid.withReservedZone(null).withStatus(AidConstructionProject.Status.NO_SITE));
+        return true;
+    }
+
+    /**
+     * Executes real-world work. Check the site before starting, resuming and finishing, then
+     * recheck each individual destination immediately before writing. Only successful writes
+     * advance the persisted cursor or earn completion effects.
+     */
+    public StepResult tickChecked(TerrainProbe probe, Predicate<WorldBlockPlacement> write) {
+        int total = placements.size();
+        if (completed || (!blocked && ++tickAccumulator < ticksPerStep)) {
+            return new StepResult(List.of(), false, List.of(), nextIndex, total);
+        }
+        tickAccumulator = 0;
+        int start = nextIndex;
+        int end = start + Math.min(total - start, blocksPerStep);
+        if ((start == 0 || blocked || end == total || CivicPlanner.isCivic(this))
+                && !ConstructionSafety.siteReady(this, probe)) {
+            blocked = true;
+            return new StepResult(List.of(), false, List.of(), start, total);
+        }
+        blocked = false;
+        while (nextIndex < end) {
+            WorldBlockPlacement placement = placements.get(nextIndex);
+            if (!ConstructionSafety.canWrite(this, placement, probe) || !write.test(placement)) {
+                blocked = true;
+                break;
+            }
+            nextIndex++;
+        }
+        completed = nextIndex == total;
+        return new StepResult(placements.subList(start, nextIndex), completed,
+                completed ? spawnMarkers : List.of(), nextIndex, total);
     }
 
     /**

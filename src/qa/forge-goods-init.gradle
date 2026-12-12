@@ -1,0 +1,16 @@
+// Only the disposable runServer used by run_goods_checks.py gets the test subscriber.
+// Keep compiled QA classes and generated files out of all normal JARs.
+gradle.beforeProject { proj ->
+    if (proj.path.startsWith(':forge:') && gradle.startParameter.taskNames.contains(proj.path + ':runServer')) {
+        proj.layout.buildDirectory.set(proj.layout.projectDirectory.dir('build/goods-test'))
+        proj.afterEvaluate {
+            def qa = proj.tasks.register('prepareGoodsChecks', Sync) {
+                from(proj.rootProject.file('src/qa/forge/java')) {
+                    include '**/ForgeGoodsCheck.java', '**/GoodsTestEvents.java'
+                }
+                into proj.layout.buildDirectory.dir('generated/goods-test')
+            }
+            proj.sourceSets.main.java.srcDir(qa)
+        }
+    }
+}

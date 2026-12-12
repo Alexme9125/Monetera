@@ -1,0 +1,997 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>商品配置台 · 经贸纪元 Monetera</title>
+<style>
+:root {
+  color-scheme:dark;
+  --ground:#0c1521;--panel:#162638;--raised:#20354a;--edge:#405b74;
+  --gold:#ffd677;--ink:#e6eff7;--muted:#abbfd3;--mint:#85e3ba;--bad:#ff9b91;
+  --mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+  font:15px/1.55 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  background:var(--ground);color:var(--ink);
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0;min-height:100vh;background-image:linear-gradient(#78a1cc07 1px,transparent 1px),linear-gradient(90deg,#78a1cc07 1px,transparent 1px);background-size:24px 24px}
+h1,h2,p,pre {margin:0}
+button,input,textarea,select {font:inherit;color:inherit;max-width:100%}
+button,input,textarea,select,summary {-webkit-tap-highlight-color:transparent}
+input,textarea,select {padding:9px 11px;display:block;min-width:0;width:100%;border:1px solid #49637f;border-radius:2px;background:#0b1927;box-shadow:inset 0 2px #070e18}
+input::placeholder,textarea::placeholder {color:#8198ad;opacity:1}
+input:focus,textarea:focus,select:focus {border-color:var(--gold)}
+:focus-visible {outline:2px solid var(--gold);outline-offset:2px}
+input:focus-visible,textarea:focus-visible,select:focus-visible {outline-offset:0;outline-width:1px}
+input[aria-invalid=true],select[aria-invalid=true] {border-color:var(--bad)}
+input[type=checkbox] {width:17px;height:17px;cursor:pointer;flex:none;margin:0;accent-color:var(--gold);box-shadow:none}
+select {cursor:pointer;padding-right:4px}
+textarea {resize:vertical;min-height:140px;line-height:1.65;tab-size:2}
+code,pre,textarea,input:not([type=checkbox]):not([type=file]):not([type=search]) {font-family:var(--mono);font-size:14px}
+code {color:#9ad6ff;overflow-wrap:anywhere}
+button {cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:7px;flex-shrink:0;min-height:38px;padding:7px 14px;border-radius:2px;border:1px solid #4a627a;background:#233b52;box-shadow:inset 0 2px #ffffff0d,0 2px #070f1c;white-space:nowrap}
+button:not(:disabled):hover {background:#2f506d;border-color:#7999b8}
+button:not(:disabled):active {transform:translateY(1px);box-shadow:none}
+button:disabled {cursor:not-allowed;opacity:.48}
+.primary {background:#f9c964;color:#292011;border-color:#ffe195;box-shadow:inset 0 -3px #c58c33,inset 0 2px #ffe9a4,0 2px #070f1c}
+.primary:not(:disabled):hover {background:#ffda80;border-color:#ffebaf}
+.ghost,.icon,.link {background:transparent;border-color:transparent;box-shadow:none;font-weight:500}
+.icon {width:32px;height:34px;min-height:0;padding:0;color:#bbcee1}
+.icon.danger:not(:disabled):hover {background:#432d33;color:#ffc1b9;border-color:#774248}
+.link {padding:0 4px;min-height:32px;color:#9bd6ff}
+svg.ico {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:square;stroke-linejoin:miter;flex:none;pointer-events:none}
+small,.hint {font-size:13px;color:var(--muted)}
+.container {width:min(1440px,94%);margin-inline:auto}
+.flex,.between,.tools,.check,.section-title {display:flex;align-items:center;gap:10px}
+.between {justify-content:space-between}
+.wrap {flex-wrap:wrap}
+.check {cursor:pointer;gap:8px}
+.header {background:#132337;border-bottom:1px solid #526578;box-shadow:0 3px #060e18}
+.mast {min-height:99px;position:relative;isolation:isolate}
+.brand {gap:16px}
+.brand svg {width:62px;height:62px;filter:drop-shadow(0 3px #081322)}
+h1 {font-size:clamp(22px,2vw,30px);font-weight:700;line-height:1.2;letter-spacing:.025em}
+.wordmark {color:var(--gold);font-size:14px;letter-spacing:.08em;font-weight:650;display:flex;align-items:center;gap:10px;margin-bottom:5px}
+.wordmark span {font-size:14px;letter-spacing:0;color:#edca7f}
+.skyline {position:absolute;bottom:0;left:45%;transform:translateX(-50%);width:min(39vw,500px);height:auto;z-index:-1}
+.header .tools {background:#132337}
+.tabs {gap:4px;padding-top:22px;border-bottom:2px solid #bd9349}
+.tab {font-size:16px;padding:12px 22px;color:#b7cbdd;background:#172738;border-radius:2px 2px 0 0;border-bottom:0;box-shadow:none;gap:10px}
+.tab[aria-pressed=true] {background:#253a4f;color:var(--gold);box-shadow:inset 0 3px #f6c962;border-color:#b49458}
+.tab em {font:600 13px/21px var(--mono);min-width:24px;padding:0 4px;background:#0e1b29;border:1px solid #405468;font-style:normal;text-align:center}
+.offline {margin-left:auto;font-size:13px;color:#a5c6cf;display:flex;align-items:center;gap:10px}
+.offline:before {content:"";display:block;width:7px;height:7px;background:#70e1ac;box-shadow:0 0 0 3px #1a3d39}
+.workspace {display:grid;grid-template-columns:minmax(0,1.78fr) minmax(342px,1fr);gap:16px;align-items:start;padding:16px 0 24px}
+.panel {min-width:0;background:var(--panel);border:1px solid #3d5269;box-shadow:inset 0 1px #66829a22,0 3px #060f1a}
+.section-title {min-height:54px;padding:11px 18px;justify-content:space-between;flex-wrap:wrap}
+h2 {font-size:17px;font-weight:650;letter-spacing:.02em}
+h2 .ico {color:var(--gold)}
+.list-heading {gap:12px}
+.list-heading input {width:180px;font-size:14px;padding:8px 10px}
+.list-heading .tools {margin-left:auto}
+.grid {display:grid;grid-template-columns:36px minmax(152px,1fr) minmax(80px,.4fr) 108px minmax(80px,.39fr) 70px;align-items:center;gap:9px;padding:11px 14px}
+.labels {padding-block:8px;color:#b9ccdf;background:#101e2d;font-size:13px;border-block:1px solid #32465c}
+.labels span:first-child,.labels span:last-child {text-align:center}
+#rows {max-height:284px;overflow:auto;scrollbar-color:#55718d #0c1b2c}
+.record {border-bottom:1px solid #30455d;position:relative}
+.record.active {background:#21384c;box-shadow:inset 3px 0 var(--gold)}
+.record input,.record select {height:40px;font-size:14px;padding:7px 9px}
+.record select {padding-inline:7px}
+.record label {min-width:0}
+.record label span {display:none}
+.record .tools {gap:2px;justify-content:center}
+.number {min-width:0;min-height:32px;padding:0;font-size:14px;font-weight:500;color:#acbfd0;font-variant-numeric:tabular-nums}
+.active .number {color:var(--gold)}
+.record[data-level=error] .number {color:var(--bad);background:#532f37}
+.record[data-level=warn] .number {color:var(--gold);background:#503e29}
+.detail {padding:13px 20px 18px}
+.detail-title {margin-bottom:12px}
+.detail-title strong {font-weight:580;font-size:14px;color:var(--gold)}
+.fields {display:grid;gap:14px 18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.fields label {display:flex;flex-direction:column;gap:6px;color:#dce7f4;font-size:14px}
+.fields label span {display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.fields label input,.fields select {height:41px}
+.span {grid-column:1/-1}
+#eligibility {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 0}
+.tag-help {margin-top:10px;color:#aac7df;font-size:13px;line-height:1.65}
+details {border-top:1px solid #34495d}
+.detail details {margin-top:16px}
+summary {cursor:pointer;padding:13px 0 0;font-size:14px;color:#c1d6ea;font-weight:600}
+details[open] summary {padding-bottom:15px}
+details .fields {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px}
+.queue-note {padding:12px 18px;background:#111f2e;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:#bad1e4;border-top:1px solid #34495d}
+.queue-note strong {color:var(--gold);font-weight:600}
+.checker {margin-top:16px}
+.checker .section-title {border-bottom:1px solid #33485e}
+.status {font-size:13px;font-weight:600}
+.success {color:var(--mint)}
+.warn {color:var(--gold)}
+.error {color:var(--bad)}
+.issues {max-height:216px;overflow:auto;padding:12px 18px;color:var(--muted);font-size:14px}
+.issues p+p {margin-top:6px}
+.issue {text-align:left;display:flex;align-items:baseline;justify-content:start;white-space:normal;overflow-wrap:anywhere;min-height:31px;width:100%;font-weight:400;font-size:14px;padding:5px 0}
+.issue b {flex:none;font:600 13px var(--mono)}
+.preview {position:sticky;top:14px}
+.preview-head {background:#203349;border-bottom:1px solid #415975}
+.preview-head .check {font-size:13px;color:#d2e0ef}
+.preview-head input {width:15px;height:15px}
+.filename {color:var(--muted);font:13px/1.5 var(--mono);overflow-wrap:anywhere;padding:13px 18px 0;background:#0a1623}
+.source {margin:0;color:#bbd0e4;padding:14px 16px 18px;overflow:auto;min-height:clamp(195px,31vh,315px);max-height:51vh;line-height:1.8;background:#0a1623;tab-size:2;scrollbar-color:#506c89 #0a1623}
+.source .key {color:#90c9fc}
+.source .str {color:#bbdf9d}
+.source .num {color:#ffd681}
+.source .bool {color:#cfadfc}
+.source .line {color:#6c839b;display:inline-block;width:3em;text-align:right;margin-right:1.3em;user-select:none;font-size:12px}
+.export-actions {padding:15px 18px;display:grid;grid-template-columns:minmax(94px,.74fr) minmax(120px,1fr);gap:10px;border-top:1px solid #354b61}
+.export-actions button {font-size:15px;min-height:43px}
+.path {padding:14px 18px 18px;overflow-wrap:anywhere;font-size:13px;border-top:1px solid #364c62}
+.path strong {font-size:14px;display:block;margin-bottom:5px}
+.path code {font-size:13px}
+.path p {margin-top:7px}
+.how {padding-top:9px;margin-top:10px;border-top:1px dashed #3b536b;color:#b6cadb}
+.tool-tip {display:flex;align-items:center;gap:8px}
+dialog {padding:0;background:var(--panel);color:var(--ink);border:1px solid #60798e;box-shadow:0 12px 54px #0009;max-height:92dvh;width:min(680px,94vw)}
+dialog::backdrop {background:#040c16cd}
+dialog .section-title {background:var(--raised);border-top:3px solid var(--gold);border-bottom:1px solid #4a637e}
+.dialog-body {padding:19px 22px 22px}
+.dialog-body p {margin-block:0 12px}
+.dialog-body h3 {font-size:16px;color:var(--gold);margin:18px 0 6px}
+.dialog-body h3:first-child {margin-top:0}
+.dialog-body pre {background:#0b1926;overflow:auto;padding:12px;border:1px solid #324960;color:#b9dfc6;font-size:13px}
+.dialog-body input[type=file] {font-size:14px;margin-bottom:12px}
+.dialog-body input::file-selector-button {background:#355370;color:white;border:1px solid #5b7b99;padding:4px 8px;margin-right:12px}
+.dialog-body select {width:auto;max-width:100%}
+#parse-message,#source-message {margin:12px 0;white-space:pre-line;overflow-wrap:anywhere}
+#toast {position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#243d51;border:1px solid #77c5bd;box-shadow:0 4px #040e19;color:#def9f5;padding:13px 23px;max-width:90vw;width:max-content;z-index:5}
+@media(max-width:1120px) {
+  .container {width:96%}
+  .workspace {grid-template-columns:minmax(0,1.75fr) minmax(308px,1fr);gap:12px}
+  .grid {grid-template-columns:31px minmax(134px,1fr) 74px 95px 76px 64px;gap:6px;padding-inline:9px}
+  .grid input,.grid select {font-size:13px;padding-inline:6px}
+  .skyline {width:33vw;left:44%}
+  .export-actions {padding-inline:12px}
+  .export-actions button {padding-inline:6px}
+}
+@media(max-width:940px) {
+  .container {width:94%}
+  .workspace {grid-template-columns:minmax(0,1fr)}
+  .preview {position:relative;top:0}
+  .skyline {display:none}
+  .source {min-height:150px;max-height:320px}
+  .mast {min-height:84px}
+  .source .line {width:2.4em}
+}
+@media(max-width:680px) {
+  .container {width:calc(100% - 24px)}
+  .brand svg {width:45px;height:45px}
+  .brand {gap:10px}
+  .mast {min-height:80px}
+  h1 {font-size:21px}
+  .wordmark {font-size:12px;margin-bottom:3px}
+  .wordmark span,.offline,.labels,.guide-label {display:none}
+  .header .tools {gap:4px}
+  .header button {font-size:14px;padding-inline:9px}
+  .tab {font-size:15px;padding-inline:6px;gap:6px;flex:1}
+  .tabs {padding-top:14px}
+  .section-title {padding:11px 12px}
+  .list-heading input {width:120px}
+  .list-heading {gap:7px}
+  .list-heading .tools {gap:6px}
+  .list-heading button {padding-inline:9px;font-size:14px}
+  .grid.record {grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;padding:12px;align-items:end}
+  .record label span {display:block;color:#b5cce1;margin-bottom:4px;font-size:12px}
+  .record .identity {grid-column:1/-1}
+  .record .number {grid-area:1/1;justify-content:start;padding:3px 7px}
+  .record .tools {grid-area:1/2/2/4;justify-content:end}
+  #rows {max-height:395px}
+  .detail,.dialog-body {padding:14px}
+  .fields {grid-template-columns:minmax(0,1fr);gap:12px}
+  details .fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .record input,.record select,.fields input {font-size:15px}
+  .queue-note {padding:9px 12px;flex-wrap:wrap;gap:4px}
+  .checker {margin-top:12px}
+  .issues {padding:12px 14px}
+  .export-actions {padding:14px}
+  .source {font-size:13px;padding-left:6px}
+}
+@media(max-width:430px) {
+  .import-label {display:none}
+  .list-heading {align-items:stretch}
+  .list-heading .tools {width:100%;justify-content:space-between}
+  .list-heading input {width:100%}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-in" viewBox="0 0 20 20"><path d="M3 10v7h14v-7M10 2v10m-4-4 4 4 4-4"/></symbol>
+<symbol id="i-out" viewBox="0 0 20 20"><path d="M3 10v7h14v-7M10 12V2m-4 4 4-4 4 4"/></symbol>
+<symbol id="i-book" viewBox="0 0 20 20"><path d="M10 5C6 3 4 3 2 3v12c2 0 4 0 8 2 4-2 6-2 8-2V3c-2 0-4 0-8 2v12"/></symbol>
+<symbol id="i-box" viewBox="0 0 20 20"><path d="m2 6 8-4 8 4v8l-8 4-8-4zM2 6l8 4 8-4m-8 4v8M6 4l8 4v3"/></symbol>
+<symbol id="i-tag" viewBox="0 0 20 20"><path d="M2 2h8l8 8-8 8-8-8zM6 6h.5v.5H6z"/></symbol>
+<symbol id="i-add" viewBox="0 0 20 20"><path d="M3 10h14M10 3v14"/></symbol>
+<symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 6h10v12H7zM3 14V2h10"/></symbol>
+<symbol id="i-bin" viewBox="0 0 20 20"><path d="M3 5h14M8 5V2h4v3M5 5l1 13h8l1-13M8 9v5m4-5v5"/></symbol>
+<symbol id="i-close" viewBox="0 0 20 20"><path d="m4 4 12 12M16 4 4 16"/></symbol>
+<symbol id="i-check" viewBox="0 0 20 20"><path d="m6 10 3 3 5-6M10 2l7 3v5q0 5-7 8-7-3-7-8V5z"/></symbol>
+<symbol id="i-file" viewBox="0 0 20 20"><path d="M4 2h8l4 4v12H4zM12 2v5h4M7 10h6m-6 4h4"/></symbol>
+</svg>
+<header class="header"><div class="container between mast">
+<div class="flex brand">
+<svg viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
+<path fill="#09131f" d="M2 8h2V6h4V4h4V2h8v2h4v2h4v2h2v18h-4v2h-6v2H9v-2H5v-2H2z"/>
+<path fill="#f0b74f" d="M4 9h4V7h4V5h8v2h4v2h4v14h-4v2h-5v2h-6v-2H8v-2H4z"/>
+<path fill="#92602a" d="M4 11h4v2h5v2h3v12h-3v-2H8v-2H4z"/>
+<path fill="#bd8133" d="M16 15h3v-2h5v-2h4v12h-4v2h-5v2h-3z"/>
+<path fill="#f9d482" d="M4 10h4v2h5v2h6v-2h5v-2h4v3h-4v2h-5v2h-6v-2H8v-2H4zM4 20h4v2h5v2h6v-2h5v-2h4v3h-4v2h-5v2h-6v-2H8v-2H4z"/>
+<path fill="#fff0b8" d="M9 8h4v2h5v2h4v10h-3v-9h-3v-2h-4V9H9z"/>
+<path fill="#0a1923" d="M19 17h2v-2h6v2h2v2h2v8h-2v2h-2v1h-7v-2h-2v-2h-1v-7h2z"/>
+<path fill="#e29d31" d="M21 17h6v2h2v7h-2v2h-6v-2h-2v-7h2z"/>
+<path fill="#ffde73" d="M21 17h6v2h2v5h-2v2h-6v-2h-2v-5h2z"/>
+<path fill="#aa6421" d="M22 20h4v4h-4z"/><path fill="#fff5ac" d="M21 18h4v1h-4zM20 19h1v3h-1z"/>
+</svg>
+<div><div class="wordmark">经贸纪元 <span>Monetera</span></div><h1>商品配置台</h1></div>
+</div>
+<svg class="skyline" viewBox="0 0 250 44" shape-rendering="crispEdges" aria-hidden="true">
+<path fill="#253e57" d="M1 43h12v-5h9v-6h7v-2h11v-5h8v-4h8v4h8v5h10v-9h10v4h14v-3h14v5h12v4h8v-5h13v-3h6v-5h8v4h11v6h11v-6h8v5h9v4h10v-3h11v6h9v5h9v3h13v1H1z"/>
+<path fill="#304d65" d="M76 8h5V5h11V2h12v3h8V7h-8v2H91v2H76zM161 10h4V8h8v2h6v2h-18z"/>
+<path fill="#132337" d="M38 44V30h5v-4h5v-4h7v-3h5v3h6v4h6v4h5v14zm25-18h15V12h7v14h6V16h6v15h9v-7h6v-4h5v8h6v-4h6v-4h5v24H63z"/>
+<path fill="#5e7990" d="M78 12h7v16h-7zm13 4h6v13h-6zM73 29h29v3H73zm33 0h4v-4h5v-4h2v10h-11zm17 0h4v-4h5v-4h2v10h-11z"/>
+<path fill="#bf8952" d="M77 12h9v3h-9zm13 4h8v3h-8zm-12 4h7v2h-7z"/>
+<path fill="#426181" d="M44 31h28v13H44zm1-4h5v-4h6v-3h4v3h5v4h5v3H45zm30 6h58v11H75z"/>
+<path fill="#132337" d="M50 35h16v9H50zm27 1h55v6H77zM134 32h24v12h-24zm26 0h7v-3h5v-4h5v-4h5v4h5v4h5v3h6v12h-38z"/>
+<path fill="#d3a558" d="M43 29h6v-4h5v-4h8v4h5v4h6v2h-8v-4h-5v-4h-4v4h-5v4h-8zm117 3h5v-3h5v-4h5v-4h7v4h5v4h5v3h6v2H190v-3h-5v-4h-5v-4h-3v4h-5v4h-5v3h-7z"/>
+<path fill="#ffcd71" d="M81 37h4v4h-4zm7 0h4v4h-4zm7 0h4v4h-4zm17 0h4v4h-4zm7 0h4v4h-4zm7 0h4v4h-4zm48-8h4v3h-4zm8 0h3v3h-3z"/>
+<path fill="#7598ac" d="M52 36h12v2H52zm0 4h12v2H52zm111-5h31v9h-31zM33 37v-7h5v-6h-3v-6h4v5h2v14z"/>
+<path fill="#254052" d="M166 37h6v7h-6zm9 0h7v7h-7zm10 0h6v7h-6z"/>
+<path fill="#679c97" d="M202 39h3v-5h3v-6h5v6h3v5h3v4h-17zm-192 1h3v-4h2v-6h4v6h3v4h3v3H10z"/>
+<path fill="#17283a" d="M139 42v-8h6v-3h7v-3h2v-7h-3v-2h6v-8h-14V9h14V5h4v4h11v2h-11v8h2v2h-4v22z"/>
+<path fill="#cf9751" d="M157 5h4v38h-4zm-16 4h32v2h-32zm3 2h1v9h-1zM139 21h11v8h-11z"/>
+<path fill="#ffd87f" d="M141 22h7v2h-7zm17-16h2v2h-2zM158 14h2v2h-2zm0 7h2v2h-2zm0 7h2v2h-2z"/>
+<path fill="#2b425a" d="M1 43h249v1H1z"/>
+</svg>
+<div class="tools">
+<button class="ghost" id="help" aria-label="字段说明与示例"><svg class="ico"><use href="#i-book"/></svg><span class="guide-label">字段说明</span></button>
+<button id="open-import" aria-label="导入文件或批量粘贴"><svg class="ico"><use href="#i-in"/></svg><span>导入<span class="import-label">或粘贴</span></span></button>
+</div></div></header>
+<main class="container">
+<nav class="flex tabs" aria-label="配置类型">
+<button class="tab" id="goods" aria-pressed="true"><svg class="ico"><use href="#i-box"/></svg>普通商品<em id="goods-count">0</em></button>
+<button class="tab" id="rules" aria-pressed="false"><svg class="ico"><use href="#i-tag"/></svg>标签规则<em id="rules-count">0</em></button>
+<span class="offline">离线编辑，数据仅在本机处理</span>
+</nav>
+<div class="workspace">
+<div style="min-width:0">
+<section class="panel" aria-label="清单编辑">
+<div class="section-title list-heading">
+<h2 id="list-title">商品清单</h2>
+<div class="tools"><input type="search" id="find" aria-label="筛选清单" placeholder="查找 ID 或标签">
+<button class="primary" id="add"><svg class="ico"><use href="#i-add"/></svg><span>新增商品</span></button></div>
+</div>
+<div class="grid labels" aria-hidden="true"><span>#</span><span id="key-label">物品 ID</span><span>基价 UC</span><span>交易方向</span><span>每周上限</span><span>操作</span></div>
+<div id="rows"></div>
+<div id="detail" class="detail"></div>
+<div class="queue-note"><span id="guide"></span><button class="link" id="show-example"><svg class="ico"><use href="#i-book"/></svg>查看示例</button></div>
+</section>
+<section class="panel checker"><div class="section-title"><h2 class="flex"><svg class="ico"><use href="#i-check"/></svg>配置检查</h2><span role="status" class="status" id="status"></span></div><div id="issues" class="issues"></div></section>
+</div>
+<aside class="panel preview">
+<div class="section-title preview-head"><h2 class="flex"><svg class="ico"><use href="#i-file"/></svg>导出预览</h2>
+<label class="check" title="开启 replace 会先清空对应配置层"><input type="checkbox" id="replace">覆盖原配置</label></div>
+<div class="filename" id="filename"></div>
+<pre class="source" id="preview" tabindex="0" aria-label="当前文件 JSON 预览"></pre>
+<div class="export-actions">
+<button id="copy"><svg class="ico"><use href="#i-copy"/></svg>复制 JSON</button>
+<button class="primary" id="download"><svg class="ico"><use href="#i-in"/></svg>下载文件</button>
+</div>
+<div class="path">
+<strong>安装位置</strong><code id="file-path"></code>
+<p>或放入数据包</p><code id="pack-path"></code>
+<p class="how">备份旧文件后放入对应目录，再执行 <code>/mnera reload</code>。两个标签页分别下载，刷新页面前请保存。</p>
+</div></aside>
+</div>
+</main>
+<dialog id="import-box" aria-labelledby="import-title">
+<div class="section-title"><h2 id="import-title">导入文件或批量粘贴</h2><button class="icon" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button></div>
+<div class="dialog-body">
+<input type="file" id="file" accept=".json,.txt,.csv,.tsv,application/json" aria-label="选择本地 JSON 或文本文件">
+<p class="hint">可粘贴完整配置、数组、单个对象、每行一个 JSON 对象，或从表格复制多行。普通商品与标签规则请分次导入。</p>
+<textarea id="paste" rows="8" spellcheck="false" aria-label="粘贴配置内容"></textarea>
+<div id="parse-message" role="status"></div>
+<div class="between wrap"><select id="merge" aria-label="导入方式"><option value="append">追加到现有清单</option><option value="replace">替换此清单</option></select><button class="primary" id="apply-import">确认导入</button></div>
+</div></dialog>
+<dialog id="source-box" aria-labelledby="source-title">
+<div class="section-title"><h2 id="source-title">编辑本条 JSON</h2><button class="icon" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button></div>
+<div class="dialog-body"><p class="hint">修改完整条目，包括条件覆盖、季节、群系和自定义字段。这里只接受单个 JSON 对象。</p>
+<textarea spellcheck="false" id="source" rows="12" aria-label="条目原始 JSON"></textarea>
+<div id="source-message" role="status"></div>
+<div class="between"><button class="ghost" data-close>取消</button><button class="primary" id="apply-source">应用到本条</button></div></div>
+</dialog>
+<dialog id="manual" aria-labelledby="manual-title">
+<div class="section-title"><h2 id="manual-title">字段说明与示例</h2><button class="icon" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button></div>
+<div class="dialog-body">
+<p class="hint">下列示例只供参考，不会加入清单。请将 example 换成已安装模组的命名空间。</p>
+<h3>普通商品</h3>
+<pre>{"replace":false,"goods":[
+  {"item":"example:flour","price":5,
+   "direction":"buy","tag":"#c:flours/wheat"}
+]}</pre>
+<p><code>item</code> 是注册物品 ID。可另填稳定的 <code>id</code> 作为商品标识，留空则沿用物品 ID。显式 <code>tag</code> 指定可代交的等价物。未指定时只会尝试识别通用的细分材料标签。</p>
+<h3>标签规则</h3>
+<pre>{"replace":false,"rules":[
+  {"id":"example:tin","tag":"#c:ingots/tin",
+   "price":6,"direction":"buy"}
+]}</pre>
+<p>按标签成员批量生成商品。细分标签默认可互相交货，例如同为锡锭。混合大类如 <code>#c:ingots</code> 默认不互通。<code>interchangeable: false</code> 只允许指定物品，<code>true</code> 会显式开启互通，请先核对标签内的物品。</p>
+<p>通用的 <code>#forge:</code> 与 <code>#c:</code> 标签会尝试互认。<code>#minecraft:logs</code>、<code>#minecraft:planks</code> 以及自定义命名空间标签默认互通。离线页面无法识别本机游戏实际注册的成员。</p>
+<h3>价格、方向和数量</h3>
+<p><code>price</code> 是单件基价，单位 UC。实际成交价还受市场影响。<code>buy</code> 表示村庄收购，<code>sell</code> 表示村庄出售，<code>both</code> 为双向。每周上限 <code>weeklyLimit</code> 在数量修正后生效，留空不设上限。</p>
+<p>勾选 <code>longTerm</code> 让商品参与长期合作抽选。需从村庄 1 级、工业 0 阶起可用，全年供应且不依赖里程碑。</p>
+<p><code>minLevel</code> 与 <code>maxLevel</code> 控制村庄等级范围，<code>industrialTierRequired</code> 允许 TIER_0 至 TIER_5。<code>baseMinQty</code> 和 <code>baseMaxQty</code> 默认分别为 4 和 16。<code>category</code> 可填内置分类或自定义分类 ID。</p>
+<p>在当前清单内，同一物品或明确等价标签的收购价达到出售价的 1.5 倍时会提示倒挂。金属粒、锭、块按 9 件合成或反向拆分估算。实际配方与动态报价请以游戏为准。</p>
+<h3>批量粘贴</h3>
+<p>每行一条，用空格、逗号或制表符隔开。普通商品依次填物品 ID、基价、方向、可选等价标签。标签规则依次填规则 ID、标签、基价、方向。</p>
+<pre>example:flour 5 buy #c:flours/wheat
+example:wheat 3 both</pre>
+<p>切换至“标签规则”后可粘贴</p><pre>example:tin #c:ingots/tin 6 buy</pre>
+<h3>原始字段与文件覆盖</h3>
+<p>旧版 <code>itemId</code>、<code>basePrice</code>、<code>isBuyableByVillage</code>、<code>isSellableByVillage</code> 等长字段会保留。可用“编辑本条 JSON”调整 <code>whenModLoaded</code>、<code>excludeItems</code> 等字段或保留自定义内容。</p>
+<p><code>replace</code> 默认关闭。开启后，游戏载入时会先清空相应配置层。它与本页面导入时的“替换此清单”互相独立。</p>
+</div></dialog>
+<dialog id="fallback"><div class="section-title"><h2>手动复制 JSON</h2><button data-close class="icon" aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button></div>
+<div class="dialog-body"><p>浏览器未开放剪贴板权限，已选中完整内容。请使用系统复制键，或直接下载文件。</p>
+<textarea id="manual-copy" aria-label="复制完整配置" rows="11" readonly></textarea></div></dialog>
+<div role="status" id="toast" hidden></div>
+<noscript>请在浏览器中启用 JavaScript 后打开这份本地文件。</noscript>
+<script id="goods-codec">
+"use strict";
+const Codec = (() => {
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const object = o => o !== null && typeof o === "object" && !Array.isArray(o);
+  const dirs = {buy:"村庄收购", sell:"村庄出售", both:"双向交易"};
+  const aliases = {
+    item:["itemId","item"], price:["basePrice","price"], minQty:["baseMinQty","minQty"],
+    maxQty:["baseMaxQty","maxQty"], tier:["industrialTierRequired","industrialTier"],
+    category:["category","categoryId"], buy:["isBuyableByVillage","buyable"],
+    sell:["isSellableByVillage","sellable"], mod:["requiredModId","requiredMod"]
+  };
+  const names = (kind, field) => {
+    if (field === "tag") return kind === "goods" ? ["optionalTag","tag"] : ["tag","tagSpec"];
+    if (field === "id" && (kind === "rules" || kind === "removal")) return ["id","ruleId"];
+    if (field === "category" && kind === "goods") return ["category"];
+    return aliases[field] ?? [field];
+  };
+  function read(o, kind, field) {
+    if (field==="id" && disabled(o)) kind="removal";
+    if (field === "direction") {
+      if (own(o,"direction")) return String(o.direction).trim().toLowerCase();
+      const buy = read(o,kind,"buy") ?? (kind === "rules");
+      const sell = read(o,kind,"sell") ?? (kind === "goods");
+      return buy ? sell ? "both" : "buy" : sell ? "sell" : "";
+    }
+    const key = names(kind,field).find(k => own(o,k));
+    return key === undefined ? undefined : o[key];
+  }
+  function update(o,kind,field,value) {
+    if (field==="id" && disabled(o)) kind="removal";
+    if (field === "direction") {
+      const legacy = ["buy","sell"].some(key => read(o,kind,key) !== undefined);
+      if (own(o,"direction") || !legacy) o.direction = value;
+      if (legacy) for (const key of ["buy","sell"]) update(o,kind,key,value === key || value === "both");
+      return;
+    }
+    const keys = names(kind,field);
+    const present = keys.filter(k => own(o,k));
+    const selected = present.length ? present : [keys.includes(field) ? field : keys[0]];
+    for (const k of selected) {
+      if (value === "" || value === undefined) delete o[k];
+      else o[k] = value;
+    }
+  }
+  const legacyPrice = o => !own(o,"price") && !own(o,"basePrice") &&
+    ["itemId","tagSpec","ruleId","isBuyableByVillage","isSellableByVillage"].some(k=>own(o,k));
+  const integer = str => /^\d+$/.test(str) && Number.isSafeInteger(Number(str)) ? Number(str) : str;
+  const disabled = o => o.remove === true || o.disabled === true;
+  const registry = /^[a-z0-9_.-]+:[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*$/;
+  const tagPattern = /^#?(?:[a-z0-9_.-]+:)?[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*$/;
+  const common = new Map(Object.entries({
+    stone:"stones", cobblestone:"cobblestones", obsidian:"obsidians", sand:"sands", gravel:"gravels",
+    string:"strings", gunpowder:"gunpowders", slimeballs:"slime_balls", leather:"leathers",
+    bread:"foods/bread", cooked_pork:"foods/cooked_pork", cooked_beef:"foods/cooked_beef"
+  }));
+  const materials = new Set(("ingots nuggets dusts gems ores raw_materials storage_blocks plates rods gears wires cables "+
+    "circuits sheets crushed_ores crops seeds flours flour doughs dyes pellets clumps crystals").split(" "));
+  const generic = new Set("all any common misc other metal metals wood wooden colorless raw small tiny normal dense".split(" "));
+  function canonical(tag) {
+    const key = String(tag ?? "").replace(/^#/,"");
+    if (!key) return "";
+    const [ns,path] = key.includes(":") ? key.split(":") : ["c",key];
+    return ns === "c" || ns === "forge" ? "c:" + (common.get(path) || path) : key;
+  }
+  function compatible(tag) {
+    const key = canonical(tag);
+    if (key.startsWith("minecraft:")) {
+      return /^minecraft:(?:logs|logs_that_burn|planks|wool|coals|stone_crafting_materials|.+_logs)$/.test(key);
+    }
+    if (!key.startsWith("c:")) return !!key;
+    const path = key.slice(2), parts = path.split("/");
+    return [...common.values()].includes(path) ||
+      (parts.length === 2 && !!parts[1] && materials.has(parts[0]) && !generic.has(parts[1]));
+  }
+
+  // Refuse ambiguous input before JSON.parse can collapse duplicate keys or round large integers.
+  function json(text) {
+    let result;
+    try { result = JSON.parse(text); }
+    catch (ex) {
+      const pos = /position (\d+)/.exec(ex.message);
+      const at = pos ? "第 " + text.slice(0,Number(pos[1])).split("\n").length + " 行附近" : "";
+      throw Error("JSON 格式错误" + at + "，请核对双引号、逗号和括号。\n" + ex.message);
+    }
+    const stack = [];
+    for (const match of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]|-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?/g)) {
+      const token = match[0];
+      if (token === "{" || token === "[") stack.push(new Set());
+      else if (token === "}" || token === "]") stack.pop();
+      else if (token.startsWith('"')) {
+        if (!/^\s*:/.test(text.slice(match.index+token.length))) continue;
+        const name = JSON.parse(token), keys = stack[stack.length - 1];
+        if (keys.has(name)) throw Error("同一对象中出现重复字段 " + name + "，请先合并或改名。");
+        keys.add(name);
+      } else if (!Number.isFinite(Number(token)) || Math.abs(Number(token)) > Number.MAX_SAFE_INTEGER) {
+        throw Error("数值 " + token + " 超出浏览器的精确范围。请先在原文件中核对。");
+      }
+    }
+    return result;
+  }
+  function infer(o) {
+    if (own(o,"item") || own(o,"itemId") || own(o,"optionalTag")) return "goods";
+    if (own(o,"tag") || own(o,"tagSpec") || (own(o,"ruleId") && !disabled(o))) return "rules";
+    return null;
+  }
+  function parse(input, active) {
+    const text = input.trim();
+    if (!text) throw Error("请选择文件或粘贴内容。");
+    let value;
+    if (/^[{[]/.test(text)) {
+      try { value=json(text); }
+      catch (error) {
+        const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+        if (lines.length < 2 || !lines.every(l=>l.startsWith("{") && l.endsWith("}"))) throw error;
+        value=lines.map((line,i)=>{
+          try {return json(line);} catch (ex) {throw Error("第 "+(i+1)+" 行 "+ex.message);}
+        });
+      }
+    } else {
+      value=text.split(/\r?\n/).map((s,i)=>{
+        if (!s.trim()) return null;
+        const parts=s.trim().split(/[,\t]/.test(s) ? /[,\t]/ : /\s+/).map(v=>v.trim());
+        if (active === "rules" && parts.length === 4) {
+          const [id,tag,price,direction]=parts;
+          return {id,tag,price:integer(price),direction};
+        }
+        if (active === "goods" && (parts.length === 3 || parts.length === 4)) {
+          const [item,price,direction,tag]=parts;
+          return {item,price:integer(price),direction,...(tag ? {tag} : {})};
+        }
+        throw Error("第 "+(i+1)+" 行列数不符。"+(active==="goods"?"普通商品要填物品 ID、基价、方向，可另加标签。":"标签规则要填规则 ID、标签、基价和方向。"));
+      }).filter(Boolean);
+    }
+    let kind,rows,meta={};
+    if (object(value) && (own(value,"goods") || own(value,"rules"))) {
+      if (own(value,"goods") && own(value,"rules")) throw Error("同一文件含 goods 和 rules，请分成两个文件导入。");
+      kind=own(value,"goods") ? "goods" : "rules";
+      ({[kind]:rows, ...meta}=value);
+      if (!Array.isArray(rows)) throw Error(kind+" 必须为数组。");
+    } else if (Array.isArray(value)) rows=value;
+    else if (object(value)) {
+      const {replace,...entry}=value;
+      if (own(value,"replace")) meta.replace=replace;
+      rows=[entry];
+    } else throw Error("仅支持配置对象、数组或逐行记录。");
+    if (own(meta,"replace") && typeof meta.replace !== "boolean") throw Error("根字段 replace 只能填 true 或 false。");
+    rows.forEach((o,i)=>{
+      if (!object(o) || own(o,"goods") || own(o,"rules")) throw Error("第 "+(i+1)+" 条应为单个配置对象。");
+      const detected=infer(o);
+      if (!detected && !own(o,"id") && !disabled(o)) throw Error("第 "+(i+1)+" 条缺少物品或标签，请核对文件类型。");
+      if (detected && kind && kind !== detected) throw Error("第 "+(i+1)+" 条与目标文件类型不符，请将普通商品和标签规则分开导入。");
+      kind=kind || detected;
+    });
+    return {kind:kind || active,rows,meta};
+  }
+  function merge(current,incoming,replace) {
+    if (replace || (!current.rows.length && !Object.keys(current.meta).length)) {
+      return {rows:incoming.rows.slice(),meta:{...incoming.meta}};
+    }
+    for (const k of Object.keys(incoming.meta)) {
+      const conflict = own(current.meta,k) ? JSON.stringify(current.meta[k])!==JSON.stringify(incoming.meta[k]) :
+        k==="replace" && incoming.meta[k]===true;
+      if (conflict) throw Error("根字段 "+k+" 与当前文件冲突。请修改粘贴内容，或先下载原文件再选择替换清单。");
+    }
+    return {rows:[...current.rows,...incoming.rows],meta:{...current.meta,...incoming.meta}};
+  }
+  const output = (kind,doc) => JSON.stringify({replace:false,...doc.meta,[kind]:doc.rows},null,2);
+
+  function metal(item,tag) {
+    const path=String(item||"").split(":").pop();
+    let m=/^(.+)_(nugget|ingot|block)$/.exec(path);
+    if (!m) {
+      const prefix=/^(nugget|ingot|block)_(.+)$/.exec(path);
+      if (prefix) m=["",prefix[2],prefix[1]];
+    }
+    if (!m) {
+      const parts=/^c:(nuggets|ingots|storage_blocks)\/(.+)$/.exec(canonical(tag));
+      if (parts) m=["",parts[2],parts[1]==="storage_blocks" ? "block" : parts[1].slice(0,-1)];
+    }
+    if (!m) return null;
+    return [m[1].replace(/^aluminium$/,"aluminum"),m[2]];
+  }
+  function validate(kind,doc) {
+    const issues=[],ids=new Map(),quotes=new Map(),metals=new Map();
+    const flag=(row,field,message,level="error")=>issues.push({row,field,message,level});
+    if (doc.meta.replace) flag(-1,"replace","替换已开启。载入时会先清空相应配置层，请先备份原文件。","warn");
+    doc.rows.forEach((o,i)=>{
+      const get=key=>read(o,kind,key);
+      const err=(f,m)=>flag(i,f,m), warn=(f,m)=>flag(i,f,m,"warn");
+      const item=get("item"),tag=get("tag"),id=get("id"),price=legacyPrice(o)?10:get("price"),dir=get("direction");
+      for (const f of ["disabled","remove","interchangeable","longTerm","skipIfItemAlreadyInCatalog","biomeExclusive"]) {
+        if (own(o,f) && typeof o[f]!=="boolean") err(f,f+" 只能填 true 或 false。");
+      }
+      if (disabled(o)) {
+        if (!(typeof id==="string" && id.trim())) err("id","移除记录必须指定 ID。");
+        else warn("id","此条会移除 "+id+"，请确认覆盖范围。");
+        return;
+      }
+      if (kind==="goods" && (typeof item!=="string" || !registry.test(item))) err("item","请按 example:flour 填写物品 ID，只用小写英文、数字及允许的符号。");
+      if ((kind==="rules" || tag!==undefined) && (typeof tag!=="string" || !tagPattern.test(tag))) err("tag","请按 #c:ingots/tin 填写标签。");
+      if (id!==undefined && (typeof id!=="string" || !id.trim())) err("id","ID 不能为空。需要自动命名时请清空此栏。");
+      if (id && !registry.test(id)) warn("id","建议使用带命名空间的稳定 ID，例如 example:tin。");
+      const effective=String(id || (kind==="rules" ? tag : item) || "").toLowerCase();
+      if (effective && ids.has(effective)) err("id","与第 "+(ids.get(effective)+1)+" 条的 ID 相同，请更名以免覆盖。");
+      else if (effective) ids.set(effective,i);
+      if (legacyPrice(o)) warn("price","旧配置未写明基价，游戏默认按 10 UC 处理。");
+      if (!Number.isSafeInteger(price)||price<1) err("price","基价应为正整数，不能含小数、币种或单位。");
+      if (!own(dirs,dir)) err("direction","请选择村庄收购、村庄出售或双向交易。");
+      for (const side of ["buy","sell"]) {
+        for (const k of names(kind,side)) if (own(o,k) && (typeof o[k]!=="boolean" || o[k] !== (dir===side||dir==="both"))) {
+          err("direction","方向与 "+k+" 冲突，请重新选择方向或编辑本条 JSON。");
+        }
+      }
+      for (const f of ["id","item","price","tag","tier","category","minQty","maxQty","mod"]) {
+        if (names(kind,f).filter(k=>own(o,k)).some(k=>o[k]!==get(f))) err(f,"同义字段 "+names(kind,f).join(" / ")+" 的值不同，请统一。");
+      }
+      for (const f of ["minLevel","maxLevel","minQty","maxQty","weeklyLimit"]) {
+        const n=get(f);
+        if (n!==undefined && (!Number.isInteger(n)||n<1||n>2147483647)) err(f,f+" 须为 1 至 2147483647 的整数。");
+      }
+      const min=get("minQty")??4,max=get("maxQty")??Math.max(16,min);
+      if ((get("minLevel")??1)>(get("maxLevel")??Infinity)) err("maxLevel","最高村庄等级不能低于最低等级。");
+      if (max<min) err("maxQty","基础最大量不能低于最小量，默认最小量为 4。");
+      if (o.weeklyLimit<min) warn("weeklyLimit","每周上限低于基础最小量 "+min+"，请核对。");
+      if (o.weeklyLimit>32000 || Math.min(max,o.weeklyLimit??Infinity)>32000) warn("weeklyLimit","超过仓库单区按每格 64 件计算的容量。");
+      if (price*Math.min(max,o.weeklyLimit??Infinity)>100000) warn("price","单批基准金额超过 100,000 UC，请核对单价和数量。");
+      const tier=String(get("tier")??"0").toLowerCase();
+      if (!/^(?:tier_)?[0-5]$/.test(tier) && !["pre_industrial","lv_basic","mv_industrial","hv_advanced","ev_high_tech","endgame_iridium"].includes(tier)) {
+        err("tier","工业等级应为 TIER_0 至 TIER_5 或 0 至 5。");
+      }
+      if (o.minLevel>10) warn("minLevel","最低等级高于默认村庄上限 10，请确认已配置扩展等级。");
+      for (const key of ["biomeAffinities","biomes","harvestSeasons","seasons","demandBiomes","demandSeasons","excludeItemIds","excludeItems","exclude"]) {
+        if (own(o,key) && (!Array.isArray(o[key]) || !o[key].every(s=>typeof s==="string"))) err(key,key+" 要填写字符串数组，请编辑本条 JSON。");
+      }
+      if (own(o,"whenModLoaded") && (!object(o.whenModLoaded) || !Object.values(o.whenModLoaded).every(object))) {
+        err("whenModLoaded","whenModLoaded 应按模组 ID 分组填写覆盖字段，请编辑本条 JSON。");
+      }
+      const seasons=o.harvestSeasons??o.seasons;
+      const seasonNames=new Set(Array.isArray(seasons) ? seasons.map(s=>String(s).toUpperCase()) : []);
+      const seasonal=seasonNames.size && !seasonNames.has("ALL") && seasonNames.size < 4;
+      if (o.longTerm && ((o.minLevel??1)!==1 || !/^(?:tier_0|0|pre_industrial)$/.test(tier) ||
+          o.requiredMilestoneId || o.requiredMilestone || seasonal || o.optionalEnchantmentSpec || o.enchantment)) {
+        warn("longTerm","长期合作应从村庄 1 级、工业 0 阶起全年供应，且不依赖里程碑或附魔条件。");
+      }
+      if (tag && !compatible(tag) && o.interchangeable!==false) {
+        warn("tag",kind==="rules" && o.interchangeable!==true ?
+          "该标签未被识别为细分等价组，默认只按实际物品交货。请核对混合成员是否适合同价。" :
+          "宽泛标签可能让低价物品代交高价货。建议改用细分标签或关闭互通。");
+      }
+      if (kind==="goods" && tag && o.interchangeable===false) warn("tag","已关闭互通，填写的等价标签不会用于代交。");
+      if (!Number.isSafeInteger(price)||price<1||!own(dirs,dir)) return;
+      const ref={i,price,dir};
+      function record(map,key) {
+        const group=map.get(key)||{};
+        if (group.first===undefined) group.first=i;
+        else group.repeated=i;
+        if (!group.low || price<group.low.price) group.low=ref;
+        if (!group.high || price>group.high.price) group.high=ref;
+        if (dir!=="sell" && (!group.buy || price>group.buy.price)) group.buy=ref;
+        if (dir!=="buy" && (!group.sell || price<group.sell.price)) group.sell=ref;
+        map.set(key,group);
+      }
+      if (item) record(quotes,item+" "+(o.enchantment||o.optionalEnchantmentSpec||""));
+      if (tag && (kind==="rules" || o.interchangeable!==false)) record(quotes,"#"+canonical(tag));
+      const form=metal(item,tag);
+      if (form) record(metals,form.join("/"));
+    });
+    for (const [key,g] of quotes) {
+      const name=key.trim();
+      if (g.sell && g.buy && g.buy.price>=1.5*g.sell.price) flag(g.buy.i,"price",name+" 同物倒挂。第 "+(g.sell.i+1)+" 条出价 "+g.sell.price+" UC，收购基价 "+g.buy.price+" UC。","warn");
+      else if (g.high.price>=g.low.price*2) flag(g.high.i,"price",name+" 同物基价相差至少一倍，请与第 "+(g.low.i+1)+" 条核对。","warn");
+      else if (g.repeated!==undefined && !name.startsWith("#")) flag(g.repeated,"item","与第 "+(g.first+1)+" 条指向同一物品。请核对等级、方向与价格是否重叠。","warn");
+    }
+    for (const [key,small] of metals) {
+      const [material,unit]=key.split("/");
+      const bulk=unit==="nugget" ? "ingot" : unit==="ingot" ? "block" : null;
+      const large=bulk && metals.get(material+"/"+bulk);
+      if (!large) continue;
+      const compare=(a,b,factorA,factorB)=>{
+        if (!a || !b) return;
+        const cost=BigInt(a.price)*BigInt(factorA),income=BigInt(b.price)*BigInt(factorB);
+        if (income*2n >= cost*3n) flag(b.i,"price",material+" 按 9 倍换算可能倒挂。第 "+(a.i+1)+" 条购入成本 "+cost+" UC，交回可得 "+income+" UC。请核对配方。","warn");
+      };
+      compare(small.sell,large.buy,9,1);
+      compare(large.sell,small.buy,1,9);
+    }
+    return issues;
+  }
+  return {dirs,read,update,integer,disabled,legacyPrice,compatible,parse,merge,output,validate,json,object,infer};
+})();
+</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const blank=()=>({rows:[],meta:{},selected:0,dirty:false});
+const files={goods:blank(),rules:blank()};
+const captions={goods:"普通商品",rules:"标签规则"};
+const names={goods:"custom_goods.json",rules:"custom_tag_goods.json"};
+let mode="goods", detailsOpen=false, noticeTimer;
+const doc=()=>files[mode];
+const rule=()=>mode==="rules";
+const current=()=>doc().rows[doc().selected] || {};
+const value=(o,key)=>Codec.read(o,mode,key);
+const esc=text=>String(text??"").replace(/[&<>"']/g,s=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[s]));
+const icon=name=>'<svg class="ico" aria-hidden="true"><use href="#i-'+name+'"/></svg>';
+const fresh=()=>({direction:rule()?"buy":"sell"});
+const numbered=i=>"第 "+(i+1)+" 条";
+function notice(message) {
+  clearTimeout(noticeTimer);
+  $("toast").textContent=message;
+  $("toast").hidden=false;
+  noticeTimer=setTimeout(()=>$("toast").hidden=true,3100);
+}
+function options(entries,selected) {
+  return Object.entries(entries).map(([v,name])=>'<option value="'+esc(v)+'"'+(String(selected)===v?" selected":"")+'>'+esc(name)+'</option>').join("");
+}
+function input(o,field,title,placeholder,attrs="") {
+  const numeric=["price","weeklyLimit","minLevel","maxLevel","minQty","maxQty"].includes(field);
+  return '<input data-field="'+field+'" aria-label="'+title+'" spellcheck="false" autocomplete="off" '+
+    (numeric?'inputmode="numeric" ':'')+'placeholder="'+esc(placeholder)+'" value="'+esc(value(o,field))+'" '+attrs+'>';
+}
+function row(o,i) {
+  const disabled=Codec.disabled(o), off=disabled?"disabled":"";
+  const label=rule()?"物品标签":"物品 ID", key=rule()?"tag":"item";
+  const direction=value(o,"direction");
+  const action=(act,title,glyph)=>'<button class="icon '+(act==="delete"?"danger":"")+'" data-action="'+act+
+    '" aria-label="'+title+numbered(i)+'" title="'+title+'">'+icon(glyph)+'</button>';
+  const dirs=disabled?{"":"移除条目"}:Object.hasOwn(Codec.dirs,direction)?Codec.dirs:{"":"方向有误",...Codec.dirs};
+  return '<div class="grid record'+(doc().selected===i?" active":"")+'" data-index="'+i+'">'+
+    '<button class="ghost number" data-action="select" aria-label="编辑'+numbered(i)+'">'+(i+1)+'</button>'+
+    '<label class="identity"><span>'+label+'</span>'+input(o,key,label,disabled?"按 ID 移除":rule()?"#c:ingots/tin":"example:flour",off)+'</label>'+
+    '<label><span>基价 UC</span>'+input(o,"price","基价 UC",disabled?"—":Codec.legacyPrice(o)?"默认 10":"必填",off)+'</label>'+
+    '<label><span>交易方向</span><select data-field="direction" aria-label="交易方向" '+off+'>'+options(dirs,direction)+'</select></label>'+
+    '<label><span>每周上限</span>'+input(o,"weeklyLimit","每周上限",disabled?"—":"不限",off)+'</label>'+
+    '<div class="tools">'+action("duplicate","复制","copy")+action("delete","删除","bin")+'</div></div>';
+}
+function renderRows() {
+  const d=doc(),q=$("find").value.trim().toLowerCase();
+  const entries=d.rows.length ? d.rows : [fresh()];
+  let html="",first=-1,found=false;
+  entries.forEach((o,i)=>{
+    if (q && !["id","item","tag"].some(key=>String(value(o,key)??"").toLowerCase().includes(q))) return;
+    if (first<0) first=i;
+    if (d.selected===i) found=true;
+    html+=row(o,i);
+  });
+  if (!found && first>=0) d.selected=first;
+  $("rows").innerHTML=html || '<p class="issues">没有匹配的条目。<button class="link" data-action="reset">清除筛选</button></p>';
+  $("detail").hidden=first<0;
+  if (first>=0) select(d.selected);
+}
+function select(i) {
+  doc().selected=i;
+  $("rows").querySelectorAll(".record").forEach(el=>el.classList.toggle("active",Number(el.dataset.index)===i));
+  const o=current();
+  const field=(key,title,placeholder,tip="")=>'<label><span>'+title+(tip?' <small>'+tip+'</small>':"")+
+    '</span>'+input(o,key,title,placeholder)+'</label>';
+  const title=Codec.disabled(o)?"移除设置":rule()?"规则设置":"商品设置";
+  const optionsForType = rule() ?
+    field("id","规则 ID","example:tin","留空沿用标签") :
+    field("id","商品 ID","默认与物品 ID 相同","选填")+field("tag","等价标签","#c:flours/wheat","选填");
+  const extra=rule() ?
+    '<label><span>已有目录商品</span><select data-field="skipIfItemAlreadyInCatalog" aria-label="已有目录商品">'+
+     options({"":"默认跳过",true:"跳过",false:"仍然生成"},String(o.skipIfItemAlreadyInCatalog??""))+'</select></label>' :
+     field("mod","需要的模组","如 mhera");
+  const interchange='<label><span>同标签互通</span><select aria-label="同标签互通" data-field="interchangeable">'+
+      options({"":"按默认策略",false:"禁止代交",true:"明确开启"},String(o.interchangeable??""))+'</select></label>';
+  $("detail").innerHTML='<div class="between detail-title"><strong id="selected-title">'+title+' · '+numbered(i)+
+    '</strong><button id="edit-json" class="link" style="font-size:13px">编辑本条 JSON</button></div>'+
+    (Codec.disabled(o)?'<div class="fields">'+field("id","待移除的 ID","必填")+'</div>':
+    '<div class="fields">'+optionsForType+(rule()?interchange:"")+'</div>'+
+    '<div id="tag-help" class="tag-help"></div>'+
+    '<div id="eligibility"><label class="check"><input type="checkbox" data-field="longTerm" '+(o.longTerm===true?"checked":"")+'>参与长期合作</label>'+
+    '<small>从村庄 1 级起，全年供应</small></div>'+
+    '<details id="more" '+(detailsOpen?"open":"")+'><summary>更多设置 · 等级、数量与分类</summary><div class="fields">'+
+    field("minLevel","最低村庄等级","默认 1")+field("maxLevel","最高村庄等级","默认 10")+field("tier","工业等级","TIER_0 至 TIER_5")+
+    field("minQty","基础最小量","默认 4")+field("maxQty","基础最大量","默认 16")+field("category","商品分类","如 AGRICULTURE")+
+    extra+(!rule()?interchange:"")+'</div></details>');
+  if ($("more")) $("more").ontoggle=e=>{detailsOpen=e.currentTarget.open;};
+  $("edit-json").onclick=()=>{
+    $("source").value=JSON.stringify(doc().rows[i] || fresh(),null,2);
+    $("source-message").textContent="";
+    $("source-box").showModal();
+  };
+  tagHint();
+  showErrors();
+}
+function tagHint() {
+  if (!$("tag-help")) return;
+  const o=current(),tag=value(o,"tag");
+  const on=o.interchangeable??(!rule()||Codec.compatible(tag));
+  $("tag-help").textContent=rule() ?
+    (!tag ? "一个标签可批量生成多条商品。细分材料默认互通，混合大类默认分开。" :
+     on ? "按标签成员批量生成商品，同标签物品可以互相代交。" : "按标签成员批量生成商品，每种物品单独交货。") :
+    !on ? "只接受指定物品，不推断等价标签。" :
+    tag ? "村庄收购时，标签内的其他物品也能代交。请确保它们价值相近。" :
+    "不填标签时，只尝试识别明确的通用材料组。可在更多设置中禁止代交。";
+}
+function highlight(text) {
+  const source=text.replace(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?|true|false|null/g,(match,offset)=>{
+    const kind=match[0]==='"' ? (text[offset+match.length]===":"?"key":"str") : /[tfn]/.test(match[0])?"bool":"num";
+    return '<span class="'+kind+'">'+esc(match)+'</span>';
+  });
+  return source.split("\n").map((line,i)=>'<span class="line">'+(i+1)+'</span>'+line).join("\n");
+}
+let issues=[];
+function showErrors() {
+  const errors=new Set(issues.filter(e=>e.level==="error").map(e=>e.row+"|"+e.field));
+  for (const el of document.querySelectorAll("[data-field]")) {
+    const index=el.closest(".record")?.dataset.index??doc().selected;
+    el.setAttribute("aria-invalid",errors.has(index+"|"+el.dataset.field)?"true":"false");
+  }
+}
+function refresh() {
+  const d=doc(), n=d.rows.length;
+  $("goods-count").textContent=files.goods.rows.length;
+  $("rules-count").textContent=files.rules.rows.length;
+  issues=Codec.validate(mode,d);
+  const errors=issues.filter(i=>i.level==="error").length;
+  const warnings=issues.length-errors;
+  const blocked=!n || errors>0;
+  $("copy").disabled=$("download").disabled=blocked;
+  const msg=!n?"等待录入":errors?errors+" 处错误":"可以导出";
+  $("status").textContent=msg+(warnings?" · "+warnings+" 条提醒":"");
+  $("status").className="status "+(errors?"error":warnings?"warn":n?"success":"");
+  const wrong=new Set(issues.filter(e=>e.level==="error").map(e=>e.row));
+  const marked=new Set(issues.map(e=>e.row));
+  for (const el of $("rows").querySelectorAll(".record")) {
+    const i=Number(el.dataset.index);
+    el.dataset.level=wrong.has(i)?"error":marked.has(i)?"warn":"";
+  }
+  $("issues").innerHTML=issues.length ? issues.map((e,i)=>
+    '<button class="ghost issue '+e.level+'" data-error="'+i+'"><b>'+(e.row<0?"文件":numbered(e.row))+'</b>'+esc(e.message)+'</button>').join("") :
+    n?"当前文件未发现格式错误或明显的基价倒挂。请在游戏里核对实际标签成员、配方和其他配置的影响。":
+    "直接填写首行，或导入已有配置。此处会检查 ID、同物报价、标签范围和 9 倍换算价差。";
+  $("preview").innerHTML=highlight(Codec.output(mode,d));
+  $("replace").checked=!!d.meta.replace;
+  tagHint();
+  showErrors();
+}
+function render() {
+  for (const type of ["goods","rules"]) $(type).setAttribute("aria-pressed",String(mode===type));
+  $("find").value="";
+  $("key-label").textContent=rule()?"物品标签":"物品 ID";
+  $("list-title").textContent=rule()?"规则清单":"商品清单";
+  $("add").querySelector("span").textContent=rule()?"新增规则":"新增商品";
+  $("filename").textContent=names[mode];
+  $("file-path").textContent="config/mnera/"+names[mode];
+  $("pack-path").textContent="data/<命名空间>/mnera/"+(rule()?"tag_goods":"goods")+"/custom.json";
+  $("guide").innerHTML="<strong>村收</strong> 玩家交货给村庄　<strong>村出</strong> 玩家向村庄买货";
+  $("preview").scrollTop=0;
+  renderRows();
+  refresh();
+}
+function focusRow(i,field) {
+  doc().selected=i;
+  $("find").value="";
+  renderRows();
+  refresh();
+  const target=$("rows").querySelector(".active");
+  target?.scrollIntoView({block:"nearest"});
+  const fieldEl=field ? target?.querySelector('[data-field="'+field+'"]') || $("detail").querySelector('[data-field="'+field+'"]') : null;
+  if (fieldEl?.closest("details")) fieldEl.closest("details").open=true;
+  (fieldEl || (field ? $("edit-json") : target?.querySelector("input:not(:disabled)")) || $("edit-json"))?.focus({preventScroll:true});
+  if (fieldEl) fieldEl.scrollIntoView({block:"nearest"});
+}
+for (const type of ["goods","rules"]) $(type).onclick=()=>{ if (mode!==type) {mode=type; render();} };
+$("add").onclick=()=>{
+  const d=doc();
+  d.rows.push(fresh());
+  d.dirty=true;
+  focusRow(d.rows.length-1);
+};
+$("find").oninput=()=>{renderRows();refresh();};
+$("rows").onfocusin=event=>{
+  const el=event.target.closest(".record");
+  if (el && Number(el.dataset.index)!==doc().selected) select(Number(el.dataset.index));
+};
+$("rows").onclick=event=>{
+  const action=event.target.closest("button")?.dataset.action;
+  const el=event.target.closest(".record");
+  if (action==="reset") {render();return;}
+  if (!el) return;
+  const d=doc(), i=Number(el.dataset.index);
+  if (action==="select" || !action) {if (i!==d.selected) select(i);return;}
+  if (!d.rows.length) {notice("首行是空白输入栏，填写后即可复制或删除。");return;}
+  if (action==="duplicate") {
+    d.rows.splice(i+1,0,JSON.parse(JSON.stringify(d.rows[i])));
+    d.dirty=true;
+    focusRow(i+1);
+  } else if (action==="delete" && confirm("删除"+numbered(i)+"？这会移除该条的所有字段。")) {
+    d.rows.splice(i,1); d.dirty=true;
+    focusRow(Math.max(0,Math.min(i,d.rows.length-1)));
+  }
+};
+function edit(event) {
+  const el=event.target, field=el.dataset.field;
+  if (!field) return;
+  const d=doc();
+  const i=Number(el.closest(".record")?.dataset.index??d.selected);
+  if (!d.rows.length) d.rows.push(fresh());
+  const o=d.rows[i];
+  let v=el.type==="checkbox" ? el.checked : el.value.trim();
+  if (["interchangeable","skipIfItemAlreadyInCatalog"].includes(field)) v=v==="" ? undefined : v==="true";
+  if (["price","weeklyLimit","minLevel","maxLevel","minQty","maxQty","tier"].includes(field)) v=Codec.integer(v);
+  Codec.update(o,mode,field,v);
+  d.dirty=true;
+  refresh();
+}
+$("rows").oninput=edit;
+$("detail").oninput=edit;
+$("replace").onchange=()=>{
+  if ($("replace").checked && !confirm("开启 replace 会让游戏载入此文件时先清空相应配置层。确认已备份并继续？")) {
+    $("replace").checked=false;return;
+  }
+  doc().meta.replace=$("replace").checked;
+  doc().dirty=true;
+  refresh();
+};
+$("issues").onclick=event=>{
+  const button=event.target.closest("[data-error]");
+  if (!button) return;
+  const item=issues[Number(button.dataset.error)];
+  if (item.row<0) $("replace").focus();
+  else focusRow(item.row,item.field);
+};
+for (const el of document.querySelectorAll("[data-close]")) el.onclick=()=>el.closest("dialog").close();
+$("help").onclick=$("show-example").onclick=()=>{
+  $("manual").showModal();
+  $("manual").scrollTop=0;
+};
+$("apply-source").onclick=()=>{
+  try {
+    const o=Codec.json($("source").value);
+    if (!Codec.object(o) || (Codec.infer(o) && Codec.infer(o)!==mode) || "rules" in o || "goods" in o) {
+      throw Error("只能应用当前类型的单个条目，请勿粘贴整份文件。");
+    }
+    const removed=[];
+    function checkMissing(before,after,path) {
+      if (!before || typeof before!=="object") return;
+      for (const k of Object.keys(before)) {
+        if (!after || !Object.hasOwn(after,k)) removed.push(path+k);
+        else checkMissing(before[k],after[k],path+k+".");
+      }
+    }
+    checkMissing(current(),o,"");
+    if (removed.length && !confirm("以下字段将被移除，确认继续？\n"+removed.join("、"))) return;
+    const d=doc();
+    d.rows[d.selected]=o;d.dirty=true;
+    $("source-box").close();
+    render();
+  } catch(ex) {
+    $("source-message").textContent=ex.message;
+    $("source-message").className="error";
+  }
+};
+function inspectImport() {
+  const box=$("parse-message");
+  $("apply-import").disabled=true;
+  if (!$("paste").value.trim()) {
+    box.className="hint";
+    box.textContent=rule()?"每行填写规则 ID、标签、基价、方向。":"每行填写物品 ID、基价、方向，可另加等价标签。";
+    return null;
+  }
+  try {
+    const incoming=Codec.parse($("paste").value,mode);
+    const replace=$("merge").value==="replace";
+    const merged=Codec.merge(files[incoming.kind],incoming,replace);
+    const errors=Codec.validate(incoming.kind,merged).filter(e=>e.level==="error");
+    box.className=errors.length || merged.meta.replace?"warn":"success";
+    box.textContent=captions[incoming.kind]+" · "+incoming.rows.length+" 条，"+(replace?"替换":"追加")+"后共 "+merged.rows.length+" 条。"+
+      (merged.meta.replace?" 文件已开启 replace，载入时会清空对应配置层。":"")+
+      (errors.length?"\n合并后有 "+errors.length+" 处需修正，可导入后逐条调整。\n"+numbered(errors[0].row)+" "+errors[0].message:"");
+    $("apply-import").disabled=false;
+    return {kind:incoming.kind,merged,replace};
+  } catch (ex) {
+    box.className="error";box.textContent=ex.message;return null;
+  }
+}
+$("open-import").onclick=()=>{
+  $("paste").placeholder=rule()?"example:tin #c:ingots/tin 6 buy":"example:flour 5 buy #c:flours/wheat\nexample:wheat 3 both";
+  $("merge").value="append";
+  $("file").value="";
+  inspectImport();
+  $("import-box").showModal();
+};
+$("paste").oninput=$("merge").onchange=inspectImport;
+$("file").onchange=async()=>{
+  const file=$("file").files[0];
+  if (!file) return;
+  if ($("paste").value.trim() && !confirm("用所选文件替换输入框中的内容？当前清单不会改变。")) {
+    $("file").value="";return;
+  }
+  try {
+    const text=await file.text();
+    $("paste").value=text;
+    inspectImport();
+  } catch(ex) {
+    $("parse-message").className="error";
+    $("parse-message").textContent="未能读取文件，请改用粘贴。"+ex.message;
+    $("apply-import").disabled=true;
+  }
+};
+$("apply-import").onclick=()=>{
+  const result=inspectImport();
+  if (!result) return;
+  const {kind,merged,replace}=result,prev=files[kind];
+  if (replace && (prev.rows.length || Object.keys(prev.meta).length) &&
+    !confirm("替换“"+captions[kind]+"”的原有 "+prev.rows.length+" 条记录及文件级字段？未下载的内容将丢失。")) return;
+  const index=replace ? 0 : Math.min(prev.rows.length,Math.max(merged.rows.length-1,0));
+  files[kind]={...merged,selected:index,dirty:true};
+  mode=kind;
+  $("import-box").close();
+  $("paste").value="";
+  render();
+  $("rows").querySelector(".active")?.scrollIntoView({block:"nearest"});
+  notice("已导入"+captions[mode]+"，共 "+merged.rows.length+" 条。");
+};
+$("download").onclick=()=>{
+  const link=document.createElement("a");
+  const url=URL.createObjectURL(new Blob([Codec.output(mode,doc())+"\n"],{type:"application/json;charset=utf-8"}));
+  link.href=url;
+  link.download=names[mode];
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),15000);
+  doc().dirty=false;
+  notice("已请求下载 "+names[mode]+"，请检查浏览器下载列表。");
+};
+$("copy").onclick=async()=>{
+  const text=Codec.output(mode,doc()),d=doc(),kind=mode;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (Codec.output(kind,d)===text) d.dirty=false;
+    notice("已复制当前文件的 JSON。");
+  } catch {
+    $("manual-copy").value=text;
+    $("fallback").showModal();
+    $("manual-copy").select();
+  }
+};
+window.addEventListener("beforeunload",event=>{
+  if (files.goods.dirty || files.rules.dirty || $("paste").value.trim() || $("source-box").open) {
+    event.preventDefault();event.returnValue="";
+  }
+});
+render();
+</script>
+</body>
+</html>

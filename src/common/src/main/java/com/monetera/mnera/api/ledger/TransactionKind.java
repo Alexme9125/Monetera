@@ -24,6 +24,9 @@ public record TransactionKind(String id) {
     public static final TransactionKind COMPANY_DISSOLVE = new TransactionKind("mnera:company_dissolve");
     public static final TransactionKind SYSTEM_ADJUST = new TransactionKind("mnera:system_adjust");
 
+    /** Recurring transfer from the partnership account into the village treasury. */
+    public static final TransactionKind VILLAGE_WAGES = new TransactionKind("mnera:village_wages");
+
     public static final TransactionKind TAX = new TransactionKind("mnera:tax");
     public static final TransactionKind FEE = new TransactionKind("mnera:fee");
     public static final TransactionKind LOAN_DISBURSE = new TransactionKind("mnera:loan_disburse");
@@ -70,6 +73,7 @@ public record TransactionKind(String id) {
             case TRANSFER_IN -> TRANSFER_IN;
             case TRADE_BUY -> TRADE_BUY;
             case TRADE_SELL -> TRADE_SELL;
+            case VILLAGE_WAGES -> VILLAGE_WAGES;
             case NEGOTIATION -> NEGOTIATION;
             case COMPANY_DISSOLVE -> COMPANY_DISSOLVE;
             case SYSTEM_ADJUST -> SYSTEM_ADJUST;
@@ -90,6 +94,7 @@ public record TransactionKind(String id) {
             case "mnera:transfer_in" -> BankAccountManager.TransactionType.TRANSFER_IN;
             case "mnera:trade_buy" -> BankAccountManager.TransactionType.TRADE_BUY;
             case "mnera:trade_sell" -> BankAccountManager.TransactionType.TRADE_SELL;
+            case "mnera:village_wages" -> BankAccountManager.TransactionType.VILLAGE_WAGES;
             case "mnera:negotiation" -> BankAccountManager.TransactionType.NEGOTIATION;
             case "mnera:company_dissolve" -> BankAccountManager.TransactionType.COMPANY_DISSOLVE;
             default -> BankAccountManager.TransactionType.SYSTEM_ADJUST;

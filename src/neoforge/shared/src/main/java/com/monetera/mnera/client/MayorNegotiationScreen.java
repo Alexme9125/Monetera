@@ -81,15 +81,22 @@ public final class MayorNegotiationScreen extends MneraScreenBase<MayorNegotiati
                 Component.translatable("gui.mnera.mayor.village_info").getString(),
                 12, 56, 78, 0xFF3A2D18
         );
-        canvas.drawClippedString(name, 12, 68, 78, 0xFF202020);
+        canvas.drawClippedString(name, 12, 67, 78, 0xFF202020);
         canvas.drawClippedString(
                 Component.translatable("biome.mnera." + biome).getString(),
-                12, 80, 78, 0xFF444444
+                12, 78, 78, 0xFF444444
         );
         canvas.drawClippedString(
                 Component.translatable("gui.mnera.hub.population", pop).getString(),
-                12, 92, 78, 0xFF2B5B34
+                12, 89, 78, 0xFF2B5B34
         );
+
+        String trait = JsonLite.getString(snap, "originalTrait", "");
+        if (!trait.isBlank()) {
+            MneraTheme.drawFitString(canvas, Component.translatable("gui.mnera.industry.trait",
+                    Component.translatable("gui.mnera.industry." + trait)).getString(),
+                    12, 101, 77, 0.80F, 0xFF795321);
+        }
 
         // Right side of Contract Box (95..208, right of x=92..93 divider): 4 Requirements
         long reqIc = JsonLite.getLong(snap, "reqIc", 100L);

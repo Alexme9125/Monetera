@@ -175,7 +175,6 @@ public final class WorkplaceArchitectureCatalog {
         b.fill(1, 0, 1, 7, 0, 8, stoneHeavy ? p.accentStone() : p.baseStone());
         b.fill(2, 0, 2, 6, 0, 7, stoneHeavy ? p.baseStone() : p.floorBlock());
         b.fill(2, 0, 0, 6, 0, 0, p.baseStone());
-        b.set(4, 0, 0, p.stairs() + "[facing=south,half=bottom]");
 
         // Front porch lanterns
         b.set(2, 1, 0, p.lampPost());

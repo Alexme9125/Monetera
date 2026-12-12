@@ -231,12 +231,55 @@ public final class MneraIds {
         return new SlotStack(id, stack.getCount(), nbtJson(stack));
     }
 
+    /** Refuses filled vanilla containers, bundles and inventory-bearing mod items. */
+    public static boolean hasTradeCargo(ItemStack stack) {
+        CompoundTag data = stack.getTag();
+        if (data != null && (!data.getList("Items", 10).isEmpty()
+                || !data.getCompound("BlockEntityTag").getList("Items", 10).isEmpty()
+                || !data.getList("ChargedProjectiles", 10).isEmpty())) return true;
+        try {
+            var contents = stack.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER)
+                    .orElse(null);
+            if (contents != null) for (int i = 0; i < contents.getSlots(); i++) {
+                if (!contents.getStackInSlot(i).isEmpty()) return true;
+            }
+        } catch (RuntimeException | LinkageError inaccessible) {
+            // An incompatible inventory provider must not turn cargo into a sellable empty container.
+            return true;
+        }
+        return false;
+    }
+
+    /** A malformed warehouse tag must never be treated as a pristine delivery. */
+    public static ItemStack deliveryStack(SlotStack slot) {
+        if (slot == null || slot.count() <= 0) return ItemStack.EMPTY;
+        if (slot.nbtJson().isBlank()) return fromSlotStack(slot);
+        if (slot.nbtJson().startsWith("enchant:") && slot.matchesItem("minecraft:enchanted_book")) {
+            return createEnchantedBook(slot.nbtJson().substring("enchant:".length()));
+        }
+        try {
+            CompoundTag tag = TagParser.parseTag(slot.nbtJson());
+            ItemStack stack = createStack(slot.itemId(), slot.count(), null, null);
+            if (!stack.isEmpty() && !tag.isEmpty()) stack.setTag(tag);
+            return stack;
+        } catch (Exception invalidMetadata) {
+            return ItemStack.EMPTY;
+        }
+    }
+
     /** Converts a pure-Java {@link SlotStack} back to a Minecraft {@link ItemStack}. */
     public static ItemStack fromSlotStack(@Nullable SlotStack slotStack) {
         if (slotStack == null || slotStack.count() <= 0) {
             return ItemStack.EMPTY;
         }
         return createStack(slotStack.itemId(), slotStack.count(), slotStack.nbtJson(), null);
+    }
+
+    /** Returns live item tag identifiers without a leading hash, including datapack tags. */
+    public static Collection<String> itemTradeTags(String itemId) {
+        Item item = getItem(itemId);
+        return item == null ? List.of() : item.builtInRegistryHolder().tags()
+                .map(tag -> tag.location().toString()).toList();
     }
 
     private static final Map<String, TagKey<Item>> ITEM_TAG_KEY_CACHE = new ConcurrentHashMap<>();

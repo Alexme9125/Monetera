@@ -301,7 +301,6 @@ public final class VillageArchitectureCatalog {
         b.fill(1, 0, 1, 7, 0, 7, p.baseStone());
         b.fill(2, 0, 2, 6, 0, 6, p.floorBlock());
         b.fill(2, 0, 0, 6, 0, 0, p.baseStone());
-        b.set(4, 0, 0, p.stairs() + "[facing=south,half=bottom]");
         b.set(8, 0, 5, p.accentStone());
 
         // Main body walls (dx=1..7, dz=1..7, dy=1..4)
@@ -442,6 +441,9 @@ public final class VillageArchitectureCatalog {
         b.fill(2, 4, 0, 8, 4, 0, p.planks());
 
         // Interior staircase along back wall dz=6 rising to second floor
+        for (int step = 1; step <= 3; step++) {
+            b.fill(3 + step, 1, 6, 3 + step, step, 6, p.planks());
+        }
         b.set(3, 1, 6, p.stairs() + "[facing=east,half=bottom]");
         b.set(4, 2, 6, p.stairs() + "[facing=east,half=bottom]");
         b.set(5, 3, 6, p.stairs() + "[facing=east,half=bottom]");
@@ -471,7 +473,11 @@ public final class VillageArchitectureCatalog {
         b.pillar(9, 5, 7, 7, p.log());
 
         // Balcony door & upper windows
-        b.setDoor(5, 5, 1, p.door(), Facing2D.NORTH);
+        // Recess the upper door to leave a walkable balcony behind the railing.
+        b.clear(5, 5, 1);
+        b.clear(5, 6, 1);
+        b.fill(4, 5, 2, 6, 7, 2, p.wallBlock());
+        b.setDoor(5, 5, 2, p.door(), Facing2D.NORTH);
         b.set(3, 6, 1, p.glassPane());
         b.set(7, 6, 1, p.glassPane());
         b.set(1, 6, 4, p.glassPane());

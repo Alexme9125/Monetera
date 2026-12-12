@@ -256,6 +256,9 @@ def _good(
     optional_tag: str | None = None,
     required_mod: str | None = None,
     enchantment: str | None = None,
+    long_term: bool = False,
+    weekly_limit: int | None = None,
+    when_loaded: dict | None = None,
 ) -> dict:
     entry: dict = {
         "id": gid,
@@ -292,6 +295,12 @@ def _good(
             "baseMaxQty": max_qty,
         }
     )
+    if long_term:
+        entry["longTerm"] = True
+    if weekly_limit is not None:
+        entry["weeklyLimit"] = weekly_limit
+    if when_loaded:
+        entry["whenModLoaded"] = when_loaded
     if enchantment:
         entry["optionalEnchantmentSpec"] = enchantment
     return entry
@@ -304,25 +313,25 @@ GOODS_VANILLA = {
     "replace": False,
     "goods": [
         # Lv 1-5 Rural textiles, animal products, monster drops & biome staples
-        _good("mnera:white_wool", "minecraft:white_wool", "TEXTILE", 3, 1, 5, True, False, 8, 24, biomes=["plains", "snowy"]),
-        _good("mnera:white_carpet", "minecraft:white_carpet", "TEXTILE", 3, 1, 4, True, False, 8, 20, biomes=["plains", "snowy"]),
-        _good("mnera:string", "minecraft:string", "TEXTILE", 2, 1, 4, True, False, 10, 28, biomes=["plains", "taiga"]),
-        _good("mnera:leather", "minecraft:leather", "TEXTILE", 5, 1, 5, True, False, 6, 18, biomes=["plains", "savanna", "taiga"]),
-        _good("mnera:feather", "minecraft:feather", "TEXTILE", 2, 1, 4, True, False, 12, 32, biomes=["plains"]),
-        _good("mnera:rabbit_hide", "minecraft:rabbit_hide", "TEXTILE", 4, 1, 4, True, False, 6, 16, biomes=["desert", "snowy"]),
-        _good("mnera:rotten_flesh", "minecraft:rotten_flesh", "MONSTER_DROP", 1, 1, 4, True, False, 16, 40),
-        _good("mnera:bone", "minecraft:bone", "MONSTER_DROP", 3, 1, 5, True, False, 8, 24),
-        _good("mnera:spider_eye", "minecraft:spider_eye", "MONSTER_DROP", 4, 1, 5, True, False, 6, 18),
-        _good("mnera:gunpowder", "minecraft:gunpowder", "MONSTER_DROP", 7, 1, 6, True, False, 6, 16),
+        _good("mnera:white_wool", "minecraft:white_wool", "TEXTILE", 3, 1, 5, True, False, 8, 24, biomes=["plains", "snowy"], when_loaded={"ecera": {"weeklyLimit": 32}}),
+        _good("mnera:white_carpet", "minecraft:white_carpet", "TEXTILE", 3, 1, 4, True, False, 8, 20, biomes=["plains", "snowy"], long_term=True),
+        _good("mnera:string", "minecraft:string", "TEXTILE", 2, 1, 4, True, False, 10, 28, biomes=["plains", "taiga"], long_term=True),
+        _good("mnera:leather", "minecraft:leather", "TEXTILE", 5, 1, 5, True, False, 6, 18, biomes=["plains", "savanna", "taiga"], long_term=True),
+        _good("mnera:feather", "minecraft:feather", "TEXTILE", 2, 1, 4, True, False, 12, 32, biomes=["plains"], long_term=True),
+        _good("mnera:rabbit_hide", "minecraft:rabbit_hide", "TEXTILE", 4, 1, 4, True, False, 6, 16, biomes=["desert", "snowy"], long_term=True),
+        _good("mnera:rotten_flesh", "minecraft:rotten_flesh", "MONSTER_DROP", 1, 1, 4, True, False, 16, 40, long_term=True),
+        _good("mnera:bone", "minecraft:bone", "MONSTER_DROP", 3, 1, 5, True, False, 8, 24, long_term=True),
+        _good("mnera:spider_eye", "minecraft:spider_eye", "MONSTER_DROP", 4, 1, 5, True, False, 6, 18, long_term=True),
+        _good("mnera:gunpowder", "minecraft:gunpowder", "MONSTER_DROP", 7, 1, 6, True, False, 6, 16, long_term=True),
         _good("mnera:slime_ball", "minecraft:slime_ball", "MONSTER_DROP", 9, 2, 6, True, False, 4, 14, biomes=["swamp"], biome_exclusive=True),
-        _good("mnera:stick", "minecraft:stick", "FORESTRY", 1, 1, 3, True, False, 16, 48, biomes=["plains", "taiga", "savanna", "jungle", "swamp"]),
+        _good("mnera:stick", "minecraft:stick", "FORESTRY", 1, 1, 3, True, False, 16, 48, biomes=["plains", "taiga", "savanna", "jungle", "swamp"], long_term=True),
         _good("mnera:oak_log", "minecraft:oak_log", "FORESTRY", 3, 1, 5, True, False, 8, 24, biomes=["plains", "swamp"], biome_exclusive=True),
         _good("mnera:spruce_log", "minecraft:spruce_log", "FORESTRY", 3, 1, 5, True, False, 8, 24, biomes=["taiga", "snowy"], biome_exclusive=True),
         _good("mnera:acacia_log", "minecraft:acacia_log", "FORESTRY", 3, 1, 5, True, False, 8, 24, biomes=["savanna"], biome_exclusive=True),
         _good("mnera:jungle_log", "minecraft:jungle_log", "FORESTRY", 3, 1, 5, True, False, 8, 24, biomes=["jungle"], biome_exclusive=True),
-        _good("mnera:clay_ball", "minecraft:clay_ball", "BUILDING", 3, 1, 5, True, False, 12, 32, biomes=["swamp"]),
+        _good("mnera:clay_ball", "minecraft:clay_ball", "BUILDING", 3, 1, 5, True, False, 12, 32, biomes=["swamp"], long_term=True),
         _good("mnera:lily_pad", "minecraft:lily_pad", "AGRICULTURE", 4, 1, 5, True, False, 6, 18, biomes=["swamp"], biome_exclusive=True),
-        _good("mnera:honey_bottle", "minecraft:honey_bottle", "AGRICULTURE", 6, 1, 5, True, False, 4, 12, biomes=["plains"]),
+        _good("mnera:honey_bottle", "minecraft:honey_bottle", "AGRICULTURE", 6, 1, 5, True, False, 4, 12, biomes=["plains"], long_term=True),
         _good("mnera:beef", "minecraft:beef", "FOOD_BASIC", 4, 1, 5, True, False, 8, 20, biomes=["plains"]),
         _good("mnera:mutton", "minecraft:mutton", "FOOD_BASIC", 4, 1, 5, True, False, 8, 20, biomes=["snowy", "plains"]),
         _good("mnera:sand", "minecraft:sand", "BUILDING", 2, 1, 5, True, False, 16, 48, biomes=["desert"], biome_exclusive=True),
@@ -331,6 +340,13 @@ GOODS_VANILLA = {
         _good("mnera:snow_block", "minecraft:snow_block", "BUILDING", 2, 1, 5, True, False, 16, 48, biomes=["snowy"], biome_exclusive=True),
         _good("mnera:packed_ice", "minecraft:packed_ice", "BUILDING", 8, 2, 6, True, False, 8, 24, biomes=["snowy"], biome_exclusive=True),
         _good("mnera:saddle", "minecraft:saddle", "TEXTILE", 28, 2, 6, True, False, 1, 3, biomes=["plains", "savanna"]),
+        # Additional year-round staples for standalone villages.
+        _good("mnera:gravel", "minecraft:gravel", "MINING", 1, 1, 6, False, True, 20, 48, long_term=True),
+        _good("mnera:dirt", "minecraft:dirt", "BUILDING", 1, 1, 6, False, True, 24, 48, long_term=True),
+        _good("mnera:stone_bricks", "minecraft:stone_bricks", "BUILDING", 2, 1, 6, False, True, 16, 32, long_term=True),
+        _good("mnera:ladder", "minecraft:ladder", "BUILDING", 2, 1, 6, False, True, 8, 24, long_term=True),
+        _good("mnera:ink_sac", "minecraft:ink_sac", "TEXTILE", 3, 1, 5, True, False, 8, 20, long_term=True),
+        _good("mnera:egg", "minecraft:egg", "FOOD_BASIC", 2, 1, 5, True, False, 8, 24, long_term=True),
         # Seasonal Vanilla Crops
         _good("mnera:wheat", "minecraft:wheat", "AGRICULTURE", 3, 1, 6, True, False, 12, 32, seasons=["SPRING", "SUMMER", "AUTUMN"], biomes=["plains"], optional_tag="#crops/wheat"),
         _good("mnera:carrot", "minecraft:carrot", "AGRICULTURE", 3, 1, 6, True, False, 12, 32, seasons=["SPRING", "SUMMER", "AUTUMN"], biomes=["plains"], optional_tag="#crops/carrot"),
@@ -352,14 +368,14 @@ GOODS_VANILLA = {
         _good("mnera:metro_carrot_demand", "minecraft:carrot", "AGRICULTURE", 4, 7, 10, False, True, 16, 40, seasons=["SPRING", "SUMMER", "AUTUMN"], demand_biomes=["desert", "snowy"], optional_tag="#crops/carrot"),
         _good("mnera:metro_potato_demand", "minecraft:potato", "AGRICULTURE", 4, 7, 10, False, True, 16, 40, seasons=["SPRING", "SUMMER", "AUTUMN"], demand_biomes=["desert", "snowy"], optional_tag="#crops/potato"),
         # Lv 1-6 Rural & developing mining, metal, fuel, timber (desert), and basic supplies buys
-        _good("mnera:coal", "minecraft:coal", "MINING", 4, 1, 6, False, True, 12, 32, demand_biomes=["snowy", "plains", "jungle", "swamp"], demand_seasons=["WINTER"]),
-        _good("mnera:charcoal", "minecraft:charcoal", "MINING", 4, 1, 4, False, True, 12, 32, demand_biomes=["desert", "snowy"], demand_seasons=["WINTER"]),
-        _good("mnera:copper_ingot", "minecraft:copper_ingot", "METAL", 5, 1, 6, False, True, 8, 24, demand_biomes=["plains", "taiga", "savanna"], optional_tag="#ingots/copper"),
-        _good("mnera:iron_ingot", "minecraft:iron_ingot", "METAL", 9, 1, 6, False, True, 6, 20, demand_biomes=["plains", "savanna", "jungle", "swamp", "taiga"], optional_tag="#ingots/iron"),
-        _good("mnera:cobblestone", "minecraft:cobblestone", "MINING", 1, 1, 4, False, True, 32, 64, demand_biomes=["desert", "swamp"], optional_tag="#cobblestones"),
-        _good("mnera:stone", "minecraft:stone", "MINING", 2, 1, 6, False, True, 24, 64, demand_biomes=["desert", "plains", "savanna", "jungle", "swamp"], optional_tag="#stones"),
-        _good("mnera:flint", "minecraft:flint", "MINING", 3, 1, 4, False, True, 10, 24, demand_biomes=["taiga", "snowy"]),
-        _good("mnera:torch", "minecraft:torch", "BUILDING", 2, 1, 4, False, True, 16, 48, demand_biomes=["snowy", "savanna", "jungle", "swamp"], demand_seasons=["WINTER"]),
+        _good("mnera:coal", "minecraft:coal", "MINING", 4, 1, 6, False, True, 12, 32, demand_biomes=["snowy", "plains", "jungle", "swamp"], demand_seasons=["WINTER"], long_term=True),
+        _good("mnera:charcoal", "minecraft:charcoal", "MINING", 4, 1, 4, False, True, 12, 32, demand_biomes=["desert", "snowy"], demand_seasons=["WINTER"], long_term=True),
+        _good("mnera:copper_ingot", "minecraft:copper_ingot", "METAL", 5, 1, 6, False, True, 8, 24, demand_biomes=["plains", "taiga", "savanna"], optional_tag="#ingots/copper", long_term=True),
+        _good("mnera:iron_ingot", "minecraft:iron_ingot", "METAL", 9, 1, 6, False, True, 6, 20, demand_biomes=["plains", "savanna", "jungle", "swamp", "taiga"], optional_tag="#ingots/iron", long_term=True),
+        _good("mnera:cobblestone", "minecraft:cobblestone", "MINING", 1, 1, 4, False, True, 32, 64, demand_biomes=["desert", "swamp"], optional_tag="#cobblestones", long_term=True),
+        _good("mnera:stone", "minecraft:stone", "MINING", 2, 1, 6, False, True, 24, 64, demand_biomes=["desert", "plains", "savanna", "jungle", "swamp"], optional_tag="#stones", long_term=True),
+        _good("mnera:flint", "minecraft:flint", "MINING", 3, 1, 4, False, True, 10, 24, demand_biomes=["taiga", "snowy"], long_term=True),
+        _good("mnera:torch", "minecraft:torch", "BUILDING", 2, 1, 4, False, True, 16, 48, demand_biomes=["snowy", "savanna", "jungle", "swamp"], demand_seasons=["WINTER"], long_term=True),
         _good("mnera:oak_log_demand", "minecraft:oak_log", "FORESTRY", 4, 1, 5, False, True, 12, 32, biome_exclusive=True, demand_biomes=["desert"], demand_seasons=["WINTER"], optional_tag="#minecraft:logs"),
         # Lv 4-7 Developing town sells & buys
         _good("mnera:paper", "minecraft:paper", "TEXTILE", 4, 4, 7, True, False, 12, 32),
@@ -381,7 +397,7 @@ GOODS_VANILLA = {
         _good("mnera:baked_potato", "minecraft:baked_potato", "FOOD_BASIC", 7, 3, 6, False, True, 8, 24, demand_biomes=["desert", "snowy", "taiga"], demand_seasons=["WINTER"]),
         _good("mnera:cooked_porkchop", "minecraft:cooked_porkchop", "FOOD_BASIC", 11, 4, 7, False, True, 6, 18, demand_biomes=["desert", "snowy", "taiga", "savanna", "swamp"], demand_seasons=["WINTER"], optional_tag="#foods/cooked_pork"),
         # Lv 7-10 Metropolis fine cuisine, industrial buys, rare books & endgame sells
-        _good("mnera:golden_carrot", "minecraft:golden_carrot", "FOOD_FINE", 26, 7, 10, False, True, 6, 18, tier="TIER_1", demand_biomes=["desert", "snowy"]),
+        _good("mnera:golden_carrot", "minecraft:golden_carrot", "FOOD_FINE", 26, 7, 10, False, True, 6, 18, tier="TIER_1", demand_biomes=["desert", "snowy"], weekly_limit=96, when_loaded={"avera": {"basePrice": 12}}),
         _good("mnera:cooked_beef", "minecraft:cooked_beef", "FOOD_FINE", 14, 7, 10, False, True, 8, 24, tier="TIER_0", demand_biomes=["desert", "snowy", "taiga", "savanna", "swamp"], demand_seasons=["WINTER"], optional_tag="#foods/cooked_beef"),
         _good("mnera:pumpkin_pie", "minecraft:pumpkin_pie", "FOOD_FINE", 18, 7, 10, False, True, 6, 16, tier="TIER_1", demand_biomes=["plains", "taiga", "snowy"], demand_seasons=["AUTUMN", "WINTER"]),
         _good("mnera:cake", "minecraft:cake", "FOOD_FINE", 32, 7, 10, False, True, 2, 6, tier="TIER_1", demand_biomes=["plains", "desert"]),
@@ -399,11 +415,11 @@ GOODS_VANILLA = {
         _good("mnera:name_tag", "minecraft:name_tag", "RARE_ALLOY", 85, 7, 10, True, False, 1, 4, tier="TIER_1"),
         _good("mnera:amethyst_shard", "minecraft:amethyst_shard", "RARE_ALLOY", 24, 7, 10, True, False, 6, 18, tier="TIER_1"),
         _good("mnera:prismarine_crystals", "minecraft:prismarine_crystals", "RARE_ALLOY", 30, 7, 10, True, False, 6, 16, tier="TIER_2"),
-        _good("mnera:echo_shard", "minecraft:echo_shard", "RARE_ALLOY", 320, 8, 10, True, False, 1, 3, tier="TIER_3"),
+        _good("mnera:echo_shard", "minecraft:echo_shard", "RARE_ALLOY", 320, 8, 10, True, False, 1, 3, tier="TIER_3", weekly_limit=4),
         _good("mnera:heart_of_the_sea", "minecraft:heart_of_the_sea", "RARE_ALLOY", 650, 8, 10, True, False, 1, 2, tier="TIER_3"),
         _good("mnera:totem_of_undying", "minecraft:totem_of_undying", "ENDGAME", 850, 9, 10, True, False, 1, 1, tier="TIER_4"),
-        _good("mnera:netherite_scrap", "minecraft:netherite_scrap", "RARE_ALLOY", 520, 8, 10, True, False, 1, 2, tier="TIER_4"),
-        _good("mnera:ancient_debris", "minecraft:ancient_debris", "ENDGAME", 950, 10, 10, True, False, 1, 2, tier="TIER_5"),
+        _good("mnera:netherite_scrap", "minecraft:netherite_scrap", "RARE_ALLOY", 550, 9, 10, True, False, 1, 2, tier="TIER_4", weekly_limit=6),
+        _good("mnera:ancient_debris", "minecraft:ancient_debris", "ENDGAME", 950, 10, 10, True, False, 1, 2, tier="TIER_5", weekly_limit=2),
         _good("mnera:netherite_upgrade_template", "minecraft:netherite_upgrade_smithing_template", "ENDGAME", 1100, 10, 10, True, False, 1, 1, tier="TIER_5"),
     ],
 }
@@ -413,28 +429,54 @@ GOODS_MHERA = {
     "replace": False,
     "goods": [
         _good("mnera:mhera_sticky_resin", "mhera:resin", "FORESTRY", 6, 1, 5, True, False, 6, 20, seasons=["SPRING", "SUMMER", "AUTUMN"], biomes=["plains", "taiga"], required_mod="mhera"),
-        _good("mnera:mhera_rubber", "mhera:rubber", "INDUSTRIAL", 10, 3, 6, True, False, 6, 18, tier="TIER_1", required_mod="mhera"),
+        _good("mnera:mhera_rubber", "mhera:rubber", "INDUSTRIAL", 5, 3, 6, True, False, 6, 18, tier="TIER_1", required_mod="mhera"),
         _good("mnera:mhera_terra_wart", "mhera:terra_wart", "AGRICULTURE", 45, 6, 9, True, False, 3, 10, tier="TIER_2", seasons=ALL_SEASONS, required_mod="mhera"),
-        _good("mnera:mhera_tin_ingot", "mhera:tin_ingot", "METAL", 6, 1, 5, False, True, 8, 24, optional_tag="#ingots/tin", required_mod="mhera"),
-        _good("mnera:mhera_lead_ingot", "mhera:lead_ingot", "METAL", 7, 1, 5, False, True, 8, 24, optional_tag="#ingots/lead", required_mod="mhera"),
+        _good("mnera:mhera_tin_ingot", "mhera:tin_ingot", "METAL", 6, 1, 5, False, True, 8, 24, optional_tag="#ingots/tin", required_mod="mhera", long_term=True),
+        _good("mnera:mhera_lead_ingot", "mhera:lead_ingot", "METAL", 7, 1, 5, False, True, 8, 24, optional_tag="#ingots/lead", required_mod="mhera", long_term=True),
         _good("mnera:mhera_bronze_ingot", "mhera:bronze_ingot", "METAL", 14, 4, 9, False, True, 6, 18, tier="TIER_1", optional_tag="#ingots/bronze", required_mod="mhera"),
         _good("mnera:mhera_silver_ingot", "mhera:silver_ingot", "METAL", 20, 4, 8, False, True, 4, 14, tier="TIER_1", optional_tag="#ingots/silver", required_mod="mhera"),
-        _good("mnera:mhera_steel_ingot", "mhera:steel_ingot", "RARE_ALLOY", 26, 4, 10, False, True, 4, 14, tier="TIER_2", optional_tag="#ingots/steel", required_mod="mhera"),
-        _good("mnera:mhera_circuit", "mhera:circuit", "INDUSTRIAL", 34, 4, 7, False, True, 2, 8, tier="TIER_1", optional_tag="#circuits/basic", required_mod="mhera"),
-        _good("mnera:mhera_advanced_circuit", "mhera:advanced_circuit", "INDUSTRIAL", 85, 6, 9, False, True, 1, 5, tier="TIER_2", optional_tag="#circuits/advanced", required_mod="mhera"),
-        _good("mnera:mhera_copper_cable", "mhera:copper_cable", "INDUSTRIAL", 5, 4, 6, False, True, 12, 32, tier="TIER_1", optional_tag="#cables/copper", required_mod="mhera"),
+        _good("mnera:mhera_steel_ingot", "mhera:steel_ingot", "RARE_ALLOY", 26, 5, 10, False, True, 4, 14, tier="TIER_2", optional_tag="#ingots/steel", required_mod="mhera"),
+        _good("mnera:mhera_circuit", "mhera:circuit", "INDUSTRIAL", 56, 4, 7, False, True, 2, 8, tier="TIER_1", optional_tag="#circuits/basic", required_mod="mhera", weekly_limit=32),
+        _good("mnera:mhera_advanced_circuit", "mhera:advanced_circuit", "INDUSTRIAL", 128, 6, 9, False, True, 1, 5, tier="TIER_2", optional_tag="#circuits/advanced", required_mod="mhera", weekly_limit=16),
+        _good("mnera:mhera_copper_cable", "mhera:copper_cable", "INDUSTRIAL", 3, 4, 6, False, True, 12, 32, tier="TIER_1", optional_tag="#cables/copper", required_mod="mhera", weekly_limit=128),
         _good("mnera:mhera_re_battery", "mhera:re_battery", "INDUSTRIAL", 28, 4, 7, False, True, 2, 6, tier="TIER_1", required_mod="mhera"),
-        _good("mnera:mhera_energy_crystal", "mhera:energy_crystal", "INDUSTRIAL", 180, 7, 10, False, True, 1, 3, tier="TIER_3", required_mod="mhera"),
+        _good("mnera:mhera_energy_crystal", "mhera:energy_crystal", "INDUSTRIAL", 640, 7, 10, False, True, 1, 3, tier="TIER_3", required_mod="mhera", weekly_limit=4),
         _good("mnera:mhera_alloy", "mhera:alloy", "RARE_ALLOY", 120, 7, 10, True, False, 2, 6, tier="TIER_3", required_mod="mhera"),
         _good("mnera:mhera_carbon_plate", "mhera:carbon_plate", "RARE_ALLOY", 95, 7, 10, True, False, 2, 6, tier="TIER_3", required_mod="mhera"),
-        _good("mnera:mhera_scrap_box", "mhera:scrap_box", "INDUSTRIAL", 42, 5, 9, True, True, 4, 12, tier="TIER_2", required_mod="mhera"),
-        _good("mnera:mhera_coolant_cell", "mhera:coolant_cell", "INDUSTRIAL", 36, 5, 9, False, True, 4, 12, tier="TIER_2", required_mod="mhera"),
-        _good("mnera:mhera_reactor_coolant_cell", "mhera:reactor_coolant_cell", "INDUSTRIAL", 68, 6, 9, False, True, 2, 6, tier="TIER_3", required_mod="mhera"),
-        _good("mnera:mhera_uranium_fuel_rod", "mhera:uranium_fuel_rod", "RARE_ALLOY", 240, 7, 10, False, True, 1, 4, tier="TIER_3", required_mod="mhera"),
-        _good("mnera:mhera_mox_fuel_rod", "mhera:mox_fuel_rod", "RARE_ALLOY", 360, 8, 10, False, True, 1, 3, tier="TIER_4", required_mod="mhera"),
-        _good("mnera:mhera_lapotron_crystal", "mhera:lapotron_crystal", "RARE_ALLOY", 340, 8, 10, False, True, 1, 3, tier="TIER_4", required_mod="mhera"),
-        _good("mnera:mhera_uu_matter_cell", "mhera:uu_matter_cell", "ENDGAME", 620, 9, 10, True, True, 1, 3, tier="TIER_4", required_mod="mhera"),
-        _good("mnera:mhera_iridium_shard", "mhera:iridium_shard", "ENDGAME", 900, 10, 10, True, False, 1, 3, tier="TIER_5", required_mod="mhera"),
+        _good("mnera:mhera_scrap_box", "mhera:scrap_box", "INDUSTRIAL", 42, 5, 9, True, True, 4, 12, tier="TIER_2", required_mod="mhera", weekly_limit=24),
+        _good("mnera:mhera_reactor_coolant_cell", "mhera:reactor_coolant_cell", "INDUSTRIAL", 68, 7, 9, False, True, 2, 6, tier="TIER_3", required_mod="mhera", weekly_limit=8),
+        _good("mnera:mhera_mox_fuel_rod", "mhera:mox_fuel_rod", "RARE_ALLOY", 1200, 9, 10, False, True, 1, 3, tier="TIER_4", required_mod="mhera", weekly_limit=1),
+        _good("mnera:mhera_uu_matter_cell", "mhera:uu_matter_cell", "ENDGAME", 620, 9, 10, True, True, 1, 3, tier="TIER_4", required_mod="mhera", weekly_limit=1),
+        _good("mnera:mhera_iridium_shard", "mhera:iridium_shard", "ENDGAME", 160, 10, 10, True, False, 1, 3, tier="TIER_5", required_mod="mhera", weekly_limit=12),
+        _good("mnera:mhera_mineral_salt", "mhera:mineral_salt", "INDUSTRIAL", 6, 1, 5, True, False, 8, 24, tier="TIER_0", required_mod="mhera", weekly_limit=96, biomes=["desert", "swamp"]),
+        _good("mnera:mhera_sulfur_dust", "mhera:sulfur_dust", "INDUSTRIAL", 9, 3, 7, True, False, 6, 18, tier="TIER_1", required_mod="mhera", weekly_limit=64, biomes=["desert", "plains"]),
+        _good("mnera:mhera_coke", "mhera:coke", "INDUSTRIAL", 8, 3, 6, False, True, 10, 28, tier="TIER_1", required_mod="mhera", weekly_limit=96, demand_biomes=["snowy", "taiga"], demand_seasons=["WINTER"]),
+        _good("mnera:mhera_cf_powder", "mhera:cf_powder", "BUILDING", 12, 3, 6, False, True, 8, 24, tier="TIER_1", required_mod="mhera", weekly_limit=96),
+        _good("mnera:mhera_filled_tin_can", "mhera:filled_tin_can", "FOOD_BASIC", 6, 4, 7, False, True, 8, 20, tier="TIER_1", required_mod="mhera", weekly_limit=96, demand_biomes=["desert", "snowy"], demand_seasons=["WINTER"]),
+        _good("mnera:mhera_single_use_battery", "mhera:single_use_battery", "INDUSTRIAL", 5, 3, 6, True, False, 8, 24, tier="TIER_1", required_mod="mhera", weekly_limit=64),
+        _good("mnera:mhera_creosote_cell", "mhera:creosote_cell", "INDUSTRIAL", 20, 3, 7, False, True, 4, 12, tier="TIER_1", required_mod="mhera", weekly_limit=48),
+        _good("mnera:mhera_fertilizer_slurry_cell", "mhera:fertilizer_slurry_cell", "INDUSTRIAL", 24, 4, 7, False, True, 4, 12, tier="TIER_1", required_mod="mhera", weekly_limit=48, demand_biomes=["plains"], demand_seasons=["SPRING"]),
+        _good("mnera:mhera_organic_herbicide_cell", "mhera:organic_herbicide_cell", "INDUSTRIAL", 42, 4, 7, False, True, 3, 10, tier="TIER_1", required_mod="mhera", weekly_limit=32, demand_biomes=["plains", "savanna"], demand_seasons=["SPRING"]),
+        _good("mnera:mhera_coolant_cell", "mhera:coolant_cell", "INDUSTRIAL", 36, 4, 8, False, True, 4, 12, tier="TIER_1", required_mod="mhera", weekly_limit=48),
+        _good("mnera:mhera_biogas_cell", "mhera:biogas_cell", "INDUSTRIAL", 26, 4, 8, False, True, 4, 14, tier="TIER_1", required_mod="mhera", weekly_limit=48, demand_biomes=["snowy"], demand_seasons=["WINTER"]),
+        _good("mnera:mhera_hydrogen_cell", "mhera:hydrogen_cell", "INDUSTRIAL", 30, 5, 9, False, True, 3, 10, tier="TIER_2", required_mod="mhera", weekly_limit=48),
+        _good("mnera:mhera_sodium_hydroxide_cell", "mhera:sodium_hydroxide_cell", "INDUSTRIAL", 38, 5, 9, False, True, 3, 10, tier="TIER_2", required_mod="mhera", weekly_limit=32),
+        _good("mnera:mhera_chlorine_cell", "mhera:chlorine_cell", "INDUSTRIAL", 42, 5, 9, False, True, 3, 10, tier="TIER_2", required_mod="mhera", weekly_limit=32),
+        _good("mnera:mhera_heavy_water_cell", "mhera:heavy_water_cell", "RARE_ALLOY", 95, 7, 10, False, True, 2, 6, tier="TIER_3", required_mod="mhera", weekly_limit=12),
+        _good("mnera:mhera_electric_motor", "mhera:electric_motor", "INDUSTRIAL", 86, 4, 7, False, True, 3, 10, tier="TIER_1", required_mod="mhera", weekly_limit=24),
+        _good("mnera:mhera_reinforced_stone", "mhera:reinforced_stone", "BUILDING", 20, 5, 8, False, True, 8, 24, tier="TIER_2", required_mod="mhera", weekly_limit=96),
+        _good("mnera:mhera_reinforced_glass", "mhera:reinforced_glass", "BUILDING", 42, 5, 8, False, True, 6, 18, tier="TIER_2", required_mod="mhera", weekly_limit=64),
+        _good("mnera:mhera_glass_fibre_cable", "mhera:glass_fibre_cable", "INDUSTRIAL", 42, 7, 10, False, True, 4, 12, tier="TIER_3", required_mod="mhera", weekly_limit=64),
+        _good("mnera:mhera_overclocker_upgrade", "mhera:overclocker_upgrade", "INDUSTRIAL", 108, 6, 9, False, True, 2, 6, tier="TIER_2", required_mod="mhera", weekly_limit=12),
+        _good("mnera:mhera_iodine_tablet", "mhera:iodine_tablet", "RARE_ALLOY", 32, 7, 10, True, False, 2, 8, tier="TIER_3", required_mod="mhera", weekly_limit=16),
+        _good("mnera:mhera_uranium_ingot", "mhera:uranium_ingot", "RARE_ALLOY", 110, 7, 10, False, True, 2, 6, tier="TIER_3", required_mod="mhera", weekly_limit=8, optional_tag="#ingots/uranium"),
+        _good("mnera:mhera_small_uranium_235", "mhera:small_uranium_235", "RARE_ALLOY", 65, 8, 10, True, False, 1, 4, tier="TIER_3", required_mod="mhera", weekly_limit=4),
+        _good("mnera:mhera_uranium", "mhera:uranium", "RARE_ALLOY", 900, 8, 10, False, True, 1, 4, tier="TIER_3", required_mod="mhera", weekly_limit=2),
+        _good("mnera:mhera_uranium_fuel_rod", "mhera:uranium_fuel_rod", "RARE_ALLOY", 960, 8, 10, True, False, 1, 2, tier="TIER_3", required_mod="mhera", weekly_limit=2),
+        _good("mnera:mhera_thick_neutron_reflector", "mhera:thick_neutron_reflector", "RARE_ALLOY", 220, 8, 10, True, False, 1, 2, tier="TIER_3", required_mod="mhera", weekly_limit=2),
+        _good("mnera:mhera_carbon_rotor", "mhera:carbon_rotor", "RARE_ALLOY", 1400, 7, 10, True, False, 1, 2, tier="TIER_3", required_mod="mhera", weekly_limit=1),
+        _good("mnera:mhera_lapotron_crystal", "mhera:lapotron_crystal", "RARE_ALLOY", 960, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="mhera", weekly_limit=2),
+        _good("mnera:mhera_rtg_pellet", "mhera:rtg_pellet", "ENDGAME", 960, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="mhera", weekly_limit=1),
     ],
 }
 
@@ -446,31 +488,60 @@ GOODS_ECERA = {
         _good("mnera:ecera_water_gas_cell", "ecera:water_gas_cell", "INDUSTRIAL", 24, 4, 8, False, True, 4, 14, tier="TIER_1", required_mod="ecera"),
         _good("mnera:ecera_methane_ice_cluster", "ecera:methane_ice_cluster", "MINING", 28, 4, 8, True, False, 4, 12, tier="TIER_1", biomes=["snowy"], required_mod="ecera"),
         _good("mnera:ecera_natural_gas_cell", "ecera:natural_gas_cell", "INDUSTRIAL", 64, 5, 9, False, True, 3, 10, tier="TIER_2", required_mod="ecera"),
-        _good("mnera:ecera_irradiant_glass_pane", "ecera:irradiant_glass_pane", "INDUSTRIAL", 140, 7, 10, False, True, 2, 6, tier="TIER_3", required_mod="ecera"),
-        _good("mnera:ecera_megastructure_component", "ecera:megastructure_component", "INDUSTRIAL", 220, 7, 10, False, True, 1, 4, tier="TIER_3", required_mod="ecera"),
-        _good("mnera:ecera_sunnarium", "ecera:sunnarium", "RARE_ALLOY", 320, 8, 10, False, True, 1, 3, tier="TIER_3", required_mod="ecera"),
-        _good("mnera:ecera_enriched_sunnarium", "ecera:enriched_sunnarium", "RARE_ALLOY", 480, 8, 10, False, True, 1, 2, tier="TIER_4", required_mod="ecera"),
-        _good("mnera:ecera_sunnarium_alloy", "ecera:sunnarium_alloy", "RARE_ALLOY", 560, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="ecera"),
-        _good("mnera:ecera_enriched_sunnarium_alloy", "ecera:enriched_sunnarium_alloy", "ENDGAME", 780, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="ecera"),
-        _good("mnera:ecera_mt_core", "ecera:mt_core", "ENDGAME", 860, 9, 10, True, True, 1, 2, tier="TIER_4", required_mod="ecera"),
-        _good("mnera:ecera_iridium_ingot", "ecera:iridium_ingot", "ENDGAME", 1150, 10, 10, True, True, 1, 2, tier="TIER_5", optional_tag="#ingots/iridium", required_mod="ecera"),
-        _good("mnera:ecera_quantum_core", "ecera:quantum_core", "ENDGAME", 1450, 10, 10, True, True, 1, 1, tier="TIER_5", required_mod="ecera"),
+        _good("mnera:ecera_sunnarium", "ecera:sunnarium", "RARE_ALLOY", 320, 8, 10, False, True, 1, 3, tier="TIER_3", required_mod="ecera", weekly_limit=6),
+        _good("mnera:ecera_sunnarium_alloy", "ecera:sunnarium_alloy", "RARE_ALLOY", 1300, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="ecera", weekly_limit=3),
+        _good("mnera:ecera_mt_core", "ecera:mt_core", "ENDGAME", 1100, 9, 10, True, True, 1, 2, tier="TIER_4", required_mod="ecera", weekly_limit=2),
+        _good("mnera:ecera_iridium_ingot", "ecera:iridium_ingot", "ENDGAME", 1150, 10, 10, True, True, 1, 2, tier="TIER_5", optional_tag="#ingots/iridium", required_mod="ecera", weekly_limit=2),
+        _good("mnera:ecera_pv_power_upgrade", "ecera:pv_power_upgrade", "INDUSTRIAL", 420, 5, 8, False, True, 2, 6, tier="TIER_2", required_mod="ecera", weekly_limit=6, demand_biomes=["desert", "savanna"]),
+        _good("mnera:ecera_irradiant_glass_pane", "ecera:irradiant_glass_pane", "INDUSTRIAL", 96, 7, 9, False, True, 4, 12, tier="TIER_3", required_mod="ecera", weekly_limit=24),
+        _good("mnera:ecera_sunnarium_part", "ecera:sunnarium_part", "INDUSTRIAL", 72, 7, 9, True, False, 1, 3, tier="TIER_3", required_mod="ecera", weekly_limit=3, biomes=["desert", "savanna"]),
+        _good("mnera:ecera_megastructure_component", "ecera:megastructure_component", "INDUSTRIAL", 380, 7, 10, False, True, 3, 10, tier="TIER_3", required_mod="ecera", weekly_limit=8),
+        _good("mnera:ecera_irradiant_uranium", "ecera:irradiant_uranium", "INDUSTRIAL", 230, 9, 10, False, True, 2, 6, tier="TIER_4", required_mod="ecera", weekly_limit=6),
+        _good("mnera:ecera_irradiant_uranium_rod", "ecera:irradiant_uranium_rod", "INDUSTRIAL", 360, 9, 10, True, False, 1, 2, tier="TIER_4", required_mod="ecera", weekly_limit=2),
+        _good("mnera:ecera_enriched_sunnarium", "ecera:enriched_sunnarium", "RARE_ALLOY", 2200, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="ecera", weekly_limit=2),
+        _good("mnera:ecera_irradiant_reinforced_plate", "ecera:irradiant_reinforced_plate", "ENDGAME", 2500, 10, 10, False, True, 1, 2, tier="TIER_5", required_mod="ecera", weekly_limit=1),
+        _good("mnera:ecera_enriched_sunnarium_alloy", "ecera:enriched_sunnarium_alloy", "ENDGAME", 7600, 10, 10, False, True, 1, 2, tier="TIER_5", required_mod="ecera", weekly_limit=1),
+        _good("mnera:ecera_quantum_core", "ecera:quantum_core", "ENDGAME", 34000, 10, 10, True, True, 1, 1, tier="TIER_5", required_mod="ecera", weekly_limit=1),
+    ],
+}
+
+GOODS_TRERA = {
+    "_comment": "Transitera logistics equipment and components.",
+    "replace": False,
+    "goods": [
+        _good("mnera:trera_rf_chip_1", "trera:rf_chip_1", "INDUSTRIAL", 220, 4, 7, False, True, 1, 3, tier="TIER_1", required_mod="trera", weekly_limit=6),
+        _good("mnera:trera_rf_chip_2", "trera:rf_chip_2", "INDUSTRIAL", 460, 6, 9, False, True, 1, 2, tier="TIER_2", required_mod="trera", weekly_limit=3),
+        _good("mnera:trera_rf_chip_3", "trera:rf_chip_3", "INDUSTRIAL", 2000, 9, 10, False, True, 1, 1, tier="TIER_4", required_mod="trera", weekly_limit=1),
+        _good("mnera:trera_electric_cargo_boat", "trera:electric_cargo_boat", "INDUSTRIAL", 720, 5, 8, False, True, 1, 2, tier="TIER_1", required_mod="trera", weekly_limit=2, demand_biomes=["plains", "swamp", "jungle"]),
+        _good("mnera:trera_transport_drone", "trera:transport_drone", "INDUSTRIAL", 700, 6, 9, False, True, 1, 2, tier="TIER_2", required_mod="trera", weekly_limit=2, demand_biomes=["desert", "snowy", "taiga", "savanna"]),
+        _good("mnera:trera_heavy_transport_drone", "trera:heavy_transport_drone", "INDUSTRIAL", 3000, 8, 10, False, True, 1, 1, tier="TIER_3", required_mod="trera", weekly_limit=1, demand_biomes=["desert", "snowy", "taiga", "savanna"]),
+        _good("mnera:trera_chunk_loading_upgrade", "trera:chunk_loading_upgrade", "INDUSTRIAL", 1100, 8, 10, True, False, 1, 1, tier="TIER_3", required_mod="trera", weekly_limit=1),
     ],
 }
 
 GOODS_AVERA = {
-    "_comment": "Built-in Advera (avera) mana fluid cells, divine crystal dust, tactical mana bombs & boss rematch seals — auto-filtered when avera (or target adventure mod) is absent.",
+    "_comment": "Advera supplies and optional rematch seals.",
     "replace": False,
     "goods": [
-        _good("mnera:avera_inorganic_mana_cell", "avera:inorganic_mana_cell", "INDUSTRIAL", 48, 4, 8, False, True, 4, 12, tier="TIER_1", required_mod="avera"),
-        _good("mnera:avera_organic_mana_cell", "avera:organic_mana_cell", "INDUSTRIAL", 52, 4, 8, False, True, 4, 12, tier="TIER_1", required_mod="avera"),
-        _good("mnera:avera_healing_hot_spring_cell", "avera:healing_hot_spring_cell", "INDUSTRIAL", 75, 5, 9, True, True, 2, 8, tier="TIER_2", required_mod="avera"),
-        _good("mnera:avera_divine_crystal_dust", "avera:divine_crystal_dust", "RARE_ALLOY", 95, 6, 10, True, True, 2, 8, tier="TIER_2", required_mod="avera"),
-        _good("mnera:avera_unstable_mana_bomb", "avera:unstable_mana_bomb", "INDUSTRIAL", 110, 6, 10, False, True, 2, 8, tier="TIER_2", required_mod="avera"),
-        _good("mnera:avera_unstable_mana_cell", "avera:unstable_mana_cell", "RARE_ALLOY", 140, 6, 10, False, True, 2, 6, tier="TIER_2", required_mod="avera"),
-        _good("mnera:avera_tf_naga_seal", "avera:tf_naga_seal", "ENDGAME", 380, 8, 10, True, False, 1, 2, tier="TIER_3", required_mod="twilightforest"),
-        _good("mnera:avera_tf_hydra_seal", "avera:tf_hydra_seal", "ENDGAME", 620, 9, 10, True, False, 1, 2, tier="TIER_4", required_mod="twilightforest"),
-        _good("mnera:avera_aether_valkyrie_queen_seal", "avera:aether_valkyrie_queen_seal", "ENDGAME", 640, 9, 10, True, False, 1, 2, tier="TIER_4", required_mod="aether"),
+        _good("mnera:avera_inorganic_mana_cell", "avera:inorganic_mana_cell", "INDUSTRIAL", 18, 5, 8, False, True, 4, 14, tier="TIER_2", required_mod="avera", weekly_limit=48),
+        _good("mnera:avera_organic_mana_cell", "avera:organic_mana_cell", "INDUSTRIAL", 20, 5, 8, False, True, 4, 14, tier="TIER_2", required_mod="avera", weekly_limit=48, demand_biomes=["swamp", "jungle", "taiga"]),
+        _good("mnera:avera_unstable_mana_cell", "avera:unstable_mana_cell", "INDUSTRIAL", 28, 6, 9, False, True, 3, 10, tier="TIER_2", required_mod="avera", weekly_limit=32),
+        _good("mnera:avera_healing_hot_spring_cell", "avera:healing_hot_spring_cell", "INDUSTRIAL", 216, 7, 10, True, True, 3, 10, tier="TIER_3", required_mod="avera", weekly_limit=12, demand_biomes=["snowy", "taiga", "swamp"], demand_seasons=["WINTER"], when_loaded={"aether": {"basePrice": 48}}),
+        _good("mnera:avera_unstable_mana_bomb", "avera:unstable_mana_bomb", "INDUSTRIAL", 18, 5, 9, True, False, 4, 12, tier="TIER_2", required_mod="avera", weekly_limit=12),
+        _good("mnera:avera_healing_spring_bomb", "avera:healing_spring_bomb", "INDUSTRIAL", 24, 7, 10, True, False, 4, 10, tier="TIER_3", required_mod="avera", weekly_limit=10),
+        _good("mnera:avera_divine_crystal_dust", "avera:divine_crystal_dust", "RARE_ALLOY", 190, 7, 9, True, False, 2, 6, tier="TIER_3", required_mod="avera", weekly_limit=6, when_loaded={"aether": {"basePrice": 8, "minLevel": 5, "industrialTierRequired": "TIER_2", "isSellableByVillage": False, "isBuyableByVillage": True, "baseMinQty": 6, "baseMaxQty": 16, "weeklyLimit": 16}}),
+        _good("mnera:avera_mana_coolant_cell_60k", "avera:mana_coolant_cell_60k", "INDUSTRIAL", 320, 8, 10, True, False, 1, 1, tier="TIER_3", required_mod="avera", weekly_limit=1),
+        _good("mnera:avera_tf_naga_seal", "avera:tf_naga_seal", "ENDGAME", 220, 7, 10, False, True, 1, 2, tier="TIER_2", required_mod="twilightforest", weekly_limit=2),
+        _good("mnera:avera_tf_lich_seal", "avera:tf_lich_seal", "ENDGAME", 290, 7, 10, False, True, 1, 2, tier="TIER_2", required_mod="twilightforest", weekly_limit=2),
+        _good("mnera:avera_tf_minoshroom_seal", "avera:tf_minoshroom_seal", "ENDGAME", 250, 7, 10, False, True, 1, 2, tier="TIER_2", required_mod="twilightforest", weekly_limit=2),
+        _good("mnera:avera_tf_hydra_seal", "avera:tf_hydra_seal", "ENDGAME", 540, 8, 10, False, True, 1, 2, tier="TIER_3", required_mod="twilightforest", weekly_limit=1),
+        _good("mnera:avera_tf_knight_phantom_seal", "avera:tf_knight_phantom_seal", "ENDGAME", 380, 8, 10, False, True, 1, 2, tier="TIER_3", required_mod="twilightforest", weekly_limit=1),
+        _good("mnera:avera_tf_ur_ghast_seal", "avera:tf_ur_ghast_seal", "ENDGAME", 520, 8, 10, False, True, 1, 2, tier="TIER_3", required_mod="twilightforest", weekly_limit=1),
+        _good("mnera:avera_tf_alpha_yeti_seal", "avera:tf_alpha_yeti_seal", "ENDGAME", 500, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="twilightforest", weekly_limit=1),
+        _good("mnera:avera_tf_snow_queen_seal", "avera:tf_snow_queen_seal", "ENDGAME", 960, 9, 10, False, True, 1, 2, tier="TIER_4", required_mod="twilightforest", weekly_limit=1),
+        _good("mnera:avera_aether_slider_seal", "avera:aether_slider_seal", "ENDGAME", 280, 7, 10, False, True, 1, 1, tier="TIER_2", required_mod="aether", weekly_limit=1),
+        _good("mnera:avera_aether_valkyrie_queen_seal", "avera:aether_valkyrie_queen_seal", "ENDGAME", 480, 8, 10, False, True, 1, 1, tier="TIER_3", required_mod="aether", weekly_limit=1),
+        _good("mnera:avera_aether_sun_spirit_seal", "avera:aether_sun_spirit_seal", "ENDGAME", 980, 9, 10, False, True, 1, 1, tier="TIER_4", required_mod="aether", weekly_limit=1),
     ],
 }
 
@@ -1007,6 +1078,7 @@ def generate(target: str, destination: Path) -> int:
         data("goods/mhera", GOODS_MHERA)
         data("goods/ecera", GOODS_ECERA)
         data("goods/avera", GOODS_AVERA)
+        data("goods/trera", GOODS_TRERA)
         data("goods/farmers_delight", GOODS_FARMERS_DELIGHT)
         data("goods/kaleidoscope_cookery", GOODS_KALEIDOSCOPE_COOKERY)
 
@@ -1070,10 +1142,21 @@ def generate(target: str, destination: Path) -> int:
 
 def main():
     parser = argparse.ArgumentParser(description="Generate Monetera (mnera) version-specific resources and datapack presets.")
-    parser.add_argument("--target", required=True, choices=TARGETS)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--target", choices=TARGETS)
+    target.add_argument("--catalog", action="store_true", help="Write the common Java default catalog")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    generate(args.target, args.output)
+    if args.catalog:
+        groups = [GOODS_VANILLA, GOODS_MHERA, GOODS_ECERA, GOODS_TRERA,
+                  GOODS_AVERA, GOODS_FARMERS_DELIGHT, GOODS_KALEIDOSCOPE_COOKERY]
+        goods = [good for group in groups for good in group["goods"]]
+        if len({g["id"] for g in goods}) != len(goods):
+            raise ValueError("Duplicate trade good ID")
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(goods, ensure_ascii=False), encoding="utf-8")
+    else:
+        generate(args.target, args.output)
 
 
 if __name__ == "__main__":

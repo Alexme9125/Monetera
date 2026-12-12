@@ -34,7 +34,10 @@ public final class C2STerminalActionPacket {
         TOGGLE_EXPANSION_AUTO,
         TOGGLE_EXPANSION_PAUSE,
         START_AID,
-        CANCEL_AID
+        CANCEL_AID,
+        SELECT_PROJECT,
+        SET_INDUSTRY,
+        SETTLE_BASKET
     }
 
     public final Action action;
@@ -54,15 +57,13 @@ public final class C2STerminalActionPacket {
     public static void encode(C2STerminalActionPacket pkt, FriendlyByteBuf buf) {
         buf.writeEnum(pkt.action);
         buf.writeVarInt(pkt.intArg);
-        buf.writeUtf(pkt.textArg, 96);
+        buf.writeUtf(pkt.textArg, pkt.action == Action.SETTLE_BASKET ? 4096 : 96);
     }
 
     public static C2STerminalActionPacket decode(FriendlyByteBuf buf) {
-        return new C2STerminalActionPacket(
-                buf.readEnum(Action.class),
-                buf.readVarInt(),
-                buf.readUtf(96)
-        );
+        Action action = buf.readEnum(Action.class);
+        return new C2STerminalActionPacket(action, buf.readVarInt(),
+                buf.readUtf(action == Action.SETTLE_BASKET ? 4096 : 96));
     }
 
     public static void handle(C2STerminalActionPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -125,6 +126,21 @@ public final class C2STerminalActionPacket {
                             player, activeVillageId, pkt.textArg, Math.max(1, pkt.intArg), true, false, term
                     );
                     feedback = res.toComponent();
+                }
+            }
+            case SETTLE_BASKET -> {
+                if (activeVillageId != null) {
+                    feedback = MoneteraForgeWorldManager.settleBasket(player, activeVillageId, pkt.textArg, term);
+                }
+            }
+            case SET_INDUSTRY -> {
+                if (activeVillageId != null) {
+                    feedback = MoneteraForgeWorldManager.configureIndustry(player, activeVillageId, pkt.textArg);
+                }
+            }
+            case SELECT_PROJECT -> {
+                if (activeVillageId != null) {
+                    feedback = MoneteraForgeWorldManager.selectProject(player, activeVillageId, pkt.textArg);
                 }
             }
             case TOGGLE_ORDER_AUTO -> {

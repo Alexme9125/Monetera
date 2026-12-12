@@ -41,7 +41,7 @@ public final class S2CCatalogSyncPacket {
     /** Builds a catalog snapshot packet using the server overworld's current {@code dayTime}. */
     public static S2CCatalogSyncPacket buildForServer(MinecraftServer server) {
         long dayTime = (server != null && server.overworld() != null)
-                ? server.overworld().getDayTime()
+                ? server.overworld().getGameTime()
                 : 0L;
         return new S2CCatalogSyncPacket(MneraRuntimeData.buildCatalogSyncJson(dayTime));
     }

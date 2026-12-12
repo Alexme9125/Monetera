@@ -42,6 +42,11 @@ public final class MneraQaClientPlatform {
         Screenshot.grab(mc.gameDirectory, fileName, mc.getMainRenderTarget(), message -> {});
     }
 
+    /** Routes the click through the actual panel hit test. */
+    public static void click(Screen screen, int x, int y) {
+        screen.mouseClicked(x, y, 0);
+    }
+
     public static void pressButton(Button button) {
         button.onPress();
     }

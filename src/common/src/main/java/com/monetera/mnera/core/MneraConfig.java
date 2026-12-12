@@ -43,6 +43,8 @@ public final class MneraConfig {
     private double municipalUpkeepRate = 0.02;
 
     private int demandRefreshTicks = DEFAULT_DEMAND_REFRESH_TICKS;
+    private long contractChangeCostUc = 100L;
+    private double orderPriceVariation = 0.10;
     private double weeklyQuantityMultiplier = 3.5;
     private double weeklyRareQuantityMultiplier = 1.75;
     private long initialVillageWorkingCapital = 500L;
@@ -64,7 +66,9 @@ public final class MneraConfig {
     private int aidGatherTicksLarge = 6_000;
     private double aidLaborSpeedPerUnemployed = 0.125;
     private double aidMaxLaborSpeedBonus = 1.0;
-    private int maxQueuedAidProjects = 3;
+    /** Absolute cap for new paid and administrative projects. Saved queues are never truncated. */
+    public static final int MAX_AID_PROJECTS = 3;
+    private int maxQueuedAidProjects = MAX_AID_PROJECTS;
     private double lowUnemploymentThreshold = 0.25;
     private double lowUnempRestockMinMult = 1.25;
     private double lowUnempRestockMaxMult = 1.50;
@@ -170,6 +174,8 @@ public final class MneraConfig {
         map.put("itemSupplyFlowDecay", itemSupplyFlowDecay);
         map.put("municipalUpkeepRate", municipalUpkeepRate);
         map.put("demandRefreshTicks", demandRefreshTicks);
+        map.put("contractChangeCostUc", contractChangeCostUc);
+        map.put("orderPriceVariation", orderPriceVariation);
         map.put("weeklyQuantityMultiplier", weeklyQuantityMultiplier);
         map.put("weeklyRareQuantityMultiplier", weeklyRareQuantityMultiplier);
         map.put("initialVillageWorkingCapital", initialVillageWorkingCapital);
@@ -225,6 +231,10 @@ public final class MneraConfig {
         c.municipalUpkeepRate = clamp(JsonLite.getDouble(map, "municipalUpkeepRate", c.municipalUpkeepRate), 0.0, 0.25);
 
         c.demandRefreshTicks = Math.max(200, JsonLite.getInt(map, "demandRefreshTicks", c.demandRefreshTicks));
+        c.contractChangeCostUc = Math.max(1L,
+                JsonLite.getLong(map, "contractChangeCostUc", c.contractChangeCostUc));
+        c.orderPriceVariation = clamp(
+                JsonLite.getDouble(map, "orderPriceVariation", c.orderPriceVariation), 0.0, 0.95);
         c.weeklyQuantityMultiplier = clamp(
                 JsonLite.getDouble(map, "weeklyQuantityMultiplier", c.weeklyQuantityMultiplier), 0.5, 20.0);
         c.weeklyRareQuantityMultiplier = clamp(
@@ -252,7 +262,7 @@ public final class MneraConfig {
                 JsonLite.getDouble(map, "aidLaborSpeedPerUnemployed", c.aidLaborSpeedPerUnemployed), 0.0, 1.0);
         c.aidMaxLaborSpeedBonus = clamp(
                 JsonLite.getDouble(map, "aidMaxLaborSpeedBonus", c.aidMaxLaborSpeedBonus), 0.0, 5.0);
-        c.maxQueuedAidProjects = Math.max(1, Math.min(16,
+        c.maxQueuedAidProjects = Math.max(1, Math.min(MAX_AID_PROJECTS,
                 JsonLite.getInt(map, "maxQueuedAidProjects", c.maxQueuedAidProjects)));
         c.lowUnemploymentThreshold = clamp(
                 JsonLite.getDouble(map, "lowUnemploymentThreshold", c.lowUnemploymentThreshold), 0.0, 1.0);
@@ -351,12 +361,12 @@ public final class MneraConfig {
         return this;
     }
 
-    /** @return CPI elasticity exponent (default 0.55) */
+    /** @return sensitivity of weekly issuance and trade pressure (0.55 gives the default response) */
     public double cpiExponent() {
         return cpiExponent;
     }
 
-    /** @param value CPI exponent */
+    /** @param value CPI sensitivity, normalized by 0.55 and independent of the money stock cap */
     public MneraConfig setCpiExponent(double value) {
         this.cpiExponent = clamp(value, 0.10, 2.0);
         return this;
@@ -415,6 +425,22 @@ public final class MneraConfig {
     public MneraConfig setDemandRefreshTicks(int value) {
         this.demandRefreshTicks = Math.max(200, value);
         return this;
+    }
+
+    /** @return configured UC per village level for one contract replacement */
+    public long contractChangeCostUc() {
+        return contractChangeCostUc;
+    }
+
+    /** Returns the fee at confirmation time, saturating rather than wrapping on extreme settings. */
+    public long contractChangeFeeUc(int villageLevel) {
+        int level = Math.max(1, villageLevel);
+        return contractChangeCostUc > Long.MAX_VALUE / level ? Long.MAX_VALUE : contractChangeCostUc * level;
+    }
+
+    /** @return symmetric relative spread applied once when generating a quote */
+    public double orderPriceVariation() {
+        return orderPriceVariation;
     }
 
     /** @return weekly batch quantity multiplier for standard goods (default 3.5) */
@@ -583,9 +609,9 @@ public final class MneraConfig {
         return maxQueuedAidProjects;
     }
 
-    /** @param value max queued aid projects in [1, 16] */
+    /** @param value max queued aid projects in [1, 3] */
     public MneraConfig setMaxQueuedAidProjects(int value) {
-        this.maxQueuedAidProjects = Math.max(1, Math.min(16, value));
+        this.maxQueuedAidProjects = Math.max(1, Math.min(MAX_AID_PROJECTS, value));
         return this;
     }
 

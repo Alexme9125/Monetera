@@ -108,13 +108,19 @@ public class MayorNegotiationScreen extends ForgeContainerScreen<MayorNegotiatio
             g.drawString(font, font.plainSubstrByWidth(
                     Component.translatable("gui.mnera.mayor.village_info").getString(), 77
             ), 12, 56, 0x3A2D18, false);
-            g.drawString(font, font.plainSubstrByWidth(sync.villageName, 77), 12, 69, 0x202020, false);
+            g.drawString(font, font.plainSubstrByWidth(sync.villageName, 77), 12, 67, 0x202020, false);
             g.drawString(font, font.plainSubstrByWidth(
                     Component.translatable("biome.mnera." + sync.biomeStyleId).getString(), 77
-            ), 12, 82, 0x444444, false);
+            ), 12, 78, 0x444444, false);
             g.drawString(font, font.plainSubstrByWidth(
                     Component.translatable("gui.mnera.hub.population", sync.population).getString(), 77
-            ), 12, 95, 0x1F6E35, false);
+            ), 12, 89, 0x1F6E35, false);
+
+            if (!sync.originalTrait.isBlank()) {
+                MneraUiWidgets.drawFittedString(g, font, Component.translatable("gui.mnera.industry.trait",
+                        Component.translatable("gui.mnera.industry." + sync.originalTrait)).getString(),
+                        12, 100, 77, 0.68F, 0x795321);
+            }
 
             // Right half of Contract Box (95..208): 4 Requirements with high-contrast ink on parchment (100% localized)
             long totalIc = sync.cashIc + sync.bankIc;

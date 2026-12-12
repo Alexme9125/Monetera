@@ -1540,6 +1540,8 @@ final class MneraQaServerRunner {
                         && playerA.getInventory().countItem(Items.COPPER_INGOT) == 4,
                 "key=" + okBuyRes.translationKey() + ", playerRem=" + playerA.getInventory().countItem(Items.COPPER_INGOT));
 
+        ForgeGoodsCheck.run(data, village, playerA);
+
         // Setup Auto-Fulfill on a Village Buy Order & pipe required items into Inbound 0..499!
         VillageTradeOrder buyOrder = village.getActiveOrders().stream()
                 .filter(o -> o.side() == OrderSide.VILLAGE_BUYS && !o.orderId().equals(qaCopperOrderId))

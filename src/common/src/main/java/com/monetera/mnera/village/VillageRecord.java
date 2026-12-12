@@ -4,17 +4,23 @@ import com.monetera.mnera.api.event.EconomyEventBus;
 import com.monetera.mnera.api.event.PartnershipLifecycleEvent;
 import com.monetera.mnera.api.event.TradeSettlementEvent;
 import com.monetera.mnera.api.ledger.AccountId;
+import com.monetera.mnera.core.GoodsCatalog;
 import com.monetera.mnera.core.JsonLite;
+import com.monetera.mnera.core.MacroEconomyEngine;
+import com.monetera.mnera.core.MneraConfig;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -150,6 +156,37 @@ public final class VillageRecord {
     private final MayorState mayorState;
     private final CooperationHubStorage storage;
     private final List<VillageTradeOrder> activeOrders;
+    private final VillageProjects projects = new VillageProjects();
+    private final VillageIndustry industry;
+    private final VillageFinance finance = new VillageFinance();
+
+    /** Realized income, warehouse acquisitions and payroll recovery for this village. */
+    public VillageFinance finance() {
+        return finance;
+    }
+
+    Predicate<SlotStack> matches(VillageTradeOrder order) {
+        return deliveryMatcher.apply(order);
+    }
+    private final Set<String> settledAid = new HashSet<>();
+    private Function<VillageTradeOrder, Predicate<SlotStack>> deliveryMatcher =
+            order -> stack -> stack.matchesItem(order.itemId());
+
+    /** Installs the same native tag and condition checks for peripheral and direct deliveries. */
+    public void setDeliveryMatcher(Function<VillageTradeOrder, Predicate<SlotStack>> matcher) {
+        deliveryMatcher = Objects.requireNonNull(matcher);
+    }
+
+    /** @return permanent offers and signed contracts belonging to this village */
+    public VillageProjects projects() {
+        return projects;
+    }
+
+    /** @return this village's permanent trade and production specialization and paid work in progress */
+    public VillageIndustry industry() {
+        return industry;
+    }
+
     private ExpansionDesire activeExpansion;
     private final List<Aabb3i> occupiedZones;
     private final List<BlockPos3i> reservedTreraPads;
@@ -188,6 +225,7 @@ public final class VillageRecord {
             BlockPos3i hubPos,
             BiomeStyle biomeStyle) {
         this.villageId = Objects.requireNonNull(villageId, "villageId");
+        this.industry = new VillageIndustry(villageId);
         this.dimensionId = requireNonBlank(dimensionId, "dimensionId");
         this.villageName = requireNonBlank(villageName, "villageName");
         this.hubPos = Objects.requireNonNull(hubPos, "hubPos");
@@ -362,6 +400,7 @@ public final class VillageRecord {
             List<AidConstructionProject> aidProjects,
             VillageEmploymentStats employmentStats) {
         this.villageId = Objects.requireNonNull(villageId, "villageId");
+        this.industry = new VillageIndustry(villageId);
         this.dimensionId = requireNonBlank(dimensionId, "dimensionId");
         this.villageName = requireNonBlank(villageName, "villageName");
         this.hubPos = Objects.requireNonNull(hubPos, "hubPos");
@@ -403,7 +442,7 @@ public final class VillageRecord {
         return this;
     }
 
-    private EconomyEventBus eventBus() {
+    EconomyEventBus eventBus() {
         return instanceEventBus != null ? instanceEventBus : EconomyEventBus.global();
     }
 
@@ -431,6 +470,8 @@ public final class VillageRecord {
             }
             effectiveCapital = pre.amountUc();
         }
+        if (!Objects.equals(this.ownerPlayerUuid, ownerPlayerUuid)
+                || !Objects.equals(this.companyAccountId, normCompany)) industry.stop();
         this.partnered = true;
         this.ownerPlayerUuid = ownerPlayerUuid;
         this.companyAccountId = normCompany;
@@ -521,6 +562,7 @@ public final class VillageRecord {
                 return;
             }
         }
+        industry.stop();
         this.partnered = false;
         this.ownerPlayerUuid = null;
         this.companyAccountId = null;
@@ -609,6 +651,7 @@ public final class VillageRecord {
             }
         }
         this.villageBalance -= sink;
+        finance.spend(sink);
         this.level = next.level();
         int targetRadius = Math.max(MIN_CONFIGURABLE_RADIUS, next.expansionRadiusMax());
         if (this.maxExpansionRadius == previousDefaultMax || this.maxExpansionRadius < targetRadius) {
@@ -653,6 +696,7 @@ public final class VillageRecord {
         long upkeep = Math.min(villageBalance, (long) Math.floor(excess * clampedRate));
         if (upkeep > 0L) {
             villageBalance -= upkeep;
+            finance.spend(upkeep);
         }
         return upkeep;
     }
@@ -735,7 +779,7 @@ public final class VillageRecord {
      * @return trade execution outcome containing actual quantity, IC payout, and structured failure code
      */
     public TradeExecutionResult executeBuyOrderFromInbound(String orderId, int requestedQty) {
-        return executeBuyOrderInternal(orderId, requestedQty, null);
+        return executeBuyOrderInternal(orderId, requestedQty, null, null, null);
     }
 
     /**
@@ -751,11 +795,21 @@ public final class VillageRecord {
     public TradeExecutionResult executeBuyOrderFromInboundMatching(
             String orderId, int requestedQty, Predicate<SlotStack> itemMatcher) {
         Objects.requireNonNull(itemMatcher, "itemMatcher");
-        return executeBuyOrderInternal(orderId, requestedQty, itemMatcher);
+        return executeBuyOrderInternal(orderId, requestedQty, itemMatcher, null, null);
     }
 
-    private TradeExecutionResult executeBuyOrderInternal(
-            String orderId, int requestedQty, Predicate<SlotStack> overrideMatcher) {
+    /**
+     * Settles one order and records its realized supply by actual inbound item. A null matcher
+     * uses the native matcher installed on this village, including for peripheral deliveries.
+     */
+    public TradeExecutionResult executeBuyOrderAndRecord(String orderId, int requestedQty,
+            Predicate<SlotStack> matcher, MacroEconomyEngine economy, GoodsCatalog catalog) {
+        return executeBuyOrderInternal(orderId, requestedQty, matcher,
+                Objects.requireNonNull(economy), Objects.requireNonNull(catalog));
+    }
+
+    private TradeExecutionResult executeBuyOrderInternal(String orderId, int requestedQty,
+            Predicate<SlotStack> overrideMatcher, MacroEconomyEngine economy, GoodsCatalog catalog) {
         if (requestedQty < 1) {
             return new TradeExecutionResult(
                     false, 0, 0L, null, "Quantity must be >= 1", TradeFailureCode.INVALID_QTY);
@@ -776,7 +830,7 @@ public final class VillageRecord {
         }
         Predicate<SlotStack> matcher = overrideMatcher != null
                 ? overrideMatcher
-                : stack -> stack.matchesItem(order.itemId());
+                : deliveryMatcher.apply(order);
         int availableInbound = storage.countInInbound(matcher);
         if (availableInbound <= 0) {
             return new TradeExecutionResult(
@@ -817,7 +871,13 @@ public final class VillageRecord {
             qty = Math.min(pre.quantity(), Math.min(order.remainingQty(), Math.min(availableInbound, maxByBalance)));
             extraLegs = pre.extraLegs();
         }
-        if (!storage.consumeFromInboundMatching(matcher, qty)) {
+        PayrollDelivery plan = PayrollDelivery.plan(this, matcher, qty, effectiveUnitPrice, 0);
+        qty = plan.quantity();
+        if (qty == 0) {
+            return new TradeExecutionResult(false, 0, 0L, order,
+                    "status.mnera.basket.payroll", TradeFailureCode.INSUFFICIENT_VILLAGE_FUNDS);
+        }
+        if (!plan.commit(this)) {
             return new TradeExecutionResult(
                     false, 0, 0L, order,
                     "Failed to consume Inbound items",
@@ -828,6 +888,11 @@ public final class VillageRecord {
         this.cumulativeTradeVolume += totalPayout;
         VillageTradeOrder updated = order.withAddedFulfillment(qty);
         activeOrders.set(idx, updated);
+        if (economy != null) {
+            long base = catalog.findOrderGood(order.displayHint(), order.itemId(), true)
+                    .map(g -> g.basePrice()).orElse(order.unitPrice());
+            plan.recordTrade(economy, base);
+        }
         if (bus.hasListeners(TradeSettlementEvent.Post.class)) {
             bus.post(new TradeSettlementEvent.Post(
                     villageId, order.orderId(), OrderSide.VILLAGE_BUYS, order.itemId(),
@@ -924,6 +989,7 @@ public final class VillageRecord {
                     false, 0, 0L, order, "Failed to deposit into Outbound zone", TradeFailureCode.OUTBOUND_FULL);
         }
         this.villageBalance += totalCost;
+        finance.recordSale(totalCost);
         this.cumulativeTradeVolume += totalCost;
         VillageTradeOrder updated = order.withAddedFulfillment(qty);
         activeOrders.set(idx, updated);
@@ -1161,6 +1227,9 @@ public final class VillageRecord {
      * @param villageBalance balance in IC
      */
     public void setVillageBalance(long villageBalance) {
+        if (finance.commercialBalance() > villageBalance) {
+            finance.spend(finance.commercialBalance() - Math.max(0L, villageBalance));
+        }
         this.villageBalance = Math.max(0L, villageBalance);
     }
 
@@ -1170,7 +1239,7 @@ public final class VillageRecord {
      * @param delta signed IC adjustment
      */
     public void adjustVillageBalance(long delta) {
-        this.villageBalance = Math.max(0L, this.villageBalance + delta);
+        setVillageBalance(Math.max(0L, this.villageBalance + delta));
     }
 
     /**
@@ -1629,6 +1698,68 @@ public final class VillageRecord {
         return Math.max(48, maxExpansionRadius + 12);
     }
 
+    /** Returns 30 percent of the amount actually paid, rounded down to whole UC. */
+    public static long aidTreasuryShare(long paid) {
+        return paid <= 0L ? 0L : (paid / 10L) * 3L + (paid % 10L) * 3L / 10L;
+    }
+
+    /** Credits a job once when its first block is successfully placed. Free commands never pay out. */
+    public long creditAidOnStart(ConstructionJob job, MacroEconomyEngine economy) {
+        AidConstructionProject project = findAidProjectByJobId(job.getJobId()).orElse(null);
+        if (project == null || job.getPlacedCount() == 0 || project.status() != AidConstructionProject.Status.BUILDING
+                || !settledAid.add(project.projectId())) return 0L;
+        long amount = Math.min(aidTreasuryShare(project.paidIc()), Long.MAX_VALUE - villageBalance);
+        villageBalance += amount;
+        finance.recordSale(amount);
+        economy.releaseAidToVillage(amount, project.paidWithCash());
+        economy.reserveForExports(project.paidIc() / 5, project.paidWithCash());
+        return amount;
+    }
+
+    /** Returns a display-only state, keeping a blocked build non-refundable once work started. */
+    public String aidState(AidConstructionProject project) {
+        for (ConstructionJob job : constructionQueue) {
+            if (job.getJobId().equals(project.plannedJobId()) && job.isBlocked()) return "BLOCKED";
+        }
+        return project.status().name();
+    }
+
+    /** Maps the current job to its player-facing project label. */
+    public String buildKey(ConstructionJob job) {
+        if (job.isBlocked()) return "blocked";
+        return findAidProjectByJobId(job.getJobId()).map(AidConstructionProject::professionId)
+                .filter(CivicProject::isCivic).map(id -> id.substring(id.indexOf(':') + 1))
+                .orElseGet(() -> job.getProjectType().name().toLowerCase(Locale.ROOT));
+    }
+
+    /** A site reservation remains refundable until the first successful placement. */
+    public boolean canCancelAid(AidConstructionProject project) {
+        if (settledAid.contains(project.projectId())) return false;
+        return project.canCancel() || constructionQueue.stream().anyMatch(j ->
+                j.getJobId().equals(project.plannedJobId()) && j.getNextIndex() == 0);
+    }
+
+    /** Removes only the unstarted job belonging to the cancelled aid project. */
+    public void discardUnstartedAidJob(AidConstructionProject project) {
+        if (canCancelAid(project)) constructionQueue.removeIf(j ->
+                j.getJobId().equals(project.plannedJobId()) && j.getNextIndex() == 0);
+    }
+
+    /** Serializes only the small set of live projects already credited to this village. */
+    public String settledAidJson() {
+        return JsonLite.toJson(Map.of("ids", List.copyOf(settledAid)));
+    }
+
+    /** Discards obsolete IDs when reloading an existing village. */
+    public void restoreSettledAid(String json) {
+        if (json == null || json.isBlank()) return;
+        List<Object> ids = JsonLite.asArray(JsonLite.parseObject(json).get("ids"));
+        if (ids == null) return;
+        for (AidConstructionProject project : aidProjects) {
+            if (ids.contains(project.projectId())) settledAid.add(project.projectId());
+        }
+    }
+
     /**
      * Returns an unmodifiable view of active and queued {@link AidConstructionProject}s.
      *
@@ -1644,6 +1775,7 @@ public final class VillageRecord {
      * @param projects replacement list (null clears list)
      */
     public void setAidProjects(List<AidConstructionProject> projects) {
+        settledAid.clear();
         aidProjects.clear();
         if (projects != null) {
             aidProjects.addAll(projects);
@@ -1651,12 +1783,14 @@ public final class VillageRecord {
     }
 
     /**
-     * Appends an {@link AidConstructionProject} unconditionally.
+     * Appends an aid project subject to the global three-order cap.
      *
      * @param project aid project to add
      */
     public void addAidProject(AidConstructionProject project) {
-        aidProjects.add(Objects.requireNonNull(project, "project"));
+        if (!addAidProject(project, MneraConfig.MAX_AID_PROJECTS)) {
+            throw new IllegalStateException("Village aid queue is full");
+        }
     }
 
     /**
@@ -1668,7 +1802,7 @@ public final class VillageRecord {
      */
     public boolean addAidProject(AidConstructionProject project, int maxQueued) {
         Objects.requireNonNull(project, "project");
-        if (aidProjects.size() >= Math.max(1, maxQueued)) {
+        if (aidProjects.size() >= Math.max(1, Math.min(MneraConfig.MAX_AID_PROJECTS, maxQueued))) {
             return false;
         }
         aidProjects.add(project);
@@ -1740,6 +1874,7 @@ public final class VillageRecord {
         }
         for (int i = 0; i < aidProjects.size(); i++) {
             if (projectId.equals(aidProjects.get(i).projectId())) {
+                settledAid.remove(projectId);
                 return Optional.of(aidProjects.remove(i));
             }
         }
@@ -1795,7 +1930,7 @@ public final class VillageRecord {
             return;
         }
         String norm = professionId.trim().toLowerCase(Locale.ROOT);
-        completedAidCounts.merge(norm, 1, Integer::sum);
+        if (!CivicProject.isCivic(norm)) completedAidCounts.merge(norm, 1, Integer::sum);
     }
 
     /**
@@ -1810,6 +1945,7 @@ public final class VillageRecord {
             return 0;
         }
         String norm = professionId.trim().toLowerCase(Locale.ROOT);
+        if (CivicProject.isCivic(norm)) return 0;
         int total = completedAidCounts.getOrDefault(norm, 0);
         for (AidConstructionProject p : aidProjects) {
             if (p.professionId() != null && norm.equals(p.professionId().trim().toLowerCase(Locale.ROOT))) {
@@ -1827,7 +1963,8 @@ public final class VillageRecord {
      * @return {@code true} if below the per-village profession cap
      */
     public boolean canStartAidForProfession(String professionId) {
-        return getTotalAidCountForProfession(professionId) < WorkplaceCatalog.MAX_AID_BUILDS_PER_PROFESSION;
+        return CivicProject.isCivic(professionId)
+                || getTotalAidCountForProfession(professionId) < WorkplaceCatalog.MAX_AID_BUILDS_PER_PROFESSION;
     }
 
     /**
@@ -1862,6 +1999,11 @@ public final class VillageRecord {
         return Optional.empty();
     }
 
+    /** Removes an unstarted job whose reservation has become unsafe. */
+    public boolean removeConstructionJob(ConstructionJob job) {
+        return constructionQueue.remove(job);
+    }
+
     /**
      * Removes completed {@link ConstructionJob}s from the queue.
      *
@@ -1891,6 +2033,7 @@ public final class VillageRecord {
      */
     public List<AidConstructionProject> clearAidProjects() {
         List<AidConstructionProject> cleared = new ArrayList<>(aidProjects);
+        settledAid.clear();
         aidProjects.clear();
         return cleared;
     }

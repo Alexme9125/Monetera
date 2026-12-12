@@ -38,7 +38,7 @@
             ],
             [
               "Charger buffer and cable input",
-              "16,000 EU / 64,000 FE buffer; LV 32 EU/t (128 FE/t) input; charges terminals at up to 128 EU/t"
+              "16,000 EU / 64,000 FE buffer, voltage tier 1, max voltage 32 EU/p. Input up to 128 FE/t, terminal charging up to 128 EU/t."
             ],
             [
               "Slot 3 battery & fuel fallback",

@@ -1,7 +1,8 @@
 package com.monetera.mnera.api.commerce;
 
 import com.monetera.mnera.core.CommonTagAliases;
-import com.monetera.mnera.core.JsonLite;
+import com.monetera.mnera.api.MoneteraExtensions;
+import com.monetera.mnera.core.GoodsInput;
 import com.monetera.mnera.core.TradeGood;
 
 import java.util.ArrayList;
@@ -36,7 +37,9 @@ public final class TagGoodsRegistry {
     private final Map<String, TagGoodsRule> spiAndApi = new LinkedHashMap<>();
     private final Map<String, TagGoodsRule> datapack = new LinkedHashMap<>();
     private final Map<String, TagGoodsRule> config = new LinkedHashMap<>();
-    private final Set<String> disabledIds = new LinkedHashSet<>();
+    private final Map<String, String> apiOrigins = new LinkedHashMap<>();
+    private final Map<String, List<String>> packOrigins = new LinkedHashMap<>();
+    private final Map<String, List<String>> configOrigins = new LinkedHashMap<>();
 
     /** Creates an empty tag-goods registry. */
     public TagGoodsRegistry() {
@@ -46,6 +49,7 @@ public final class TagGoodsRegistry {
     public synchronized void register(TagGoodsRule rule) {
         Objects.requireNonNull(rule, "rule must not be null");
         spiAndApi.put(rule.ruleId(), rule);
+        apiOrigins.put(rule.ruleId(), MoneteraExtensions.registrationSource());
     }
 
     /** Unregisters a batch rule from the SPI/API layer. */
@@ -53,7 +57,9 @@ public final class TagGoodsRegistry {
         if (ruleId == null || ruleId.isBlank()) {
             return false;
         }
-        return spiAndApi.remove(ruleId.trim().toLowerCase(Locale.ROOT)) != null;
+        String id = ruleId.trim().toLowerCase(Locale.ROOT);
+        apiOrigins.remove(id);
+        return spiAndApi.remove(id) != null;
     }
 
     /**
@@ -64,26 +70,43 @@ public final class TagGoodsRegistry {
      * @return number of rules applied
      */
     public synchronized int mergeFromJson(String json, boolean configLayer) {
-        Object parsed = JsonLite.parse(json);
-        if (parsed instanceof List<?>) {
-            return applyList(JsonLite.asArray(parsed), configLayer);
+        return mergeFromJson(json, configLayer, configLayer ? "config/mnera/custom_tag_goods.json" : "datapack");
+    }
+
+    /** Merges one file and retains its resource ID for diagnostics. Nulls in a layer mask lower rules. */
+    public synchronized int mergeFromJson(String json, boolean configLayer, String source) {
+        var batch = GoodsInput.parse(json, "rules", TagGoodsRule::fromDataMap, TagGoodsRule::ruleId);
+        var target = configLayer ? config : datapack;
+        var origins = configLayer ? configOrigins : packOrigins;
+        if (batch.replace()) {
+            target.clear();
+            origins.clear();
         }
-        Map<String, Object> obj = JsonLite.asObject(parsed);
-        if (obj == null) {
-            throw new IllegalArgumentException("Tag goods JSON must be an object or array");
+        for (var entry : batch.entries()) {
+            String id = entry.id().toLowerCase(Locale.ROOT);
+            target.put(id, entry.value());
+            origins.computeIfAbsent(id, k -> new ArrayList<>()).add(source + (entry.value() == null ? " (disabled)" : ""));
         }
-        if (JsonLite.getBoolean(obj, "replace", false)) {
-            if (configLayer) {
-                config.clear();
-            } else {
-                datapack.clear();
-            }
-        }
-        if (obj.containsKey("rules")) {
-            List<Object> list = JsonLite.asArray(obj.get("rules"));
-            return list == null ? 0 : applyList(list, configLayer);
-        }
-        return applySingle(obj, configLayer) ? 1 : 0;
+        return batch.entries().size();
+    }
+
+    /** Ordered contributors to a batch rule. The final layer wins. */
+    public synchronized List<String> sources(String id) {
+        List<String> chain = new ArrayList<>();
+        if (apiOrigins.containsKey(id)) chain.add(apiOrigins.get(id));
+        chain.addAll(packOrigins.getOrDefault(id, List.of()));
+        chain.addAll(configOrigins.getOrDefault(id, List.of()));
+        return List.copyOf(chain);
+    }
+
+    /** Resolves a persisted expansion without re-enumerating potentially large tags. */
+    public synchronized TagGoodsRule ruleFor(String goodId, String itemId) {
+        if (goodId == null || itemId == null) return null;
+        String suffix = "/" + itemId.replace(':', '_');
+        if (!goodId.endsWith(suffix)) return null;
+        String key = goodId.substring(0, goodId.length() - suffix.length());
+        return config.containsKey(key) ? config.get(key) : datapack.containsKey(key) ? datapack.get(key)
+                : spiAndApi.getOrDefault(key, builtIn.get(key));
     }
 
     /** Convenience overload merging into the datapack layer. */
@@ -167,16 +190,19 @@ public final class TagGoodsRegistry {
     public synchronized void clearReloadableLayers() {
         datapack.clear();
         config.clear();
-        disabledIds.clear();
+        packOrigins.clear();
+        configOrigins.clear();
     }
 
     /** Resets all layers (for test isolation). */
     public synchronized void resetToBuiltIn() {
         builtIn.clear();
         spiAndApi.clear();
+        apiOrigins.clear();
         datapack.clear();
         config.clear();
-        disabledIds.clear();
+        packOrigins.clear();
+        configOrigins.clear();
     }
 
     private Map<String, TagGoodsRule> effectiveMap() {
@@ -184,39 +210,7 @@ public final class TagGoodsRegistry {
         merged.putAll(spiAndApi);
         merged.putAll(datapack);
         merged.putAll(config);
-        for (String disabled : disabledIds) {
-            merged.remove(disabled);
-        }
+        merged.values().removeIf(Objects::isNull);
         return merged;
-    }
-
-    private int applyList(List<Object> list, boolean configLayer) {
-        int count = 0;
-        for (Object elem : list) {
-            Map<String, Object> m = JsonLite.asObject(elem);
-            if (m != null && applySingle(m, configLayer)) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private boolean applySingle(Map<String, Object> map, boolean configLayer) {
-        if (JsonLite.getBoolean(map, "disabled", false) || JsonLite.getBoolean(map, "remove", false)) {
-            String id = JsonLite.getString(map, "id", JsonLite.getString(map, "ruleId", null));
-            if (id != null && !id.isBlank()) {
-                disabledIds.add(id.trim().toLowerCase(Locale.ROOT));
-                return true;
-            }
-            return false;
-        }
-        TagGoodsRule rule = TagGoodsRule.fromDataMap(map);
-        disabledIds.remove(rule.ruleId());
-        if (configLayer) {
-            config.put(rule.ruleId(), rule);
-        } else {
-            datapack.put(rule.ruleId(), rule);
-        }
-        return true;
     }
 }

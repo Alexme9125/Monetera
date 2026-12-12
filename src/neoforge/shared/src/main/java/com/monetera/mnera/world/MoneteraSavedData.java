@@ -79,7 +79,15 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
     private long lastUpkeepDay = -1L;
     private transient LedgerService ledgerService;
 
+    private final HolderLookup.Provider registries;
+
     public MoneteraSavedData() {
+        this(null);
+    }
+
+    /** Captures the world's registry access for native warehouse stack decoding. */
+    public MoneteraSavedData(HolderLookup.Provider registries) {
+        this.registries = registries;
     }
 
     public BankAccountManager bank() {
@@ -122,14 +130,17 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
     public void syncMacroAccountTotals() {
         long villageTotal = 0L;
         int partnered = 0;
+        double capacity = 0;
         for (VillageRecord v : villages.values()) {
             if (v.isPartnered()) {
                 partnered++;
+                capacity += Math.max(1_000.0, MacroEconomyEngine.targetVillageReserve(v.getLevel()));
             }
             long bal = v.getVillageBalance();
             villageTotal = Long.MAX_VALUE - villageTotal < bal ? Long.MAX_VALUE : villageTotal + bal;
         }
         economy().syncAccountTotals(bank.getTotalCombinedBalance(), villageTotal, Math.max(1, partnered));
+        economy().setMarketCapacity(Math.max(1_000, capacity));
     }
 
     public IndustrialTier.Tracker industrialTiers() {
@@ -149,6 +160,8 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
     }
 
     public void putVillage(VillageRecord village) {
+        village.finance().bind(villages::get);
+        village.setDeliveryMatcher(order -> MneraWorldManager.buildOrderSlotMatcher(order, registries));
         villages.put(village.getVillageId(), village);
         setDirty();
     }
@@ -164,22 +177,14 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
 
     // --- PlayerPlacedBlockTracker (chunk-indexed) ---
 
-    private static final int PLAYER_PLACED_VILLAGE_TRACK_RADIUS = 160;
     private static final int MAX_NBT_STRING_CHUNK = 24_000;
 
     private static long packChunkKey(int cx, int cz) {
         return (((long) cx) & 0xFFFFFFFFL) | ((((long) cz) & 0xFFFFFFFFL) << 32);
     }
 
-    /**
-     * Marks {@code pos} in {@code dimensionId} as player-placed if it lies within
-     * {@value #PLAYER_PLACED_VILLAGE_TRACK_RADIUS} blocks of any tracked village in the same
-     * dimension, bounding SavedData growth while protecting every village perimeter build.
-     */
+    /** Keep placements made before a village or relocated hub is discovered, too. */
     public void recordPlayerPlaced(String dimensionId, BlockPos pos) {
-        if (!isNearAnyTrackedVillage(dimensionId, pos.getX(), pos.getZ())) {
-            return;
-        }
         long chunkKey = packChunkKey(pos.getX() >> 4, pos.getZ() >> 4);
         boolean added = playerPlacedByDimension
                 .computeIfAbsent(dimensionId, ignored -> new HashMap<>())
@@ -188,21 +193,6 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         if (added) {
             setDirty();
         }
-    }
-
-    private boolean isNearAnyTrackedVillage(String dimensionId, int x, int z) {
-        long maxDistSq = (long) PLAYER_PLACED_VILLAGE_TRACK_RADIUS * PLAYER_PLACED_VILLAGE_TRACK_RADIUS;
-        for (VillageRecord v : villages.values()) {
-            if (!dimensionId.equals(v.getDimensionId())) {
-                continue;
-            }
-            long dx = (long) x - v.getHubPos().x();
-            long dz = (long) z - v.getHubPos().z();
-            if (dx * dx + dz * dz <= maxDistSq) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Clears {@code pos} from player-placed tracking when broken. */
@@ -276,7 +266,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
 
     /** Restores a {@link MoneteraSavedData} instance from NBT. */
     public static MoneteraSavedData loadFromTag(CompoundTag root, HolderLookup.Provider registries) {
-        MoneteraSavedData data = new MoneteraSavedData();
+        MoneteraSavedData data = new MoneteraSavedData(registries);
         String bankJson = getLargeString(root, "bank_json");
         if (!bankJson.isBlank()) {
             try {
@@ -319,6 +309,8 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         for (CompoundTag vTag : MneraNbt.getCompoundList(root, "villages")) {
             try {
                 VillageRecord v = loadVillage(vTag);
+                v.finance().bind(data.villages::get);
+                v.setDeliveryMatcher(order -> MneraWorldManager.buildOrderSlotMatcher(order, registries));
                 data.villages.put(v.getVillageId(), v);
             } catch (Exception ex) {
                 LOGGER.warn("Skipping malformed VillageRecord in SavedData: {}", ex.getMessage());
@@ -342,6 +334,8 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                 }
             }
         }
+        data.syncMacroAccountTotals();
+        data.economy.finishLoadingAccounts();
         return data;
     }
 
@@ -431,6 +425,10 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
             }
             ordersTag.add(ot);
         }
+        putLargeString(t, "VillageProjects", JsonLite.toJson(v.projects().save()));
+        putLargeString(t, "VillageIndustry", JsonLite.toJson(v.industry().save()));
+        putLargeString(t, "AidReceipts", v.settledAidJson());
+        putLargeString(t, "MunicipalFinance", v.finance().save());
         t.put("orders", ordersTag);
 
         // Active ExpansionDesire
@@ -859,6 +857,19 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                 aidProjects,
                 employmentStats
         );
+        try {
+            record.finance().restore(getLargeString(t, "MunicipalFinance"), record.getVillageBalance());
+            record.restoreSettledAid(getLargeString(t, "AidReceipts"));
+            record.industry().restore(getLargeString(t, "VillageIndustry"));
+        } catch (IllegalArgumentException ex) {
+            record.industry().stop();
+            LOGGER.warn("Invalid village work data for {}, stopping renewal", id, ex);
+        }
+        try {
+            record.projects().restore(getLargeString(t, "VillageProjects"));
+        } catch (IllegalArgumentException ex) {
+            LOGGER.warn("Invalid shortlist for village {}, keeping weekly orders and storage", id, ex);
+        }
         if (t.contains("orders_initialized")) {
             record.setInitialOrdersGenerated(MneraNbt.getBoolean(t, "orders_initialized", false));
         }

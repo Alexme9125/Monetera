@@ -7,6 +7,7 @@ def mheraVersionProp = rootProject.property('mhera_version')
 def mheraDepJar = rootProject.file(".mhera-deps/mhera-neoforge-${minecraftVersion}-${mheraVersionProp}.jar")
 def treraCandidates = [
         providers.gradleProperty('treraJar').orNull ? file(providers.gradleProperty('treraJar').get()) : null,
+        rootProject.file("../Transitera/src/neoforge/${minecraftVersion}/build/libs/trera-neoforge-${minecraftVersion}-${mheraVersionProp}.jar"),
         rootProject.file(".mhera-deps/trera-neoforge-${minecraftVersion}-2.0.1.jar"),
         rootProject.file("../Transitera/src/neoforge/${minecraftVersion}/build/libs/trera-neoforge-${minecraftVersion}-2.0.1.jar")
 ].findAll { it != null }
@@ -103,7 +104,8 @@ def scanLatestLogForErrors = { File runDir, String profile, String phaseName ->
 }
 
 ['standalone', 'enhanced'].each { profile ->
-    def runDir = layout.buildDirectory.dir("run/mnera-qa-${profile}")
+    def suffix = providers.gradleProperty("qaTradeEcosystem").isPresent() ? "-trade" : ""
+    def runDir = layout.buildDirectory.dir("run/mnera-qa-${profile}${suffix}")
     ['write', 'read'].each { phase ->
         def runName = "qa${profile.capitalize()}${phase.capitalize()}"
         neoForge.runs.create(runName) {
@@ -141,6 +143,13 @@ def scanLatestLogForErrors = { File runDir, String profile, String phaseName ->
                         if (profile == 'enhanced') {
                             from mheraDepJar
                             from treraDepJar
+                            if (providers.gradleProperty("qaTradeEcosystem").isPresent()) {
+                                ["Ecolera": "ecera", "Advera": "avera"].each { repo, mod ->
+                                    def addon = rootProject.file("../${repo}/src/neoforge/${minecraftVersion}/build/libs/${mod}-neoforge-${minecraftVersion}-${mheraVersionProp}.jar")
+                                    if (!addon.isFile()) throw new GradleException("Missing trade QA mod: ${addon}")
+                                    from addon
+                                }
+                            }
                         }
                         into modsDir
                     }

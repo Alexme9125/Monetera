@@ -116,7 +116,7 @@ public final class MneraProbeHelper {
                 tag.putString("mnera_aid_arch", headAid.archetype() == null ? "" : headAid.archetype().name());
                 tag.putString("mnera_aid_fallback", headAid.displayNameFallback() == null ? "" : headAid.displayNameFallback());
                 tag.putBoolean("mnera_aid_large", headAid.size() == WorkplaceSize.LARGE);
-                tag.putString("mnera_aid_status", headAid.status().name());
+                tag.putString("mnera_aid_status", v.aidState(headAid));
                 tag.putInt("mnera_aid_pct", progPct);
             }
         } else if (be instanceof PrimitiveMintMachineBlockEntity prim) {
@@ -197,7 +197,9 @@ public final class MneraProbeHelper {
                             size
                     );
                     AidConstructionProject.Status st = parseAidStatus(tag.getString("mnera_aid_status"));
-                    Component statusComp = MneraVillagerHelpers.aidStatusComponent(st, tag.getInt("mnera_aid_pct"));
+                    Component statusComp = "BLOCKED".equals(tag.getString("mnera_aid_status"))
+                            ? Component.translatable("gui.mnera.aid.status.blocked")
+                            : MneraVillagerHelpers.aidStatusComponent(st, tag.getInt("mnera_aid_pct"));
                     lines.add(Component.translatable("hud.mnera.hub.aid_active", wpName, statusComp));
                 }
             }

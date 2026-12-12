@@ -31,7 +31,10 @@ import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
 import com.monetera.mnera.village.BiomeStyle;
 import com.monetera.mnera.village.BlockPos3i;
+import com.monetera.mnera.village.CivicPlanner;
+import com.monetera.mnera.village.CivicProject;
 import com.monetera.mnera.village.ConstructionJob;
+import com.monetera.mnera.village.ExpansionPlanner;
 import com.monetera.mnera.village.CooperationHubStorage;
 import com.monetera.mnera.village.ExpansionDesire;
 import com.monetera.mnera.village.OrderSide;
@@ -40,12 +43,17 @@ import com.monetera.mnera.village.SlotStack;
 import com.monetera.mnera.village.SpawnMarker;
 import com.monetera.mnera.village.StructureBlueprint;
 import com.monetera.mnera.village.VillageEmploymentStats;
+import com.monetera.mnera.village.VillageLabor;
+import com.monetera.mnera.core.JsonLite;
+import com.monetera.mnera.village.ProjectPicker;
+import com.monetera.mnera.village.VillageProjects;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.VillageTradeOrder;
 import com.monetera.mnera.village.WorkplaceArchitectureCatalog;
 import com.monetera.mnera.village.WorkplaceCatalog;
 import com.monetera.mnera.village.WorkplaceSize;
 import com.monetera.mnera.village.WorkplaceSpec;
+import com.monetera.mnera.world.BlockStateSpecParser;
 import com.monetera.mnera.world.LevelTerrainProbe;
 import com.monetera.mnera.world.MneraDataLoader;
 import com.monetera.mnera.world.MneraWorldManager;
@@ -111,6 +119,9 @@ public final class MneraQaHarness {
     private static final UUID PLAYER_A_UUID = UUID.fromString("11111111-2222-3333-4444-555555555551");
     private static final UUID PLAYER_B_UUID = UUID.fromString("11111111-2222-3333-4444-555555555552");
 
+    private static final UUID PRODUCTION_OWNER = UUID.fromString("bc15bd83-9ab2-4ad6-a585-11dad81f6a1f");
+    private static final UUID PRODUCTION_VILLAGE = UUID.fromString("27b4761b-dd4f-456b-9ab4-5834ea99278b");
+
     private final String mode = System.getProperty("mnera.qa.mode", "flat");
     private final String profile = System.getProperty("mnera.qa.profile", "standalone");
     private final String phase = System.getProperty("mnera.qa.phase", "write");
@@ -150,6 +161,7 @@ public final class MneraQaHarness {
     private double aidFirstObservedGathered = -1.0;
     private double aidExpectedGatherSpeed = 1.0;
     private boolean aidBuildingStarted = false;
+    private long treasuryBeforeAidWork;
     private List<BlockPos> aidWorkstationPositions = List.of();
     private List<UUID> aidUnemployedUuids = List.of();
     private double aidUnemploymentBefore = 0.0;
@@ -298,6 +310,99 @@ public final class MneraQaHarness {
     // STANDALONE WRITE SUITE (Pure Vanilla + Mnera ONLY)
     // =========================================================================
 
+    private void checkTagDeliveries(ServerLevel level, MoneteraSavedData data, VillageRecord village)
+            throws ReflectiveOperationException {
+        var orders = List.copyOf(village.getActiveOrders());
+        var storage = village.getStorage();
+        var previous = storage.copy();
+        var inventory = playerA.getInventory();
+        List<ItemStack> saved = new ArrayList<>();
+        for (int i = 0; i < inventory.getContainerSize(); i++) saved.add(inventory.getItem(i).copy());
+        try {
+            inventory.clearContent();
+            for (int i = 0; i < CooperationHubStorage.INBOUND_END_EXCLUSIVE; i++) storage.setSlotRaw(i, null);
+            String oak = "minecraft:oak_log", birch = "minecraft:birch_log", spruce = "minecraft:spruce_log";
+            var goods = MneraDataLoader.goodsCatalog();
+            var good = goods.findOrderGood("mnera:oak_log_demand", oak, true).orElseThrow();
+            checks.check("trade.tags.bound_registry", MneraNative.itemTradeTags(birch).contains("minecraft:logs")
+                    && MneraNative.itemTradeTags("mnera:missing_qa_item").isEmpty()
+                    && "#minecraft:logs".equals(goods.deliveryTagLabel(good.id(), oak, "", false)));
+            village.setActiveOrders(List.of(new VillageTradeOrder("qa_logs", OrderSide.VILLAGE_BUYS, oak,
+                    "qa:retired_good", "", 12, 0, 3L, 0L, 168000L, false, false, false, "#minecraft:logs")));
+            long bank = data.bank().getActiveBalance(PLAYER_A_UUID);
+            long balance = village.getVillageBalance();
+            var economy = data.economy();
+            double units = economy.rollingGoodsCirculation();
+            double oakFlow = economy.getNetSupplyFlow(oak);
+            double birchFlow = economy.getNetSupplyFlow(birch);
+            double spruceFlow = economy.getNetSupplyFlow(spruce);
+            long oaks = village.finance().held(oak), birches = village.finance().held(birch);
+            long spruces = village.finance().held(spruce);
+            inventory.setItem(0, new ItemStack(Items.BIRCH_LOG, 3));
+            inventory.setItem(1, new ItemStack(Items.OAK_PLANKS, 4));
+            MneraWorldManager.handleActionPayload(playerA, level,
+                    new MneraActionPayload("HUB", bellPos, "WAREHOUSE_DEPOSIT_INV", "{}"));
+            checks.check("trade.tags.bulk_deposit", storage.countInInbound(birch) == 3
+                    && inventory.getItem(0).isEmpty() && inventory.getItem(1).getCount() == 4);
+            storage.insertExternal(spruce, 2, "");
+            inventory.setItem(2, new ItemStack(Items.OAK_LOG));
+            MneraWorldManager.handleActionPayload(playerA, level, new MneraActionPayload("HUB", bellPos, "SELL_ORDER",
+                    JsonLite.toJson(Map.of("orderId", "qa_logs", "qty", 6, "cashMode", false))));
+            checks.check("trade.tags.mixed_manual", village.findOrder("qa_logs").orElseThrow().fulfilledQty() == 6
+                    && inventory.getItem(2).isEmpty() && inventory.getItem(1).getCount() == 4
+                    && storage.countInInbound(birch) + storage.countInInbound(oak) + storage.countInInbound(spruce) == 0
+                    && village.finance().held(oak) == oaks + 1 && village.finance().held(birch) == birches + 3
+                    && village.finance().held(spruce) == spruces + 2 && village.getVillageBalance() == balance - 18
+                    && data.bank().getActiveBalance(PLAYER_A_UUID) == bank + 18);
+            checks.check("trade.tags.actual_flow", economy.rollingGoodsCirculation() == units + 6 * good.basePrice()
+                    && economy.getNetSupplyFlow(oak) == oakFlow + 1.0 / 32
+                    && economy.getNetSupplyFlow(birch) == birchFlow + 3.0 / 32
+                    && economy.getNetSupplyFlow(spruce) == spruceFlow + 2.0 / 32);
+
+            // Legacy orders have no tag in their serialized row. Resolve it from the good.
+            village.setActiveOrders(List.of(new VillageTradeOrder("qa_old", OrderSide.VILLAGE_BUYS, oak,
+                    good.id(), "", 5, 0, 3L, 0L, 168000L, true, false)));
+            storage.setSlotRaw(499, SlotStack.of("minecraft:oak_planks", 2));
+            storage.setSlotRaw(498, new SlotStack(birch, 1, "{invalid"));
+            var api = data.peripheralApi();
+            var refused = api.executeVillageOrder(PLAYER_A_UUID, villageId, "qa_old", 1, level.getGameTime());
+            checks.check("trade.tags.reject_other_and_invalid", !refused.success()
+                    && storage.getSlot(498).isPresent() && storage.getSlot(499).isPresent()
+                    && village.getVillageBalance() == balance - 18);
+            storage.insertExternal(spruce, 1, "");
+            var delivered = api.executeVillageOrder(PLAYER_A_UUID, villageId, "qa_old", 1, level.getGameTime());
+            checks.check("trade.tags.peripheral_legacy", delivered.success() && village.finance().held(spruce) == spruces + 3
+                    && economy.getNetSupplyFlow(spruce) == spruceFlow + 3.0 / 32);
+            storage.insertExternal(birch, 2, "");
+            Method auto = MneraWorldManager.class.getDeclaredMethod("processAutoFulfill",
+                    ServerLevel.class, MoneteraSavedData.class, VillageRecord.class, long.class);
+            auto.setAccessible(true);
+            auto.invoke(null, level, data, village, level.getGameTime());
+            checks.check("trade.tags.auto_legacy", village.findOrder("qa_old").orElseThrow().fulfilledQty() == 3
+                    && storage.getSlot(498).isPresent() && storage.getSlot(499).isPresent()
+                    && village.finance().held(birch) == birches + 5 && village.getVillageBalance() == balance - 27
+                    && data.bank().getActiveBalance(PLAYER_A_UUID) == bank + 27
+                    && economy.getNetSupplyFlow(birch) == birchFlow + 5.0 / 32
+                    && economy.rollingGoodsCirculation() == units + 9 * good.basePrice());
+
+            ItemStack box = new ItemStack(Items.SHULKER_BOX);
+            box.set(net.minecraft.core.component.DataComponents.CONTAINER,
+                    net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(new ItemStack(Items.EMERALD))));
+            var packed = MneraNative.toSlotStack(box, level.registryAccess());
+            storage.setSlotRaw(497, packed);
+            village.addOrder(new VillageTradeOrder("qa_box", OrderSide.VILLAGE_BUYS, "minecraft:shulker_box",
+                    "", "", 1, 0, 1L, 0L, 168000L, false, false));
+            var protectedBox = api.executeVillageOrder(PLAYER_A_UUID, villageId, "qa_box", 1, level.getGameTime());
+            checks.check("trade.tags.protect_filled_box", !protectedBox.success() && packed != null
+                    && packed.equals(storage.getSlot(497).orElse(null)) && village.getVillageBalance() == balance - 27);
+        } finally {
+            village.setActiveOrders(orders);
+            for (int i = 0; i < CooperationHubStorage.INBOUND_END_EXCLUSIVE; i++)
+                storage.setSlotRaw(i, previous.getSlot(i).orElse(null));
+            for (int i = 0; i < saved.size(); i++) inventory.setItem(i, saved.get(i));
+        }
+    }
+
     private void runStandaloneWrite(MinecraftServer server, ServerLevel level) throws Exception {
         switch (stage) {
             case 0 -> {
@@ -332,6 +437,17 @@ public final class MneraQaHarness {
                 checks.check("datapack.workplaces_all_13_vanilla",
                         missingProfs.isEmpty() && availableProfs.size() >= 13,
                         "available=" + availableProfs.size() + ", missing=" + missingProfs);
+
+                Set<String> civic = Set.of("mnera:lighting", "mnera:road_repair", "mnera:grading", "mnera:house_extension",
+                        "mnera:townhouse", "mnera:villa", "mnera:factory", "mnera:office",
+                        "mnera:asphalt", "mnera:road_widening", "mnera:streetlights");
+                List<String> aidOptions = MneraDataLoader.workplaceCatalog().getAvailableAidProjects(MneraNative::blockExists)
+                        .stream().map(WorkplaceSpec::professionId).toList();
+                checks.check("aid.civic_available_only_as_projects",
+                        aidOptions.containsAll(civic) && civic.stream().noneMatch(availableProfs::contains)
+                                && aidOptions.size() == availableProfs.size() + civic.size()
+                                && MneraDataLoader.config().maxQueuedAidProjects() == 3,
+                        "aid=" + aidOptions.size() + ", professions=" + availableProfs.size());
 
                 checks.check("biome.seven_styles_incl_jungle_swamp",
                         BiomeStyle.values().length == 7
@@ -799,6 +915,18 @@ public final class MneraQaHarness {
                         "partnered=" + village.isPartnered() + ", bal=" + village.getVillageBalance()
                                 + " (expected=" + expectedStartBal + "), orders=" + village.getActiveOrders().size());
 
+                var existing = List.copyOf(village.getActiveOrders());
+                ItemStack wornTool = new ItemStack(Items.IRON_PICKAXE);
+                wornTool.setDamageValue(3);
+                village.getStorage().setSlotRaw(499, MneraNative.toSlotStack(wornTool, level.registryAccess()));
+                village.addOrder(new VillageTradeOrder("tool", OrderSide.VILLAGE_BUYS, "minecraft:iron_pickaxe",
+                        "", "", 1, 0, 1L, 0L, 168000L, false, false));
+                var delivery = data.peripheralApi().executeVillageOrder(PLAYER_A_UUID, villageId, "tool", 1, level.getGameTime());
+                checks.check("projects.peripheral_rejects_worn_tool", !delivery.success()
+                        && village.getStorage().getSlot(499).isPresent() && village.getVillageBalance() == expectedStartBal);
+                village.setActiveOrders(existing);
+                village.getStorage().setSlotRaw(499, null);
+
                 // E. Normal villagers blocked from vanilla emerald trading inside partnered village!
                 boolean tradeBlocked = MneraQaPlatform.fireVillagerInteract(level, playerA, nonMayor);
                 checks.check("partnership.normal_villager_emerald_trade_blocked", tradeBlocked);
@@ -844,7 +972,21 @@ public final class MneraQaHarness {
                 // Execute a Village Sell Order -> item lands in Outbound 500..999 -> external extract succeeds!
                 CooperationHubBlockEntity liveHub = (CooperationHubBlockEntity) level.getBlockEntity(bellPos);
                 playerA.containerMenu = new CooperationHubMenu(20, playerA.getInventory(), liveHub);
+                checkTagDeliveries(level, data, village);
+                ProjectPicker picker = new ProjectPicker();
+                picker.togglePicker();
+                picker.sync(village.projects().snapshot(village, true, MneraDataLoader.config()));
+                checks.check("projects.ten_each", picker.rows(true).size() == 10 && picker.rows(false).size() == 10);
+                var sellCandidate = village.projects().offers().stream().filter(o -> !o.buying()
+                        && village.getActiveOrders().stream().noneMatch(a -> a.itemId().equals(o.itemId())))
+                        .findFirst().orElseThrow();
+                picker.click(sellCandidate.id());
+                String sign = picker.click(sellCandidate.id());
+                MneraWorldManager.handleActionPayload(playerA, level,
+                        new MneraActionPayload("HUB", bellPos, "SELECT_PROJECT", JsonLite.toJson(Map.of("request", sign))));
+                checks.check("projects.hub_signed", village.getActiveOrders().size() == 6);
                 VillageTradeOrder sellOrder = village.getActiveOrders().stream()
+                        .filter(o -> VillageProjects.isLongTerm(o.orderId()))
                         .filter(o -> o.side() == OrderSide.VILLAGE_SELLS && !o.isCompleted())
                         .findFirst().orElseThrow(() -> new AssertionError("No Lv 1 VILLAGE_SELLS order generated"));
                 MneraWorldManager.handleActionPayload(playerA, level,
@@ -862,7 +1004,23 @@ public final class MneraQaHarness {
                 checks.check("hub.cap.outbound_extract_ok", !extractedOut.isEmpty(), "extracted=" + extractedOut);
 
                 // Test Buy-Order Delivery & Accurate Village-Funds / Missing-Goods Error Messages!
+                ItemStack signingTerminal = new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get());
+                CommTerminalItem.setEnergyEu(signingTerminal, 5_000);
+                CommTerminalItem.toggleBindVillage(signingTerminal, villageId, village.getVillageName());
+                playerA.setItemInHand(InteractionHand.MAIN_HAND, signingTerminal);
+                playerA.containerMenu = new CommTerminalMenu(25, playerA.getInventory(), false);
+                picker.sync(village.projects().snapshot(village, true, MneraDataLoader.config()));
+                var buyCandidate = village.projects().offers().stream().filter(o -> o.buying()
+                        && village.getActiveOrders().stream().noneMatch(a -> a.itemId().equals(o.itemId())))
+                        .findFirst().orElseThrow();
+                picker.click(buyCandidate.id());
+                String remoteSign = picker.click(buyCandidate.id());
+                MneraWorldManager.handleActionPayload(playerA, level, new MneraActionPayload(
+                        "TERMINAL", BlockPos.ZERO, "SELECT_PROJECT", JsonLite.toJson(Map.of("request", remoteSign))));
+                checks.check("projects.terminal_signed", village.getActiveOrders().size() == 7
+                        && CommTerminalItem.getEnergyEu(signingTerminal) == 5_000);
                 VillageTradeOrder buyOrder = village.getActiveOrders().stream()
+                        .filter(o -> VillageProjects.isLongTerm(o.orderId()))
                         .filter(o -> o.side() == OrderSide.VILLAGE_BUYS && !o.isCompleted())
                         .findFirst().orElseThrow(() -> new AssertionError("No Lv 1 VILLAGE_BUYS order generated"));
                 this.autoFulfillOrderId = buyOrder.orderId();
@@ -963,21 +1121,29 @@ public final class MneraQaHarness {
                     MacroEconomyEngine econ = data.economy();
                     double cpiBase = econ.computeCpi();
                     MneraWorldManager.recordCoinsMinted(level, 25_000L);
+                    checks.check("macro.quote_stable_midweek", econ.computeCpi() == cpiBase);
+                    econ.advanceDemandCycle(level.getGameTime());
                     double cpiInflated = econ.computeCpi();
                     checks.check("macro.cpi_rises_on_minting",
-                            cpiInflated > cpiBase,
+                            cpiInflated > cpiBase && cpiInflated <= cpiBase * 1.05,
                             String.format("base=%.4f -> inflated=%.4f", cpiBase, cpiInflated));
 
                     // Village Upgrade Lv 1 -> 2 (requires pop>=4, vol>=400, bal>=150; burns 100 IC sink)
                     village.setPopulation(Math.max(4, village.getPopulation()));
                     village.addTradeVolume(500L);
                     village.adjustVillageBalance(500L);
+                    long cycleBeforeUpgrade = village.getLastDemandRefreshTick();
+                    List<VillageTradeOrder> ordersBeforeUpgrade = List.copyOf(village.getActiveOrders());
                     long balBeforeUpgrade = village.getVillageBalance();
                     MneraWorldManager.handleActionPayload(playerA, level,
                             new MneraActionPayload("HUB", bellPos, "UPGRADE_VILLAGE", "{}"));
                     checks.check("village.upgrade_lv1_to_lv2",
                             village.getLevel() == 2 && village.getVillageBalance() == balBeforeUpgrade - 100L,
                             "level=" + village.getLevel() + ", bal=" + balBeforeUpgrade + "->" + village.getVillageBalance());
+
+                    checks.check("projects.upgrade_retains_week",
+                            village.getLastDemandRefreshTick() == cycleBeforeUpgrade
+                                    && village.getActiveOrders().equals(ordersBeforeUpgrade));
 
                     // Verify deflationary response to heavy money sinks & goods circulation
                     econ.recordMoneySink(24_000L);
@@ -1271,6 +1437,7 @@ public final class MneraQaHarness {
                 long expectedCost = WorkplaceCatalog.quoteCostUc(
                         libSpec, WorkplaceSize.SMALL, data.economy().computeCpi(), cfg
                 );
+                treasuryBeforeAidWork = village.getVillageBalance();
                 long bankBeforeStart = bank.getBalance(aliceRef);
                 long supplyBeforeStart = data.economy().totalMoneySupply();
                 long sinksBeforeStart = data.economy().cumulativeSinks();
@@ -1318,6 +1485,7 @@ public final class MneraQaHarness {
                         "key=" + MneraQaPlatform.lastActionBarKey(playerA));
                 checks.check("aid.cancel_removed_and_full_refund",
                         village.getAidProjects().isEmpty()
+                                && village.getVillageBalance() == treasuryBeforeAidWork
                                 && bank.getBalance(aliceRef) == bankBeforeStart,
                         "remaining=" + village.getAidProjects().size()
                                 + ", bankAfterCancel=" + bank.getBalance(aliceRef) + " (expected=" + bankBeforeStart + ")");
@@ -1414,7 +1582,8 @@ public final class MneraQaHarness {
                 if (!aidBuildingStarted) {
                     if (aidOpt.isPresent()
                             && aidOpt.get().status() == AidConstructionProject.Status.BUILDING
-                            && activeJobOpt.isPresent()) {
+                            && activeJobOpt.isPresent()
+                            && activeJobOpt.get().getPlacedCount() > 0) {
                         aidBuildingStarted = true;
                         AidConstructionProject buildingProj = aidOpt.get();
                         ConstructionJob job = activeJobOpt.get();
@@ -1435,7 +1604,13 @@ public final class MneraQaHarness {
                         checks.check("aid.job_has_workstation_marker", !aidWorkstationPositions.isEmpty(),
                                 "markers=" + aidWorkstationPositions);
 
-                        // Cancelling while BUILDING MUST be rejected!
+                        // Reservations remain refundable until the first successful placement.
+                        long share = buildingProj.paidIc() * 3L / 10L;
+                        checks.check("aid.first_placement_credits_treasury_once",
+                                share > 0 && village.getVillageBalance() == treasuryBeforeAidWork + share
+                                        && !village.canCancelAid(buildingProj),
+                                "paid=" + buildingProj.paidIc() + ", share=" + share
+                                        + ", received=" + (village.getVillageBalance() - treasuryBeforeAidWork));
                         MneraQaPlatform.clearActionBarKey(playerA);
                         MneraWorldManager.handleActionPayload(playerA, level,
                                 new MneraActionPayload("HUB", bellPos, "CANCEL_AID",
@@ -1567,6 +1742,8 @@ public final class MneraQaHarness {
                 checks.putMeta("aliceFinalBalance", Long.toString(aliceFinalBal));
                 data.setDirty();
 
+                verifyCivicWorks(level);
+                writeIndustryFixture(level);
                 checks.check("standalone.write.world_saved", server.saveEverything(false, true, true));
                 complete(server, null);
             }
@@ -1633,6 +1810,9 @@ public final class MneraQaHarness {
         checks.check("read.village_lv2_partnered_preserved",
                 village.isPartnered() && village.getLevel() == 2,
                 "lv=" + village.getLevel() + ", partnered=" + village.isPartnered());
+        checks.check("read.projects_survive_restart", village.projects().offers().size() == 20
+                && village.getActiveOrders().stream().filter(o -> VillageProjects.isLongTerm(o.orderId())).count() == 2
+                && village.getActiveOrders().stream().anyMatch(o -> VillageProjects.isLongTerm(o.orderId()) && o.autoFulfill()));
         checks.check("read.village_mayor_preserved",
                 village.getMayorState().getMayorEntityUuid() != null);
         checks.check("read.hub_block_and_be_preserved",
@@ -1663,6 +1843,7 @@ public final class MneraQaHarness {
                 data.isPlayerPlaced(MneraNative.dimensionId(level),
                         protectedChestPos.getX(), protectedChestPos.getY(), protectedChestPos.getZ()));
 
+        readIndustryFixture(level);
         checks.check("standalone.read.world_saved", server.saveEverything(false, true, true));
         complete(server, null);
     }
@@ -1675,6 +1856,21 @@ public final class MneraQaHarness {
         switch (stage) {
             case 0 -> {
                 playerA = MneraQaPlatform.createFakePlayer(level, PLAYER_A_UUID, "TycoonAlice");
+
+                var trading = MneraDataLoader.goodsCatalog();
+                var missing = trading.allGoods().stream()
+                        .filter(g -> g.requiredModId() != null && MneraNative.isModLoaded(g.requiredModId()))
+                        .filter(g -> !MneraNative.itemExists(g.itemId())).map(g -> g.itemId()).toList();
+                checks.check("projects.registered_items", missing.isEmpty(), "missing=" + missing);
+                long active = trading.getAvailableGoods(MneraNative::itemExists, MneraNative::isModLoaded)
+                        .stream().filter(g -> !g.itemId().startsWith("minecraft:")).count();
+                boolean expanded = MneraNative.isModLoaded("avera") && MneraNative.isModLoaded("ecera");
+                checks.check("projects.ecosystem_goods", active >= (expanded ? 82 : 56), "active=" + active);
+                if (expanded) {
+                    checks.check("projects.conditional_prices",
+                            trading.getById("mnera:golden_carrot").orElseThrow().basePrice() == 12
+                                    && trading.getById("mnera:white_wool").orElseThrow().weeklyLimit() == 32);
+                }
 
                 // 0. Verify conditional crafting recipes in Enhanced (IC2 loaded) mode!
                 Set<String> recipes = MneraQaPlatform.allRecipeIds(server);
@@ -1796,6 +1992,22 @@ public final class MneraQaHarness {
                 VillageRecord hubVillage = MneraWorldManager.getOrCreateVillageForHub(level, enhancedHubPos, PLAYER_A_UUID);
                 CooperationHubBlockEntity hub = (CooperationHubBlockEntity) level.getBlockEntity(enhancedHubPos);
                 hub.setVillageId(hubVillage.getVillageId());
+                var originalOrders = List.copyOf(hubVillage.getActiveOrders());
+                String cell = "mhera:reactor_coolant_cell";
+                SlotStack hot = new SlotStack(cell, 1,
+                        "{id:\"mhera:reactor_coolant_cell\",count:1,components:{\"mhera:reactor_use\":15}}");
+                ItemStack restoredCell = MneraNative.fromSlotStack(hot, level.registryAccess());
+                checks.check("projects.heat_decoded", !restoredCell.isEmpty()
+                        && !MheraSoftBridge.tradeConditionOk(restoredCell)
+                        && MheraSoftBridge.tradeConditionOk(MneraNative.stack(cell, 1)));
+                hubVillage.getStorage().setSlotRaw(499, hot);
+                hubVillage.addOrder(new VillageTradeOrder("heat", OrderSide.VILLAGE_BUYS, cell,
+                        "", "", 1, 0, 1L, 0L, 168000L, false, false));
+                checks.check("projects.hot_cell_not_consumed",
+                        !hubVillage.executeBuyOrderFromInbound("heat", 1).success()
+                                && hubVillage.getStorage().getSlot(499).isPresent());
+                hubVillage.getStorage().setSlotRaw(499, null);
+                hubVillage.setActiveOrders(originalOrders);
                 hub.localContainer().setItem(
                         CooperationHubBlockEntity.LOCAL_SLOT_UPGRADE_0,
                         MneraNative.stack(MneraConstants.ITEM_TRERA_CHUNK_LOADER, 1)
@@ -1870,6 +2082,8 @@ public final class MneraQaHarness {
                     List<String> nearbyTrera = TreraSoftBridge.findNearbyLogisticsStations(level, enhancedHubPos, 32);
                     checks.check("lc2.nearby_station_detected", !nearbyTrera.isEmpty(), "stations=" + nearbyTrera);
 
+                    verifyCivicWorks(level);
+                    writeIndustryFixture(level);
                     checks.check("enhanced.write.world_saved", server.saveEverything(false, true, true));
                     complete(server, null);
                 } else if (ticks - stageStartTick > 450) {
@@ -1902,8 +2116,239 @@ public final class MneraQaHarness {
                 mint != null && "mhera:coin".equals(MneraNative.itemId(mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT))));
         checks.check("enhanced.read.bank_preserved",
                 MneraWorldManager.getData(level).bank().getOrCreatePersonal(PLAYER_A_UUID, "TycoonAlice").balance() == 8L);
+        readIndustryFixture(level);
         checks.check("enhanced.read.world_saved", server.saveEverything(false, true, true));
         complete(server, null);
+    }
+
+    // Remote corner of the forced flat test area. The temporary record is never added to SavedData.
+    private void verifyCivicWorks(ServerLevel level) throws ReflectiveOperationException {
+        MoneteraSavedData data = MneraWorldManager.getData(level);
+        BlockPos ground = new BlockPos(88, surfaceY - 1, 68);
+        VillageRecord v = new VillageRecord(UUID.randomUUID(), MneraNative.dimensionId(level), "PublicWorks",
+                new BlockPos3i(ground.getX(), surfaceY, ground.getZ()), BiomeStyle.PLAINS);
+        LevelTerrainProbe terrain = new LevelTerrainProbe(level, data);
+        Method tick = MneraWorldManager.class.getDeclaredMethod(
+                "tickVillageConstruction", ServerLevel.class, MoneteraSavedData.class, VillageRecord.class);
+        tick.setAccessible(true);
+
+        ConstructionJob lamp = runCivic(level, v, terrain, tick, CivicProject.LIGHTING);
+        BlockPos3i post = lamp.getOrigin();
+        BlockPos light = new BlockPos(post.x(), post.y() + 3, post.z());
+        checks.check("civic.lighting", level.getBlockState(light).is(Blocks.LANTERN)
+                && level.getBlockState(light).canSurvive(level, light));
+
+        BlockPos road = ground.east(7);
+        level.setBlockAndUpdate(road, Blocks.DIRT_PATH.defaultBlockState());
+        level.setBlockAndUpdate(road.east(3), Blocks.DIRT_PATH.defaultBlockState());
+        runCivic(level, v, terrain, tick, CivicProject.ROAD_REPAIR);
+        checks.check("civic.road_connected", level.getBlockState(road.east()).is(Blocks.DIRT_PATH)
+                && level.getBlockState(road.east(2)).is(Blocks.DIRT_PATH));
+
+        BlockPos hole = ground.west(8);
+        BlockState rim = level.getBlockState(hole.north());
+        level.setBlockAndUpdate(hole, Blocks.AIR.defaultBlockState());
+        runCivic(level, v, terrain, tick, CivicProject.GRADING);
+        checks.check("civic.shallow_hole_filled", level.getBlockState(hole).is(Blocks.DIRT)
+                && level.getBlockState(hole.north()).equals(rim));
+
+        BlockPos door = ground.south(8).above();
+        for (BlockPos frame : List.of(door.east(), door.west(), door.above(2), door.north().below(), door.north().above(2))) {
+            level.setBlockAndUpdate(frame, Blocks.OAK_PLANKS.defaultBlockState());
+        }
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        level.setBlock(door, BlockStateSpecParser.parse("minecraft:oak_door[facing=south,half=lower]"), flags);
+        level.setBlock(door.above(), BlockStateSpecParser.parse("minecraft:oak_door[facing=south,half=upper]"), flags);
+        runCivic(level, v, terrain, tick, CivicProject.HOUSE_EXTENSION);
+        boolean open = true;
+        for (int i = 1; i <= 3; i++) {
+            BlockPos cell = door.south(i);
+            open &= level.getBlockState(cell).isAir() && level.getBlockState(cell.above()).isAir()
+                    && terrain.isWalkableSurface(cell.getX(), cell.getY() - 1, cell.getZ());
+        }
+        checks.check("civic.porch_accessible", open && level.getBlockState(door).is(Blocks.OAK_DOOR)
+                && level.getBlockState(door.above()).is(Blocks.OAK_DOOR)
+                && level.getBlockState(door.south(2).above(2)).is(Blocks.OAK_SLAB));
+    }
+
+    private ConstructionJob runCivic(ServerLevel level, VillageRecord v, LevelTerrainProbe terrain,
+                                     Method tick, CivicProject kind) throws ReflectiveOperationException {
+        String id = kind.offer().professionId();
+        WorkplaceSpec spec = MneraDataLoader.workplaceCatalog().getAidById(id).orElseThrow();
+        ExpansionPlanner planner = new ExpansionPlanner();
+        var plan = CivicPlanner.planAid(planner, v, spec, WorkplaceSize.SMALL, terrain, "test", null);
+        if (!planner.commitPlanWithPriority(v, plan, level.getGameTime(), true)) {
+            throw new AssertionError("No live site for " + id + ": " + plan.failureReason());
+        }
+        ConstructionJob job = plan.job();
+        int budget = (job.getTotalBlocks() + 1) * job.getTicksPerStep();
+        while (!job.isCompleted() && !job.isBlocked() && budget-- > 0) {
+            tick.invoke(null, level, MneraWorldManager.getData(level), v);
+        }
+        checks.check("civic.placed_" + id.substring(6), job.isCompleted() && job.getSpawnMarkers().isEmpty()
+                        && job.getPlacements().stream().allMatch(p -> p.blockId().equals(
+                                terrain.blockId(p.pos().x(), p.pos().y(), p.pos().z()))),
+                id + " blocks=" + job.getPlacedCount() + "/" + job.getTotalBlocks() + ", blocked=" + job.isBlocked());
+        return job;
+    }
+
+    private static int industryStackLimit(String id) {
+        return MneraNative.itemExists(id) ? MneraNative.stack(id, 1).getMaxStackSize() : 0;
+    }
+
+    // A separate unloaded settlement uses the live registry, bank, ledger and native SavedData.
+    // Only its production clock advances, leaving other fixtures and the global calendar unchanged.
+    private void writeIndustryFixture(ServerLevel level) {
+        MoneteraSavedData data = MneraWorldManager.getData(level);
+        VillageRecord v = new VillageRecord(PRODUCTION_VILLAGE, MneraNative.dimensionId(level), "Foundry",
+                new BlockPos3i(12_000, surfaceY, 12_000), BiomeStyle.PLAINS);
+        v.establishPartnership(PRODUCTION_OWNER, null, 100L);
+        v.setHubDeployed(true);
+        v.setLevel(6);
+        v.setPopulation(5);
+        v.setEmploymentStats(new VillageEmploymentStats(5, 1, 4, true, Map.of(), level.getGameTime()));
+        v.industry().updateWorkforce(4);
+        v.setExpansionPaused(true);
+        data.putVillage(v);
+        BankAccountManager bank = data.bank();
+        bank.getOrCreatePersonal(PRODUCTION_OWNER, "Foundry");
+        checks.check("industry.seed", bank.deposit(PRODUCTION_OWNER, 100L, level.getGameTime(), "QA").success());
+        data.syncMacroAccountTotals();
+        long supply = data.economy().totalMoneySupply();
+        String request = v.industry().revision() + "/4/1/40";
+        String locked = VillageLabor.configure(v, true, request, bank, data.ledgerService(),
+                0L, level.getGameTime(), MneraQaHarness::industryStackLimit);
+        checks.check("industry.locked_at_six", "locked".equals(locked) && bank.getActiveBalance(PRODUCTION_OWNER) == 100);
+        v.setLevel(7);
+        if (MheraSoftBridge.isMheraLoaded()) {
+            List<String> missing = List.of("fluid_cell", "copper_cable", "tin_plate", "iron_plate", "copper_plate",
+                    "bronze_plate", "insulated_copper_cable").stream()
+                    .filter(id -> industryStackLimit("mhera:" + id) < 1).toList();
+            checks.check("industry.manufacturing_registry", missing.isEmpty(), "missing=" + missing);
+        }
+        String reserve = v.industry().revision() + "/reserve/";
+        String saved = VillageLabor.configure(v, true, reserve + "0/61", bank, data.ledgerService(),
+                0L, level.getGameTime(), MneraQaHarness::industryStackLimit, PRODUCTION_OWNER);
+        String denied = VillageLabor.configure(v, true, request, bank, data.ledgerService(),
+                0L, level.getGameTime(), MneraQaHarness::industryStackLimit, PRODUCTION_OWNER);
+        checks.check("industry.reserve_rejects_low_balance",
+                "reserve_saved".equals(saved) && "reserve".equals(denied)
+                        && bank.getActiveBalance(PRODUCTION_OWNER) == 100 && v.getVillageBalance() == 100,
+                saved + ", " + denied);
+        checks.check("industry.reserve_allows_exact_floor", "reserve_saved".equals(VillageLabor.configure(
+                v, true, reserve + "1/60", bank, data.ledgerService(), 0L, level.getGameTime(),
+                MneraQaHarness::industryStackLimit, PRODUCTION_OWNER)));
+        String hired = VillageLabor.configure(v, true, request, bank, data.ledgerService(),
+                0L, level.getGameTime(), MneraQaHarness::industryStackLimit);
+        String replay = VillageLabor.configure(v, true, request, bank, data.ledgerService(),
+                0L, level.getGameTime(), MneraQaHarness::industryStackLimit);
+        var order = v.industry().snapshot(v, 0L);
+        String item = (String) order.get("item");
+        int total = (int) order.get("quantity");
+        checks.check("industry.paid_once_before_work", "ok".equals(hired) && "stale".equals(replay)
+                        && bank.getActiveBalance(PRODUCTION_OWNER) == 60L && v.getVillageBalance() == 140L
+                        && data.economy().totalMoneySupply() == supply && total >= 4
+                        && v.getStorage().countInOutbound(item) == 0, hired + ", " + replay + ", total=" + total);
+        checks.check("industry.manufacturing_at_seven", "manufacturing".equals(order.get("trait"))
+                        && item.startsWith(MheraSoftBridge.isMheraLoaded() ? "mhera:" : "minecraft:")
+                        && industryStackLimit(item) > 0, item);
+        for (long at : List.of(6_000L, 12_000L)) {
+            VillageLabor.tick(v, bank, data.ledgerService(), at, level.getGameTime(), MneraQaHarness::industryStackLimit);
+            int count = v.getStorage().countInOutbound(item);
+            checks.check("industry.gradual_" + at, count == total * at / 24_000L
+                            && v.getStorage().countInInbound(item) == 0, item + " x" + count);
+        }
+        // Keep a closed period and an unfinished receipt in the actual server save.
+        var macro = data.economy();
+        macro.advanceDemandCycle(level.getGameTime());
+        macro.recordTrade("minecraft:carrot", 3, 6, true, 19);
+        macro.advanceDemandCycle(level.getGameTime());
+        macro.recordTrade("minecraft:potato", 2, 5, false, 13);
+        checks.check("market.write_closed_week", macro.marketWeek().tradeBalance() == 19);
+        data.setDirty();
+    }
+
+    private void readIndustryFixture(ServerLevel level) {
+        MoneteraSavedData data = MneraWorldManager.getData(level);
+        VillageRecord v = data.getVillage(PRODUCTION_VILLAGE).orElseThrow();
+        var macro = data.economy();
+        var history = macro.history();
+        checks.check("market.read_closed_week", macro.marketWeek().tradeBalance() == 19 && !history.isEmpty()
+                && Math.abs(macro.computeCpi() - history.get(history.size() - 1).cpiIndex()) < 1e-10);
+        macro.advanceDemandCycle(level.getGameTime());
+        checks.check("market.read_pending_trade", macro.marketWeek().tradeBalance() == -13);
+        var progress = v.industry().snapshot(v, 12_000L);
+        var account = JsonLite.asObject(VillageLabor.snapshot(v, true, MneraDataLoader.config(), null, 12_000L,
+                data.bank(), data.allVillages(), PRODUCTION_OWNER).get("industry"));
+        checks.check("industry.read_reserve", JsonLite.getLong(account, "reserve", -1L) == 60L
+                && JsonLite.getLong(account, "accountDaily", -1L) == 40L
+                && JsonLite.getLong(account, "renewalDays", -1L) == 0L, account.toString());
+        String item = (String) progress.get("item");
+        int total = (int) progress.get("quantity");
+        checks.check("industry.read_paid_shift", v.industry().workers() == 4 && total >= 4
+                        && "manufacturing".equals(progress.get("batchTrait"))
+                        && (int) progress.get("delivered") == total / 2
+                        && v.getStorage().countInOutbound(item) == total / 2
+                        && data.bank().getActiveBalance(PRODUCTION_OWNER) == 60L && v.getVillageBalance() == 140L,
+                progress.toString());
+        var first = v.getStorage().getSlot(CooperationHubStorage.OUTBOUND_START).orElseThrow();
+        var liveProduct = MneraNative.fromSlotStack(first, level.registryAccess());
+        var resold = MneraNative.toSlotStack(liveProduct, level.registryAccess());
+        checks.check("industry.payroll_tag_persists", resold != null
+                && PRODUCTION_VILLAGE.equals(com.monetera.mnera.village.PayrollDelivery.source(resold.nbtJson()))
+                && v.finance().recoverable(item) == 40L, String.valueOf(resold));
+        String stop = VillageLabor.configure(v, true, v.industry().revision() + "/0/0/0", data.bank(),
+                data.ledgerService(), 12_000L, level.getGameTime(), MneraQaHarness::industryStackLimit);
+        checks.check("industry.stop_preserves_prepaid_work", "ok".equals(stop) && !v.industry().hired()
+                && progress.get("original").equals(v.industry().snapshot(v, 12_000L).get("trait")));
+        for (long at : List.of(12_000L, 24_000L, 168_000L)) {
+            VillageLabor.tick(v, data.bank(), data.ledgerService(), at, level.getGameTime(),
+                    MneraQaHarness::industryStackLimit);
+        }
+        checks.check("industry.delivered_once_after_restart", v.getStorage().countInOutbound(item) == total
+                        && data.bank().getActiveBalance(PRODUCTION_OWNER) == 60L && v.getVillageBalance() == 140L,
+                item + " x" + v.getStorage().countInOutbound(item));
+        checkCrossVillageSettlement(level, data, v, item);
+        data.setDirty();
+    }
+
+    private void checkCrossVillageSettlement(ServerLevel level, MoneteraSavedData data,
+            VillageRecord origin, String item) {
+        VillageRecord buyer = new VillageRecord(UUID.randomUUID(), MneraNative.dimensionId(level), "Merchant",
+                new BlockPos3i(15_000, surfaceY, 15_000), BiomeStyle.PLAINS);
+        buyer.establishPartnership(PRODUCTION_OWNER, null, 0L);
+        buyer.setHubDeployed(true);
+        buyer.setPopulation(5);
+        buyer.setEmploymentStats(new VillageEmploymentStats(5, 3, 2, true, Map.of(), 0));
+        buyer.setLastStipendTick(0L);
+        buyer.addOrder(new VillageTradeOrder("origin", OrderSide.VILLAGE_BUYS, item, "", "",
+                10, 0, 20, 0, 2_000_000, false, false));
+        data.putVillage(buyer);
+        data.syncMacroAccountTotals();
+        var finance = buyer.finance();
+        finance.settleWeek(buyer, 168_000, 168_000, .45, data.ledgerService(), data.economy(), level.getGameTime());
+        checks.check("finance.first_week", buyer.getVillageBalance() == 150 && finance.lastWeek().tax() == 19
+                && finance.lastWeek().grant() == 131 && finance.weeklyIncome() == 19);
+        checks.check("finance.no_duplicate_week", !finance.settleWeek(buyer, 168_000, 168_000, .45,
+                data.ledgerService(), data.economy(), level.getGameTime()));
+        for (int i = 0; i < 3; i++) {
+            var taken = origin.getStorage().extractExternal(CooperationHubStorage.OUTBOUND_START, 1).orElseThrow();
+            var live = MneraNative.fromSlotStack(taken, level.registryAccess());
+            var inbound = MneraNative.toSlotStack(live, level.registryAccess());
+            buyer.getStorage().insertExternal(inbound.itemId(), inbound.count(), inbound.nbtJson());
+        }
+        var api = data.peripheralApi();
+        long supply = data.economy().totalMoneySupply();
+        var sale = api.executeVillageOrder(PRODUCTION_OWNER, buyer.getVillageId(), "origin", 3, level.getGameTime());
+        checks.check("finance.native_transfer_limited_to_cost", sale.success() && sale.totalUc() == 40
+                && sale.executedQty() == 2 && finance.held(item) == 2 && origin.finance().recoverable(item) == 0,
+                sale.toString());
+        var retry = api.executeVillageOrder(PRODUCTION_OWNER, buyer.getVillageId(), "origin", 1, level.getGameTime());
+        checks.check("finance.peripheral_cannot_cash_support", !retry.success()
+                && buyer.getStorage().countInInbound(item) == 1 && buyer.getVillageBalance() == 110
+                && data.bank().getActiveBalance(PRODUCTION_OWNER) == 100
+                && data.economy().totalMoneySupply() == supply, retry.toString());
+        data.setDirty();
     }
 
     private void complete(MinecraftServer server, Throwable failure) {

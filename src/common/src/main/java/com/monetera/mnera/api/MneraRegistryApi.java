@@ -76,7 +76,9 @@ public final class MneraRegistryApi {
             .thenComparing(OrderedProvider::id);
 
     private static final AtomicLong SEQUENCE = new AtomicLong(0L);
-    private static final Map<String, TradeGood> CUSTOM_GOODS = new ConcurrentHashMap<>();
+    private record RegisteredGood(TradeGood good, String origin) {}
+
+    private static final Map<String, RegisteredGood> CUSTOM_GOODS = new ConcurrentHashMap<>();
     private static final Map<String, MintRecipe> CUSTOM_MINT_RECIPES = new ConcurrentHashMap<>();
     private static final Map<String, WorkplaceSpec> CUSTOM_WORKPLACES = new ConcurrentHashMap<>();
 
@@ -100,7 +102,19 @@ public final class MneraRegistryApi {
      */
     public static void registerTradeGood(TradeGood good) {
         Objects.requireNonNull(good, "good must not be null");
-        CUSTOM_GOODS.put(good.id(), good);
+        CUSTOM_GOODS.put(good.id(), new RegisteredGood(good, MoneteraExtensions.registrationSource()));
+    }
+
+    /** Returns the live API entry without copying the entire catalog for each inventory slot. */
+    public static TradeGood registeredTradeGood(String id) {
+        RegisteredGood entry = id == null ? null : CUSTOM_GOODS.get(id);
+        return entry == null ? null : entry.good();
+    }
+
+    /** Provider ID of the current API entry, or an empty string when no such registration exists. */
+    public static String tradeGoodSource(String id) {
+        RegisteredGood entry = id == null ? null : CUSTOM_GOODS.get(id);
+        return entry == null ? "" : entry.origin();
     }
 
     /**
@@ -119,7 +133,7 @@ public final class MneraRegistryApi {
      * @return unmodifiable list of custom trade goods
      */
     public static List<TradeGood> getRegisteredTradeGoods() {
-        return Collections.unmodifiableList(new ArrayList<>(CUSTOM_GOODS.values()));
+        return CUSTOM_GOODS.values().stream().map(RegisteredGood::good).toList();
     }
 
     /**

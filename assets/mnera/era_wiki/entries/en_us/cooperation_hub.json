@@ -57,6 +57,44 @@
               "Cannot be mined directly and resists Wither and Ender Dragon destruction; pack and relocate via Settings"
             ]
           ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Hover over the market chart to inspect up to 48 weekly prices and changes. Net issuance measures the weekly change in total money. Player trade balance is delivery income less purchases across all villages. The price level and its likely direction are shown separately."
+        }
+      ]
+    },
+    {
+      "id": "projects",
+      "title": "Long-term and seasonal projects",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Open Orders and choose Pick. Each village offers 10 goods to buy and 10 to sell. Choose three on each side. Levels 3, 5 and 7 each add one slot per side without resetting the week.",
+            "The signing player, company owner or a server operator can choose goods. Signing is free. Choose Replace on a signed good, pick a new one on the same side and confirm the fee. By default, each replacement costs the partnership account 100 UC per village level at confirmation. The change takes effect next week.",
+            "Every seven game days, long-term contracts receive fresh quotes and stock. Auto-Fulfill stays on if selected. Unused quantities expire. Seasonal offers reflect biome, season, village level and industrial progress. If a new contract overlaps this week's order, the contract starts next week.",
+            "Village quotes vary by up to an extra 10% at generation and stay fixed that week. Deliveries pause when the village runs out of money and resume when it can pay. Villages reject damaged goods and used reactor components.",
+            "Seasonal purchases with a base value of at least 100 UC scale to receipts over the last four full weeks and surplus reserves. Each line keeps at least one unit.",
+            "Select Net to offset one inbound delivery against up to 16 purchases. Confirm to settle only the difference through the bank. Insufficient stock, space or funds cancel the entire exchange."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "industry",
+      "title": "Village industry and daily wages",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "The Mayor shows the original specialty before signing. Mining yields stone and coal, farming yields crops, and crafts yield string, sticks and glass. At level 7 you can switch to manufacturing and back. Manufacturing supplies empty fluid cells, cables and metal plates, with vanilla goods as a fallback.",
+            "In Growth → Industry, set the headcount and confirm twice. Hiring is off by default. Eligible adults exclude nitwits and the mayor. Before each in-game day of work, the partnership bank account automatically pays the village 5 UC per worker or 10 UC for manufacturing.",
+            "Production needs no supplied materials. More workers yield more goods. Higher levels improve the chance of better products. Output arrives gradually in outbound storage.",
+            "New shifts require staff, money and room for the batch. If storage fills mid-shift, paid goods wait for space. Changes and cancellation affect the next shift.",
+            "Set a shared payroll reserve under Industry. Only the account holder or company owner can change it. Hiring pauses before a payment would breach the reserve and resumes when funds recover.",
+            "Hired goods stack by origin. Sales to any village can recover the wages spent on that product at its origin. Additional profit comes only from player purchases and completed aid payments."
+          ]
         }
       ]
     },
@@ -70,6 +108,77 @@
             "External hoppers, pipes, Machinera §<link;mhera:pulling_upgrade#overview;Pulling Upgrades>, and Transitera stations can insert items only into the 500 Inbound slots (consumed by village buy orders and expansion checklists). Goods bought from village sell orders go into the 500 Outbound slots, and external pipes or §<link;mhera:ejector_upgrade#overview;Ejector Upgrades> can extract only from Outbound; comparators output 0 to 15 based on Outbound slot occupancy.",
             "Installing a Transitera §<link;trera:chunk_loading_upgrade#overview;Chunk Loading Upgrade> in either upgrade slot force-loads a 3x3 chunk area around the Hub with no EU cost so physical pipes, §<link;trera:smart_port#overview;Smart Ports>, and §<link;trera:cargo_station#overview;Cargo Stations> stay active while unattended. The Settings tab also scans and lists nearby Transitera stations.",
             "Warehouse contents and municipal accounts live in server SavedData: packing the Hub for relocation preserves all items and levels, and if village population drops below 2, trade orders pause without losing data until at least 2 villagers are present again (terminating a partnership applies a 1-cycle re-signing cooldown)."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aid",
+      "title": "Housing, workplaces and roads",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "Choose Growth → Aid. Each village has three slots for pending and active projects. Prices follow CPI. The treasury receives 30% on the first successful placement. Cancel before that for a full refund."
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Project",
+            "Level",
+            "Base UC",
+            "Capacity"
+          ],
+          "rows": [
+            [
+              "Townhouse",
+              "3 / 5",
+              "2,400 / 5,280",
+              "3 / 5 beds"
+            ],
+            [
+              "Villa",
+              "4 / 6",
+              "4,000 / 8,800",
+              "4 / 6 beds"
+            ],
+            [
+              "Factory",
+              "5 / 7",
+              "6,000 / 13,200",
+              "3 / 5 jobs"
+            ],
+            [
+              "Office",
+              "6 / 8",
+              "8,000 / 17,600",
+              "4 / 6 jobs"
+            ],
+            [
+              "Resurfacing",
+              "2 / 4",
+              "600 / 1,320",
+              "12 / 32 blocks"
+            ],
+            [
+              "Widening",
+              "2 / 4",
+              "500 / 1,100",
+              "8 / 20 blocks"
+            ],
+            [
+              "Street lamps",
+              "2 / 4",
+              "800 / 1,760",
+              "2 / 4 lamps"
+            ]
+          ]
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Each pair lists small and large orders. New residents need beds and room under the population cap. Factories and offices offer jobs to unemployed adults.",
+            "Black concrete covers an existing road, stone bricks widen the verge and lamps stand beside the road. Sandstone requires a confirmed desert village street.",
+            "Unsuitable ground or blocked entrances trigger a new survey before construction. Work in progress pauses until obstructions clear."
           ]
         }
       ]
