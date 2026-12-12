@@ -357,7 +357,7 @@ public final class MheraSoftBridge {
 
                 @Override
                 public int getEuTier(ItemStack stack) {
-                    return 1;
+                    return TriModePowerMath.TERMINAL_MIN_CHARGE_TIER;
                 }
 
                 @Override
@@ -377,7 +377,8 @@ public final class MheraSoftBridge {
 
                 @Override
                 public double chargeEu(ItemStack stack, double offered, int tier) {
-                    if (stack == null || stack.isEmpty() || tier < 1 || offered <= 0.0) {
+                    if (stack == null || stack.isEmpty() || offered <= 0.0
+                            || tier < TriModePowerMath.TERMINAL_MIN_CHARGE_TIER) {
                         return 0.0;
                     }
                     int floored = (int) Math.min(

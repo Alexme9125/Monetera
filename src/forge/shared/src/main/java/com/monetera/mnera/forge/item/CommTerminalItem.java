@@ -93,7 +93,8 @@ public class CommTerminalItem extends Item {
      * @return actual EU accepted
      */
     public static double chargeEu(ItemStack stack, double availableEu, int tier) {
-        if (stack == null || stack.isEmpty() || stack.getCount() != 1 || availableEu <= 0.0 || tier < 1) {
+        if (stack == null || stack.isEmpty() || stack.getCount() != 1 || availableEu <= 0.0
+                || tier < TriModePowerMath.TERMINAL_MIN_CHARGE_TIER) {
             return 0.0;
         }
         int stored = getStoredEu(stack);

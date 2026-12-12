@@ -62,6 +62,9 @@ public final class TriModePowerMath {
     /** Communication Terminal maximum internal charge in EU (80,000 FE). */
     public static final int TERMINAL_MAX_CAPACITY_EU = 20_000;
 
+    /** Lowest storage tier that can accept and charge the communication terminal (LV). */
+    public static final int TERMINAL_MIN_CHARGE_TIER = 1;
+
     /** Communication Terminal maximum charge transfer rate in EU/t (LV/MV). */
     public static final int TERMINAL_CHARGE_RATE_EU_PER_TICK = 128;
 

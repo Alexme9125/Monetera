@@ -91,7 +91,7 @@ public final class MheraLoadedBridge {
 
             @Override
             public int getEuTier(ItemStack stack) {
-                return 2;
+                return TriModePowerMath.TERMINAL_MIN_CHARGE_TIER;
             }
 
             @Override
@@ -111,20 +111,7 @@ public final class MheraLoadedBridge {
 
             @Override
             public double chargeEu(ItemStack stack, double offer, int tier) {
-                if (stack == null || stack.isEmpty() || stack.getCount() != 1 || offer <= 0.0 || tier < 1) {
-                    return 0.0;
-                }
-                int stored = CommTerminalItem.getStoredEu(stack);
-                int space = TriModePowerMath.TERMINAL_MAX_CAPACITY_EU - stored;
-                if (space <= 0) {
-                    return 0.0;
-                }
-                int maxTransfer = Math.min(space, TriModePowerMath.TERMINAL_CHARGE_RATE_EU_PER_TICK);
-                int accepted = (int) Math.min(maxTransfer, Math.floor(offer));
-                if (accepted > 0) {
-                    CommTerminalItem.setStoredEu(stack, stored + accepted);
-                }
-                return accepted;
+                return CommTerminalItem.chargeEu(stack, offer, tier);
             }
         });
 
