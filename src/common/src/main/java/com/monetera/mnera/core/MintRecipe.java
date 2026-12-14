@@ -20,7 +20,7 @@ import java.util.function.Predicate;
  * multi-input minting extensions.
  *
  * <p>Supports {@code 1..N} metal/alloy ingredients producing either a standard
- * {@link CurrencyDenomination} or a registered {@link LegalTenderSpec}, with EU energy cost,
+ * {@link CurrencyDenomination} or a registered {@link LegalTenderSpec}, with FE energy cost,
  * tick duration, optional mod gate, and a {@code primitiveAllowed} flag (backed by extensible
  * {@link PrimitiveMintPolicyRegistry} admission policies).
  */
@@ -38,7 +38,7 @@ public final class MintRecipe {
     private final CurrencyDenomination outputDenomination;
     private final LegalTenderSpec outputTender;
     private final int outputCount;
-    private final int energyEu;
+    private final int energyFe;
     private final int durationTicks;
     private final String requiredModId;
     private final boolean primitiveAllowed;
@@ -51,7 +51,7 @@ public final class MintRecipe {
      * @param ingredients {@code 1..N} input ingredients
      * @param outputDenomination minted coin denomination
      * @param outputCount minted coin quantity (>= 1)
-     * @param energyEu base energy cost in EU (>= 1)
+     * @param energyFe base energy cost in FE (>= 1)
      * @param durationTicks base processing time in ticks (>= 1)
      * @param requiredModId optional mod ID required for this recipe to be active, or {@code null}
      */
@@ -60,7 +60,7 @@ public final class MintRecipe {
             List<MintIngredient> ingredients,
             CurrencyDenomination outputDenomination,
             int outputCount,
-            int energyEu,
+            int energyFe,
             int durationTicks,
             String requiredModId
     ) {
@@ -69,7 +69,7 @@ public final class MintRecipe {
                 ingredients,
                 outputDenomination,
                 outputCount,
-                energyEu,
+                energyFe,
                 durationTicks,
                 requiredModId,
                 inferDefaultPrimitiveAllowed(ingredients, outputDenomination, requiredModId)
@@ -83,7 +83,7 @@ public final class MintRecipe {
      * @param ingredients {@code 1..N} input ingredients
      * @param outputDenomination minted coin denomination
      * @param outputCount minted coin quantity (>= 1)
-     * @param energyEu base energy cost in EU (>= 1)
+     * @param energyFe base energy cost in FE (>= 1)
      * @param durationTicks base processing time in ticks (>= 1)
      * @param requiredModId optional mod ID required for this recipe to be active, or {@code null}
      * @param primitiveAllowed whether {@code mnera:primitive_mint_machine} can mint this recipe
@@ -93,7 +93,7 @@ public final class MintRecipe {
             List<MintIngredient> ingredients,
             CurrencyDenomination outputDenomination,
             int outputCount,
-            int energyEu,
+            int energyFe,
             int durationTicks,
             String requiredModId,
             boolean primitiveAllowed
@@ -104,7 +104,7 @@ public final class MintRecipe {
                 Objects.requireNonNull(outputDenomination, "outputDenomination must not be null"),
                 LegalTenderSpec.fromDenomination(outputDenomination),
                 outputCount,
-                energyEu,
+                energyFe,
                 durationTicks,
                 requiredModId,
                 primitiveAllowed
@@ -119,7 +119,7 @@ public final class MintRecipe {
      * @param ingredients {@code 1..N} input ingredients
      * @param outputTender output legal tender specification
      * @param outputCount minted unit quantity (>= 1)
-     * @param energyEu base energy cost in EU (>= 1)
+     * @param energyFe base energy cost in FE (>= 1)
      * @param durationTicks base processing duration in ticks (>= 1)
      * @param requiredModId optional required mod ID (nullable)
      * @param primitiveAllowed whether the Primitive Minting Machine can execute this recipe
@@ -129,7 +129,7 @@ public final class MintRecipe {
             List<MintIngredient> ingredients,
             LegalTenderSpec outputTender,
             int outputCount,
-            int energyEu,
+            int energyFe,
             int durationTicks,
             String requiredModId,
             boolean primitiveAllowed
@@ -140,7 +140,7 @@ public final class MintRecipe {
                 Objects.requireNonNull(outputTender, "outputTender must not be null").legacyDenomination(),
                 outputTender,
                 outputCount,
-                energyEu,
+                energyFe,
                 durationTicks,
                 requiredModId,
                 primitiveAllowed
@@ -153,7 +153,7 @@ public final class MintRecipe {
             CurrencyDenomination outputDenomination,
             LegalTenderSpec outputTender,
             int outputCount,
-            int energyEu,
+            int energyFe,
             int durationTicks,
             String requiredModId,
             boolean primitiveAllowed
@@ -178,14 +178,14 @@ public final class MintRecipe {
         if (outputCount <= 0) {
             throw new IllegalArgumentException("outputCount must be positive: " + outputCount);
         }
-        if (energyEu <= 0) {
-            throw new IllegalArgumentException("energyEu must be positive: " + energyEu);
+        if (energyFe <= 0) {
+            throw new IllegalArgumentException("energyFe must be positive: " + energyFe);
         }
         if (durationTicks <= 0) {
             throw new IllegalArgumentException("durationTicks must be positive: " + durationTicks);
         }
         this.outputCount = outputCount;
-        this.energyEu = energyEu;
+        this.energyFe = energyFe;
         this.durationTicks = durationTicks;
         this.requiredModId = (requiredModId == null || requiredModId.isBlank()) ? null : requiredModId.trim();
         this.primitiveAllowed = primitiveAllowed;
@@ -315,9 +315,9 @@ public final class MintRecipe {
         return Math.multiplyExact(outputTender.faceValueUc(), outputCount);
     }
 
-    /** @return base energy cost in EU */
-    public int energyEu() {
-        return energyEu;
+    /** @return base energy cost in FE */
+    public int energyFe() {
+        return energyFe;
     }
 
     /** @return base processing duration in ticks */
@@ -377,7 +377,7 @@ public final class MintRecipe {
             map.put("outputFaceValueUc", outputTender.faceValueUc());
         }
         map.put("outputCount", outputCount);
-        map.put("energyEu", energyEu);
+        map.put("fe_cost", energyFe);
         map.put("durationTicks", durationTicks);
         map.put("primitive_allowed", primitiveAllowed);
         if (requiredModId != null) {
@@ -419,9 +419,11 @@ public final class MintRecipe {
         int count = map.containsKey("outputCount")
                 ? JsonLite.getInt(map, "outputCount", 1)
                 : JsonLite.getInt(map, "count", 1);
-        int energy = map.containsKey("energyEu")
-                ? JsonLite.getInt(map, "energyEu", 400)
-                : JsonLite.getInt(map, "energy", 400);
+        if (map.containsKey("energyEu") || map.containsKey("energy") ||
+                (map.containsKey("fe_cost") && map.containsKey("energyFe"))) {
+            throw new IllegalArgumentException("Ambiguous or legacy energy for " + id + ". Use fe_cost");
+        }
+        int energy = JsonLite.getInt(map, map.containsKey("fe_cost") ? "fe_cost" : "energyFe", 1600);
         int ticks = map.containsKey("durationTicks")
                 ? JsonLite.getInt(map, "durationTicks", 80)
                 : (map.containsKey("ticks") ? JsonLite.getInt(map, "ticks", 80) : JsonLite.getInt(map, "duration", 80));
@@ -497,7 +499,7 @@ public final class MintRecipe {
         }
         MintRecipe that = (MintRecipe) o;
         return outputCount == that.outputCount
-                && energyEu == that.energyEu
+                && energyFe == that.energyFe
                 && durationTicks == that.durationTicks
                 && primitiveAllowed == that.primitiveAllowed
                 && id.equals(that.id)
@@ -508,7 +510,7 @@ public final class MintRecipe {
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, ingredients, outputTender, outputCount, energyEu, durationTicks, requiredModId, primitiveAllowed);
+        return Objects.hash(id, ingredients, outputTender, outputCount, energyFe, durationTicks, requiredModId, primitiveAllowed);
     }
 
     @Override

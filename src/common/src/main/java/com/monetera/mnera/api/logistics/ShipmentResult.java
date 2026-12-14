@@ -6,7 +6,8 @@ package com.monetera.mnera.api.logistics;
  * @param accepted {@code true} if the shipment was accepted for delivery
  * @param trackingId provider-assigned tracking identifier (empty if rejected)
  * @param status lifecycle status of the shipment
- * @param chargedFreightUc actual freight charge billed in UC ({@code >= 0})
+ * @param estimatedEnergyFe rated energy per shipment in FE
+ * @param chargedFreightUc accepted freight quotation in UC ({@code >= 0})
  * @param estimatedTransitTicks estimated transit ticks ({@code >= 0})
  * @param messageKey localization key describing the outcome
  */
@@ -15,6 +16,7 @@ public record ShipmentResult(
         String trackingId,
         ShipmentStatus status,
         long chargedFreightUc,
+        long estimatedEnergyFe,
         long estimatedTransitTicks,
         String messageKey) {
 
@@ -33,6 +35,7 @@ public record ShipmentResult(
         trackingId = trackingId == null ? "" : trackingId.trim();
         status = status == null ? (accepted ? ShipmentStatus.ACCEPTED : ShipmentStatus.REJECTED) : status;
         chargedFreightUc = Math.max(0L, chargedFreightUc);
+        estimatedEnergyFe = Math.max(0L, estimatedEnergyFe);
         estimatedTransitTicks = Math.max(0L, estimatedTransitTicks);
         messageKey = messageKey == null ? "" : messageKey;
     }
@@ -41,17 +44,24 @@ public record ShipmentResult(
      * Creates an accepted shipment result.
      *
      * @param trackingId tracking identifier
-     * @param chargedFreightUc freight charge in UC
+     * @param chargedFreightUc freight quotation in UC
      * @param estimatedTransitTicks estimated transit ticks
      * @return accepted result
      */
     public static ShipmentResult accepted(
             String trackingId, long chargedFreightUc, long estimatedTransitTicks) {
+        return accepted(trackingId, chargedFreightUc, 0, estimatedTransitTicks);
+    }
+
+    /** Returns the accepted route cost and electrical estimate. No ledger transaction occurs. */
+    public static ShipmentResult accepted(
+            String trackingId, long chargedFreightUc, long estimatedEnergyFe, long estimatedTransitTicks) {
         return new ShipmentResult(
                 true,
                 trackingId,
                 ShipmentStatus.ACCEPTED,
                 chargedFreightUc,
+                estimatedEnergyFe,
                 estimatedTransitTicks,
                 "status.mnera.logistics.accepted");
     }
@@ -67,6 +77,7 @@ public record ShipmentResult(
                 false,
                 "",
                 ShipmentStatus.REJECTED,
+                0L,
                 0L,
                 0L,
                 messageKey == null || messageKey.isBlank() ? "status.mnera.logistics.rejected" : messageKey);

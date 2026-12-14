@@ -36,7 +36,7 @@ import net.neoforged.fml.ModList;
 /**
  * BlockEntity for the fuel-fired Primitive Minting Machine ({@code mnera:primitive_mint_machine}).
  *
- * <p>Deliberately has ZERO EU/FE energy storage, ZERO IC2 upgrade slots, and ZERO terminal
+ * <p>Deliberately has ZERO FE energy storage, ZERO IC2 upgrade slots, and ZERO terminal
  * charging slot. Accepts burnable furnace fuel in slot 3 and presses strictly pure-Vanilla
  * {@code 1x..100x} recipes ({@code primitiveAllowed == true}) at {@code 1.5x} base duration.
  *

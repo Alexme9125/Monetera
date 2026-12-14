@@ -34,7 +34,7 @@ import net.minecraftforge.network.NetworkHooks;
 /**
  * Burnable-fuel Primitive Minting Machine block ({@code mnera:primitive_mint_machine}) crafted
  * from 100% Vanilla materials. Intentionally does NOT implement {@link MneraPowerBlock} so IC2
- * cables never connect to it and no EU/FE power is accepted.
+ * cables never connect to it and no FE power is accepted.
  */
 public class PrimitiveMintMachineBlock extends Block implements EntityBlock {
 

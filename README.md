@@ -4,11 +4,11 @@
 
 ![经贸纪元 (Monetera) 项目封面](assets/brand/cover.jpg)
 
-> 3.9.9 是纪元系列模组 3.x 的最后一次更新。后续版本将大幅改动电力系统。
+> `main` 只维护 4.x。`Legacy` 保留 3.9.9，旧存档请保留原件，只在相同 Minecraft 版本、相同加载器的副本上离线迁移。4.x 世界不能降级。
 
 经贸纪元（`mnera`）是一个面向 Minecraft 的商业经营与宏观经济模组。模组把金属铸币与银行、村庄大宗贸易、宏观物价波动以及村庄自动扩建串成一条完整的经营线，在纯原版环境中就能独立游玩，不需要任何前置模组。
 
-如果存档里同时安装了 [机电纪元（`mhera`）](https://github.com/spectrum527/Machinera) 或 [物流纪元（`trera`）](https://github.com/spectrum527/Transitera)，联动功能会自动启用：工业铸币机接入 EU 电网并支持机电纪元升级，`1x` 货币自动统一为 `mhera:coin`，村庄贸易池加入合金、铱碎片和机电纪元农林特产，合作枢纽也兼容物流纪元的区块加载升级与自动货运。
+如果存档里同时安装了 [机电纪元（`mhera`）](https://github.com/spectrum527/Machinera) 或 [物流纪元（`trera`）](https://github.com/spectrum527/Transitera)，联动功能会自动启用：工业铸币机接入 FE 电网并支持机电纪元升级，`1x` 货币自动统一为 `mhera:coin`，村庄贸易池加入合金、铱碎片和机电纪元农林特产，合作枢纽也兼容物流纪元的区块加载升级与自动货运。
 
 ## 游戏画廊
 
@@ -31,9 +31,13 @@
 
 按当前 Minecraft 版本和加载器挑好对应的 JAR 文件，放进游戏实例的 `mods/` 目录即可。多人联机需要客户端和服务端同时安装。
 
+### Legacy · 3.9.9 历史下载
+
+以下发行说明、校验文件和安装包只适用于 `Legacy`，不能与 4.x 联动。
+
 [v3.9.9 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v3.9.9) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/SHA256SUMS.txt) · [附属扩展接入指南](docs/ADDON_INTEGRATION.md) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
 
-| Minecraft | 加载器 | Java | 下载 |
+| Minecraft | 加载器 | Java | Legacy 3.9.9 |
 | --- | --- | ---: | --- |
 | 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-forge-1.19.2-3.9.9.jar) |
 | 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-forge-1.20.1-3.9.9.jar) |
@@ -41,11 +45,11 @@
 | 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-neoforge-26.1.2-3.9.9.jar) |
 | 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-neoforge-26.2-3.9.9.jar) |
 
-> **v3.9.9 商业可扩展架构与生态正式版**：五层零 Mixin 商业内核（守恒账本、双阶段事件总线、可组合定价管线与宏观事件、声明式 ATM/终端金融服务面板、开放物流与外设 SPI），以零 Mixin / 零私有反射方式软联动 **机电纪元（`mhera` v3.9.9+）**，保持 100% 独立运行并原生支持 JEI / Jade / EMI / WTHIT / TOP 与百科纪元 SPI。
+### 4.x 可选联动
 
 所有联动模组都按需安装，未安装时自动跳过，不会影响启动。
 
-- **纪元生态联动**：[机电纪元（`mhera` v3.9.9+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[农厨纪元（`cvera`）](https://github.com/spectrum527/Cultivera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
+- **纪元生态联动**：[机电纪元（`mhera` 4.x）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[农厨纪元（`cvera`）](https://github.com/spectrum527/Cultivera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
 - **季节与农业**：静谧四季（Serene Seasons）、节气（Ecliptic Seasons）、农夫乐事（Farmer's Delight）、森罗物语：厨房（Kaleidoscope Cookery）
 - **界面与配方查询**：The One Probe、Jade、WTHIT、JEI、EMI
 
@@ -62,7 +66,7 @@
 - 存档装了机电纪元时，升级配方自动使用机电纪元零件（`mhera:machine`、`mhera:circuit`、`mhera:electric_motor` 和 `mhera:iron_plate`）。
 - 存档没装机电纪元时，升级配方自动换成高阶原版材料，方便搭配其他 FE 科技模组。
 
-工业铸币机完全靠电运行，不烧煤炭，支持 机电纪元 EU 电网（基础缓存 `16,000 EU`，LV `32 EU/t`）、通用 FE（`1 EU = 4 FE`），槽位 3 也能放机电纪元电池或 FE 电池放电。它以 `1.0` 倍速度铸造全部 `1x` 到 `1000x` 货币与各类模组金属（自动识别 `#c:ingots/*` 和 `#forge:ingots/*` 标签），右侧 4 个升级槽兼容机电纪元常用机器升级（超频、高压、储能以及弹出和抽入），槽位 4 还能顺带给通讯终端充电。
+工业铸币机储存 64,000 FE，基础输入上限 128 FE/t。槽位 3 可用一次性电池或允许放电的 FE 电池，槽位 4 用铸币后剩余的电量给商业通讯终端充电。每片 I/O升级将输入上限乘 4，最多计入 4 片。每片储能升级增加 40,000 FE。原始铸币机仍烧燃料。
 
 如果安装了机电纪元，`1x` 货币会自动统一输出为 `mhera:coin`，`mhera:coin` 与 `mnera:coin_1` 全服 1:1 互认。默认配置下，机电纪元金属成型机切割铁壳制币的旧配方会被关闭（可在 `config/mnera/general.json` 中改回），让所有新发货币都经过铸币机并计入宏观货币总量。
 
@@ -72,7 +76,7 @@
 
 每位玩家默认拥有一个个人账户。多人联机想合资经营，可以在 ATM 里创建商会共享账户并生成邀请码，把邀请码发给队友就能共同存取，平时在界面里一键切换个人或商会结算。ATM 还支持向任意玩家或商会直接转账，并保留最近 `32` 条流水。
 
-下一步合成手持 **商业通讯终端（`mnera:comm_terminal`）**，最大电量 `20,000 EU`（`80,000 FE`）。把它放进 ATM 右侧的充电格就能补电。ATM 的充电位同时兼容 机电纪元 EU、FE 和煤炭红石燃料兜底，纯原版玩家也能随时给终端充电。装了机电纪元后，终端还能直接放进各级储电箱（低压至超高压）或充电座里充电。
+商业通讯终端（`mnera:comm_terminal`）可储存 80,000 FE，充电上限 512 FE/t。工业 ATM 机可储存 64,000 FE，基础输入 128 FE/t。把终端放进 ATM 的充电格即可充电。没接电网时可用煤炭、红石等燃料。打开远程界面消耗 80 FE。
 
 ### 找村长签约，建立合作枢纽
 
@@ -96,7 +100,7 @@
 
 ### 做买卖、接管道与远程自动化
 
-点击「差额」，先选一笔已入库的交货，再勾选最多 16 项购入并核对。确认后只从银行结算差价，终端成功时扣 50 EU。差额为零也能成交。缺货、缺钱或仓满时整单取消。
+点击「差额」，先选一笔已入库的交货，再勾选最多 16 项购入并核对。确认后只从银行结算差价，终端成功时扣 200 FE。差额为零也能成交。缺货、缺钱或仓满时整单取消。
 
 打开合作枢纽可以看到村庄发布的出售单（你花钱向村里进货）和收购单（你把货交给村里赚钱）。在枢纽前既可以用现金格交易，也能直接扣银行账户。
 
@@ -107,7 +111,7 @@
 
 在任意收购单或扩建单上打开 **自动履约（Auto-Fulfill）**，枢纽每 `40 tick` 会自动检查交付收货区，货齐就扣货打款进你的银行账户。
 
-拿充好电的 **商业通讯终端** 潜行右键合作枢纽，即可绑定这座村庄（单台终端最多绑定 `16` 座村庄）。以后在世界任何角落右键终端，都能切换村庄并查看仓库余量和物价走势；远程银行买卖每笔消耗 `50 EU`，发起村庄升级或扩建每次消耗 `100 EU`，也能顺手开关自动履约。远程结算和订单刷新都支持跨未加载区块虚拟运行；如果你希望管道、物流纪元运输船或无人机在你离开后继续装卸货，把 `trera:chunk_loading_upgrade` 插进枢纽的 2 个升级槽，就能维持周围 `3×3` 区块常驻加载。
+拿充好电的 **商业通讯终端** 潜行右键合作枢纽，即可绑定这座村庄（单台终端最多绑定 `16` 座村庄）。以后在世界任何角落右键终端，都能切换村庄并查看仓库余量和物价走势；远程银行买卖每笔消耗 `200 FE`，发起村庄升级或扩建每次消耗 `400 FE`，也能顺手开关自动履约。远程结算和订单刷新都支持跨未加载区块虚拟运行；如果你希望管道、物流纪元运输船或无人机在你离开后继续装卸货，把 `trera:chunk_loading_upgrade` 插进枢纽的 2 个升级槽，就能维持周围 `3×3` 区块常驻加载。
 
 ### 村庄升级、物价波动、季节套利与扩建
 
@@ -143,7 +147,7 @@
 
 普通扩建由村库出资，交齐材料并通过选址检查后才会开工。房屋选址检查承重、门内外净空、台阶和可达路线。施工前和落块时复核，避开已记录的玩家放置物、方块实体和已有建筑。施工中遇阻会保留进度，清除障碍或恢复地基后自动重试。村庄发现前新放置的方块也纳入保护。旧存档中没有放置记录的天然同类方块无法追溯来源。
 
-在 **发展 → 援建** 里可选择职业工作场所、高级住宅、工厂、写字楼和市政工程。每村合计最多 3 单，包含筹料、待选址和施工中的订单。枢纽支持现金和银行，终端从银行付款并消耗 100 EU。开工前取消全额退款，首次成功放置方块后，实付金额的 30% 向下取整进入村库，余款先退出流通，其中实付金额的 20% 可用于外销收货。
+在 **发展 → 援建** 里可选择职业工作场所、高级住宅、工厂、写字楼和市政工程。每村合计最多 3 单，包含筹料、待选址和施工中的订单。枢纽支持现金和银行，终端从银行付款并消耗 400 FE。开工前取消全额退款，首次成功放置方块后，实付金额的 30% 向下取整进入村库，余款先退出流通，其中实付金额的 20% 可用于外销收货。
 
 - 小型工作屋 1 个工位，大型工坊 3 个工位。完工后为附近无业成年村民分配职业，保留原有职业数量限制。
 - 街巷小楼和花园洋房完工后按空余人口名额迁入村民，工业厂房和写字楼提供 3 至 6 个工作站。建筑配色随村庄群系变化。详见[解锁等级、报价和工程量](docs/VILLAGE_FINANCE.md#高级建筑与道路基建)。
@@ -201,15 +205,15 @@
 
 ### 放入编译期机电纪元参考 JAR
 
-虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元 v3.9.9 的五个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) 发布页](https://github.com/spectrum527/Machinera/releases) 下载对应版本的 5 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
+先构建机电纪元 4.0.0，把下列五个 JAR 放到本仓的 `.mhera-deps/`。运行时机电纪元仍为可选依赖。
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-3.9.9.jar
-├── mhera-forge-1.20.1-3.9.9.jar
-├── mhera-neoforge-1.21.1-3.9.9.jar
-├── mhera-neoforge-26.1.2-3.9.9.jar
-└── mhera-neoforge-26.2-3.9.9.jar
+├── mhera-forge-1.19.2-4.0.0.jar
+├── mhera-forge-1.20.1-4.0.0.jar
+├── mhera-neoforge-1.21.1-4.0.0.jar
+├── mhera-neoforge-26.1.2-4.0.0.jar
+└── mhera-neoforge-26.2-4.0.0.jar
 ```
 
 ### 一键编译全部五个版本
@@ -223,11 +227,11 @@
 
 编译完成后，五个发行 JAR 分别落在各自模块的 `build/libs` 目录。
 
-- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.9.9.jar`
-- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.9.9.jar`
-- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.9.9.jar`
-- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.9.9.jar`
-- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.9.9.jar`
+- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-4.0.0.jar`
+- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-4.0.0.jar`
+- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-4.0.0.jar`
+- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-4.0.0.jar`
+- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-4.0.0.jar`
 
 ### 运行打包审计与实机测试（开发者可选）
 

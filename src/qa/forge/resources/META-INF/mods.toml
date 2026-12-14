@@ -25,20 +25,20 @@ side="BOTH"
 [[dependencies.mnera_qa]]
 modId="mnera"
 mandatory=true
-versionRange="[2.0.0,)"
+versionRange="[4.0.0,5.0.0)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.mnera_qa]]
 modId="mhera"
 mandatory=false
-versionRange="[2.0.0,)"
+versionRange="[4.0.0,5.0.0)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.mnera_qa]]
 modId="trera"
 mandatory=false
-versionRange="[2.0.0,)"
+versionRange="[4.0.0,5.0.0)"
 ordering="AFTER"
 side="BOTH"

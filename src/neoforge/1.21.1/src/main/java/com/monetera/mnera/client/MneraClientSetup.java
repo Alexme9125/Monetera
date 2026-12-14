@@ -40,12 +40,12 @@ public final class MneraClientSetup {
             ItemProperties.register(
                     MneraRegistries.COMM_TERMINAL_ITEM.get(),
                     ResourceLocation.fromNamespaceAndPath(MneraConstants.MOD_ID, "empty"),
-                    (stack, level, entity, seed) -> CommTerminalItem.getEnergyEu(stack) <= 0 ? 1.0F : 0.0F
+                    (stack, level, entity, seed) -> CommTerminalItem.getEnergyFe(stack) <= 0 ? 1.0F : 0.0F
             );
             ItemProperties.register(
                     MneraRegistries.COMM_TERMINAL_ITEM.get(),
                     ResourceLocation.fromNamespaceAndPath(MneraConstants.MOD_ID, "charged"),
-                    (stack, level, entity, seed) -> CommTerminalItem.getEnergyEu(stack) > 0 ? 1.0F : 0.0F
+                    (stack, level, entity, seed) -> CommTerminalItem.getEnergyFe(stack) > 0 ? 1.0F : 0.0F
             );
         }));
     }

@@ -2150,7 +2150,7 @@ public final class MneraWorldManager {
                     if (sample.isEmpty()) return null;
                     return order.enchantSpec().isBlank() ? new BasketSettlement.Product("", sample.getMaxStackSize())
                             : new BasketSettlement.Product("enchant:" + order.enchantSpec(), 1);
-                }, () -> !remote || CommTerminalItem.consumeActionEu(terminal, player,
+                }, () -> !remote || CommTerminalItem.consumeActionFe(terminal, player,
                         TriModePowerMath.TerminalAction.REMOTE_TRADE));
         if (result.success()) {
             syncMacroAccountTotals(data);
@@ -2229,7 +2229,7 @@ public final class MneraWorldManager {
                         ? Math.max(1, MneraNative.stack(order.itemId(), 1).getMaxStackSize())
                         : 1;
 
-                // Validate Outbound capacity & player funds BEFORE deducting Comm Terminal 50 EU
+                // Validate Outbound capacity & player funds BEFORE deducting Comm Terminal 200 FE
                 if (!village.getStorage().canFitInOutbound(order.itemId(), actualQty, nbtMeta, maxStack)) {
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.outbound_full").withStyle(ChatFormatting.RED));
                     return;
@@ -2243,7 +2243,7 @@ public final class MneraWorldManager {
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.atm.insufficient_balance").withStyle(ChatFormatting.RED));
                     return;
                 }
-                if (isTerminal && !CommTerminalItem.consumeActionEu(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
+                if (isTerminal && !CommTerminalItem.consumeActionFe(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED));
                     return;
                 }
@@ -2293,7 +2293,7 @@ public final class MneraWorldManager {
                 }
                 VillageTradeOrder order = orderOpt.get();
 
-                // 1. Check village affordability FIRST before pulling player items or deducting Terminal EU
+                // 1. Check village affordability FIRST before pulling player items or deducting Terminal FE
                 long unitPrice = Math.max(1L, order.unitPrice());
                 int affordableQty = (int) Math.min(Integer.MAX_VALUE, village.getVillageBalance() / unitPrice);
                 if (affordableQty <= 0) {
@@ -2321,7 +2321,7 @@ public final class MneraWorldManager {
                     }
                 }
 
-                // 3. Verify matching Inbound stock > 0 BEFORE deducting Terminal 50 EU
+                // 3. Verify matching Inbound stock > 0 BEFORE deducting Terminal 200 FE
                 if (village.getStorage().countInInbound(slotMatcher) <= 0) {
                     MneraNative.sendActionBar(
                             player,
@@ -2334,7 +2334,7 @@ public final class MneraWorldManager {
 
                 // A delivery can be blocked by payroll provenance even with cash and inventory available.
                 if (isTerminal && !player.isCreative() && !TriModePowerMath.canAffordTerminalAction(
-                        CommTerminalItem.getEnergyEu(terminalStack), TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
+                        CommTerminalItem.getEnergyFe(terminalStack), TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED));
                     return;
                 }
@@ -2366,7 +2366,7 @@ public final class MneraWorldManager {
                     return;
                 }
                 if (isTerminal) {
-                    CommTerminalItem.consumeActionEu(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_TRADE);
+                    CommTerminalItem.consumeActionFe(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_TRADE);
                 }
                 if (useCash && hub != null) {
                     giveChangeCoins(player, res.totalCurrency());
@@ -2421,7 +2421,7 @@ public final class MneraWorldManager {
                         return;
                     }
                 }
-                if (isTerminal && !CommTerminalItem.consumeActionEu(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
+                if (isTerminal && !CommTerminalItem.consumeActionFe(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED));
                     return;
                 }
@@ -2463,7 +2463,7 @@ public final class MneraWorldManager {
                 }
             }
             case "UPGRADE_VILLAGE" -> {
-                if (isTerminal && !CommTerminalItem.consumeActionEu(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
+                if (isTerminal && !CommTerminalItem.consumeActionFe(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED));
                     return;
                 }
@@ -2576,7 +2576,7 @@ public final class MneraWorldManager {
         long costIc = WorkplaceCatalog.quoteCostUc(spec, size, data.economy().computeCpi(), cfg, priorBuilds);
         boolean payCash = useCash && hub != null && !isTerminal;
 
-        // Verify funds BEFORE site preview / Terminal 100 EU deduction
+        // Verify funds BEFORE site preview / Terminal 400 FE deduction
         if (payCash) {
             if (!canAffordCash(player, hub, costIc)) {
                 MneraNative.sendActionBar(
@@ -2593,7 +2593,7 @@ public final class MneraWorldManager {
             return;
         }
 
-        // If target village Hub chunk IS loaded, validate & pre-reserve site BEFORE charging IC or Terminal EU!
+        // If target village Hub chunk IS loaded, validate & pre-reserve site BEFORE charging IC or Terminal FE!
         ServerLevel targetLevel = resolveDimensionLevel(level.getServer(), village.getDimensionId(), level);
         BlockPos hubPos = new BlockPos(village.getHubPos().x(), village.getHubPos().y(), village.getHubPos().z());
         Aabb3i reservedZone = null;
@@ -2611,8 +2611,8 @@ public final class MneraWorldManager {
             reservedZone = preview.reservedZone();
         }
 
-        // Deduct Terminal 100 EU only after all preconditions & loaded-site check succeeded
-        if (isTerminal && !CommTerminalItem.consumeActionEu(
+        // Deduct Terminal 400 FE only after all preconditions & loaded-site check succeeded
+        if (isTerminal && !CommTerminalItem.consumeActionFe(
                 terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
             MneraNative.sendActionBar(
                     player,
@@ -3298,8 +3298,8 @@ public final class MneraWorldManager {
         root.put("activeBalance", bank.getBalance(activeRef));
         root.put("activeLabel", activeAccountLabel(bank, player.getUUID()));
         root.put("activeCompanyId", personal.activeCompanyId() == null ? "" : personal.activeCompanyId());
-        root.put("storedEu", (int) Math.floor(atm.storedEu()));
-        root.put("maxEu", (int) atm.maxCapacityEu());
+        root.put("storedFe", (int) Math.floor(atm.storedFe()));
+        root.put("maxFe", (int) atm.maxCapacityFe());
 
         List<Map<String, Object>> companies = new ArrayList<>();
         for (BankAccountManager.CompanyAccount co : bank.getCompaniesForPlayer(player.getUUID())) {
@@ -3367,8 +3367,8 @@ public final class MneraWorldManager {
         UUID selected = CommTerminalItem.getSelectedVillage(terminalStack);
 
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put("energyEu", CommTerminalItem.getEnergyEu(terminalStack));
-        root.put("maxEu", TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        root.put("energyFe", CommTerminalItem.getEnergyFe(terminalStack));
+        root.put("maxFe", TriModePowerMath.TERMINAL_MAX_CAPACITY_FE);
         root.put("selectedId", selected == null ? "" : selected.toString());
         root.put("activeBalance", data.bank().getActiveBalance(player.getUUID()));
         root.put("activeAccount", activeAccountLabel(data.bank(), player.getUUID()));
@@ -3734,8 +3734,8 @@ public final class MneraWorldManager {
         }
         CommercialServiceModule mod = modOpt.get();
         if (target == ServiceTarget.COMM_TERMINAL && !terminalStack.isEmpty()) {
-            int costEu = Math.max(0, mod.terminalActionCostEu(actionId));
-            if (costEu > 0 && !CommTerminalItem.consumeCustomEu(terminalStack, player, costEu)) {
+            int costFe = Math.max(0, mod.terminalActionCostFe(actionId));
+            if (costFe > 0 && !CommTerminalItem.consumeCustomFe(terminalStack, player, costFe)) {
                 return Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED);
             }
         }

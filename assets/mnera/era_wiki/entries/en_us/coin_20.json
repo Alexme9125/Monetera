@@ -73,19 +73,19 @@
               "Industrial Minting Machine",
               "1x Gold Ingot (#ingots/gold)",
               "1 coin (20 UC)",
-              "800 EU (8 EU/t), 100 ticks (5.0s)"
+              "3,200 FE (32 FE/t), 100 ticks (5.0s)"
             ],
             [
               "Industrial Minting Machine",
               "1x Silver Ingot (#ingots/silver) or 1x Steel Ingot (#ingots/steel)",
               "1 coin (20 UC)",
-              "800 EU (8 EU/t), 100 ticks (5.0s)"
+              "3,200 FE (32 FE/t), 100 ticks (5.0s)"
             ],
             [
               "Industrial Minting Machine (Machinera)",
               "1x Refined Iron Ingot (mhera:refined_iron_ingot)",
               "1 coin (20 UC)",
-              "800 EU (8 EU/t), 100 ticks (5.0s)"
+              "3,200 FE (32 FE/t), 100 ticks (5.0s)"
             ]
           ]
         },

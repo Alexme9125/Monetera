@@ -1102,7 +1102,7 @@ def make_mint_side() -> Image.Image:
         hline(px, 4, 11, y, c_dk)
         hline(px, 4, 11, y + 1 if y == 3 else 4, c_in)
 
-    # Central octagonal EU/FE power input socket (x=5..10, y=6..11)
+    # Central octagonal FE power input socket (x=5..10, y=6..11)
     fill_rect(px, 5, 6, 10, 11, c_dk)
     fill_rect(px, 6, 7, 9, 10, cu_md)
     hline(px, 6, 9, 7, cu_hi)
@@ -1521,7 +1521,7 @@ def _draw_watermark(px, item_x: int, item_y: int, pattern: list[str], col_hi, co
                 px[item_x + dx, item_y + dy] = col_hi
 
 
-def _draw_eu_bolt(px, x0: int, y0: int, lit: bool):
+def _draw_fe_bolt(px, x0: int, y0: int, lit: bool):
     bolt = [
         "....oo....",
         "...oBBoo..",
@@ -1932,7 +1932,7 @@ def make_gui_mint_machine() -> Image.Image:
     for ty in range(25, 65, 5):
         hline(px, 14, 16, ty, rgba("#2E3E50"))
         hline(px, 21, 23, ty, rgba("#2E3E50"))
-    _draw_eu_bolt(px, 14, 70, lit=False)
+    _draw_fe_bolt(px, 14, 70, lit=False)
 
     # Input Slots 0 & 1
     _draw_slot(px, 38, 26)
@@ -1991,8 +1991,8 @@ def make_gui_mint_machine() -> Image.Image:
             px[176, 32 + dy] = c_r
             px[177, 32 + dy] = c_l
             px[187, 32 + dy] = c_r
-    # 4) Lit EU Bolt: UV (190, 32, 10, 14)
-    _draw_eu_bolt(px, 190, 32, lit=True)
+    # 4) Lit FE Bolt: UV (190, 32, 10, 14)
+    _draw_fe_bolt(px, 190, 32, lit=True)
     return im
 
 
@@ -2177,7 +2177,7 @@ def make_gui_atm_machine() -> Image.Image:
     # Right Power & Terminal Charging Column
     vline(px, 295, 50, 135, rgba("#647182"))
     vline(px, 296, 50, 135, rgba("#DCE4EC"))
-    _draw_eu_bolt(px, 304, 50, lit=False)
+    _draw_fe_bolt(px, 304, 50, lit=False)
     _draw_mhera_lcd(px, 302, 66, 14, 28, bg_hex="#111921", scan_hex="#16202A")
     _draw_mhera_slot(px, 301, 98, led_dot=rgba("#38C8E8"))
     _draw_watermark(px, 301, 98, WM_TERMINAL, rgba("#8E9AA8"), rgba("#525C68"))
@@ -2196,7 +2196,7 @@ def make_gui_atm_machine() -> Image.Image:
         _draw_mhera_slot(px, 83 + col * 18, 210)
 
     # Dynamic Sprites in Right Margin (u = 332..360)
-    # 1) Machinera Segmented Vertical EU Fill: UV (332, 0, 12, 26)
+    # 1) Machinera Segmented Vertical FE Fill: UV (332, 0, 12, 26)
     for dy in range(26):
         frac = 1.0 - (dy / 25.0)
         if dy % 4 == 3:
@@ -2210,8 +2210,8 @@ def make_gui_atm_machine() -> Image.Image:
             px[332, dy] = rgba("#9E2818")
             px[343, dy] = rgba("#9E2818")
             px[334, dy] = (min(255, r + 24), min(255, g + 28), min(255, b + 20), 255)
-    # 2) Machinera Lit EU Bolt: UV (348, 0, 10, 14)
-    _draw_eu_bolt(px, 348, 0, lit=True)
+    # 2) Machinera Lit FE Bolt: UV (348, 0, 10, 14)
+    _draw_fe_bolt(px, 348, 0, lit=True)
     # 3) Personal Bank Badge: UV (332, 32, 16, 16)
     fill_rect(px, 332, 32, 347, 47, rgba("#13202C"))
     _draw_watermark(px, 332, 32, WM_COIN, rgba("#FFE475"), rgba("#D99B1E"))
@@ -3321,7 +3321,7 @@ def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
         ("block/primitive_mint_machine_bottom", "prim_bottom", "Stone Base"),
         ("block/mint_machine_front", "mint_front", "Elec Mint"),
         ("block/mint_machine_front_active", "mint_active", "Elec Active"),
-        ("block/mint_machine_side", "mint_side", "EU/FE Port"),
+        ("block/mint_machine_side", "mint_side", "FE Port"),
         ("block/mint_machine_top", "mint_top", "Mint Top"),
         ("block/mint_machine_bottom", "mint_bottom", "Mint Base"),
         ("block/atm_machine_front", "atm_front", "ATM Screen"),

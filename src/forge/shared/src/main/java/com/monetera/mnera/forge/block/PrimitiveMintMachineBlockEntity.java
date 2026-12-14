@@ -45,7 +45,7 @@ import net.minecraftforge.items.wrapper.SidedInvWrapper;
  * Forge 1.19.2 BlockEntity for {@code mnera:primitive_mint_machine}:
  * <ul>
  *   <li>4 slots: {@code 0..1} metal inputs, {@code 2} coin output, {@code 3} burnable fuel.</li>
- *   <li>Burnable fuel only (NO IC2 EU, NO FE capability, NO upgrade/terminal slots).</li>
+ *   <li>Burnable fuel only (NO IC2 FE, NO FE capability, NO upgrade/terminal slots).</li>
  *   <li>Mints pure-Vanilla {@code 1x..100x} recipes ({@code primitiveAllowed == true}) at
  *       {@code 1.5x} duration, injecting minted face value into {@code MacroEconomyEngine}.</li>
  *   <li>Blocks {@code 200x..1000x} &amp; modded/IC2 metals/alloys and syncs

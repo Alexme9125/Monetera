@@ -47,7 +47,7 @@ public final class TreraSoftBridge {
 
     /** Registers the built-in Transitera {@link LogisticsProvider} into {@link MoneteraApi#logistics()}. */
     public static void install() {
-        MoneteraApi.logistics().register(new TreraLogisticsProvider());
+        MoneteraApi.logistics().registerFallback(new TreraLogisticsProvider());
     }
 
     /** Updates the active server reference used by {@link LogisticsProvider#findStations}. */
@@ -219,7 +219,6 @@ public final class TreraSoftBridge {
     private static final class TreraLogisticsProvider implements LogisticsProvider {
 
         private static final Set<TransportMode> MODES = EnumSet.of(TransportMode.MARITIME, TransportMode.AIR);
-        private static final int STATION_SEARCH_RADIUS = 64;
 
         @Override
         public String providerId() {
@@ -250,37 +249,12 @@ public final class TreraSoftBridge {
 
         @Override
         public FreightQuote quoteFreight(ShipmentRequest request) {
-            if (!isTreraLoaded()) {
-                return FreightQuote.undeliverable(PROVIDER_ID, "status.mnera.logistics.trera_absent");
-            }
-            List<LogisticsStationInfo> origins = findStations(request.dimensionId(), request.originPos(), STATION_SEARCH_RADIUS);
-            List<LogisticsStationInfo> dests = findStations(request.dimensionId(), request.destinationPos(), STATION_SEARCH_RADIUS);
-            if (origins.isEmpty() || dests.isEmpty()) {
-                return FreightQuote.undeliverable(PROVIDER_ID, "status.mnera.logistics.no_station");
-            }
-            TransportMode chosen = origins.get(0).mode();
-            double dist = Math.max(16.0, request.horizontalDistance());
-            long stacks = Math.max(1L, (request.totalItemCount() + 63L) / 64L);
-            long costUc = Math.max(1L, Math.round((dist / 128.0) * (chosen == TransportMode.MARITIME ? 4.0 : 7.0) * stacks));
-            long energyEu = Math.max(100L, Math.round(dist * (chosen == TransportMode.MARITIME ? 2.5 : 6.0) * stacks));
-            long transitTicks = Math.max(40L, Math.round(dist * (chosen == TransportMode.MARITIME ? 1.5 : 0.7)));
-            return FreightQuote.deliverable(PROVIDER_ID, chosen, costUc, energyEu, transitTicks);
+            return FreightQuote.undeliverable(PROVIDER_ID, "status.mnera.logistics.undeliverable");
         }
 
         @Override
         public ShipmentResult dispatchShipment(ShipmentRequest request) {
-            FreightQuote quote = quoteFreight(request);
-            if (!quote.deliverable()) {
-                return ShipmentResult.rejected(quote.reasonKey());
-            }
-            if (quote.freightCostUc() > request.maxFreightBudgetUc()) {
-                return ShipmentResult.rejected("status.mnera.logistics.over_budget");
-            }
-            return ShipmentResult.accepted(
-                    "trera-" + request.shipmentId(),
-                    quote.freightCostUc(),
-                    quote.estimatedTransitTicks()
-            );
+            return ShipmentResult.rejected("status.mnera.logistics.undeliverable");
         }
     }
 }

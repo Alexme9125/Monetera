@@ -53,6 +53,15 @@ public final class LogisticsProviderRegistry {
         providers.put(id, provider);
     }
 
+    /** Installs a discovery-only fallback without displacing the actual carrier. */
+    public void registerFallback(LogisticsProvider provider) {
+        String id = normalize(Objects.requireNonNull(provider).providerId());
+        if (id.isEmpty()) {
+            throw new IllegalArgumentException("providerId must not be blank");
+        }
+        providers.putIfAbsent(id, provider);
+    }
+
     /**
      * Unregisters a provider by ID.
      *

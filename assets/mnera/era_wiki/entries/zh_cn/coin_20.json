@@ -76,19 +76,19 @@
               "工业铸币机",
               "1× 金锭 (#ingots/gold)",
               "1 枚 (20 UC)",
-              "800 EU (8 EU/t)，100 tick (5.0 秒)"
+              "3,200 FE (32 FE/t)，100 tick (5.0 秒)"
             ],
             [
               "工业铸币机",
               "1× 银锭 (#ingots/silver) 或 1× 钢锭 (#ingots/steel)",
               "1 枚 (20 UC)",
-              "800 EU (8 EU/t)，100 tick (5.0 秒)"
+              "3,200 FE (32 FE/t)，100 tick (5.0 秒)"
             ],
             [
               "工业铸币机（需机电纪元）",
               "1× 精炼铁锭 (mhera:refined_iron_ingot)",
               "1 枚 (20 UC)",
-              "800 EU (8 EU/t)，100 tick (5.0 秒)"
+              "3,200 FE (32 FE/t)，100 tick (5.0 秒)"
             ]
           ]
         },

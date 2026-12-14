@@ -29,28 +29,28 @@ side="BOTH"
 [[dependencies.mnera]]
 modId="mhera"
 type="optional"
-versionRange="[3.1.0,)"
+versionRange="[4.0.0,5.0.0)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.mnera]]
 modId="ecera"
 type="optional"
-versionRange="[0,)"
+versionRange="[4.0.0,5.0.0)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.mnera]]
 modId="trera"
 type="optional"
-versionRange="[2.0.0,)"
+versionRange="[4.0.0,5.0.0)"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.mnera]]
 modId="cvera"
 type="optional"
-versionRange="[0,)"
+versionRange="[4.0.0,5.0.0)"
 ordering="AFTER"
 side="BOTH"
 
@@ -85,6 +85,6 @@ side="BOTH"
 [[dependencies.mnera]]
 modId="wikiera"
 type="optional"
-versionRange="[0,)"
+versionRange="[4.0.0,5.0.0)"
 ordering="AFTER"
 side="CLIENT"

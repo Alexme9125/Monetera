@@ -405,12 +405,12 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
             }
         }
 
-        // Right Power Column: Machinera lit bolt (348,0,10x14) + segmented EU fill (332,0,12x26)
-        int eu = menu.storedEu();
-        int maxEu = menu.maxEu();
-        if (eu > 0 && maxEu > 0) {
+        // Right Power Column: Machinera lit bolt (348,0,10x14) + segmented FE fill (332,0,12x26)
+        int fe = menu.storedFe();
+        int maxFe = menu.maxFe();
+        if (fe > 0 && maxFe > 0) {
             canvas.blit(GUI_TEX, 304, 50, 348, 0, 10, 14, TEX_W, TEX_H);
-            int filledH = Math.max(1, Math.min(26, (int) Math.round(26.0 * eu / (double) maxEu)));
+            int filledH = Math.max(1, Math.min(26, (int) Math.round(26.0 * fe / (double) maxFe)));
             int off = 26 - filledH;
             canvas.blit(GUI_TEX, 303, 67 + off, 332, off, 12, filledH, TEX_W, TEX_H);
         }
@@ -483,10 +483,10 @@ public final class AtmMachineScreen extends MneraScreenBase<AtmMachineMenu> {
             return;
         }
         if (px >= 302 && px < 316 && py >= 50 && py < 94) {
-            int eu = menu.storedEu();
-            int maxEu = menu.maxEu();
+            int fe = menu.storedFe();
+            int maxFe = menu.maxFe();
             canvas.drawTooltip(
-                    List.of(Component.translatable("gui.mnera.energy.eu_fe", eu, maxEu, TriModePowerMath.euToFe(eu))),
+                    List.of(Component.translatable("gui.mnera.energy.fe", fe, maxFe)),
                     mouseX,
                     mouseY
             );

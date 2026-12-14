@@ -456,8 +456,8 @@ final class MneraLiveClientDriver {
                     return;
                 }
                 qa.check("client.mint_gui_opened_electric_with_battery",
-                        menu.getStoredEu() > 0 && menu.isBatteryDischarging() && menu.slots.size() == 45,
-                        "storedEu=" + menu.getStoredEu() + "/" + menu.getMaxEu()
+                        menu.getStoredFe() > 0 && menu.isBatteryDischarging() && menu.slots.size() == 45,
+                        "storedFe=" + menu.getStoredFe() + "/" + menu.getMaxFe()
                                 + ", batteryDischarging=" + menu.isBatteryDischarging()
                                 + ", progress=" + menu.getProgress() + "/" + menu.getMaxProgress()
                                 + ", slots=" + menu.slots.size());
@@ -793,8 +793,8 @@ final class MneraLiveClientDriver {
                 }
                 S2CTerminalSyncPacket sync = menu.getLatestSync();
                 qa.check("client.terminal_gui_bound_and_synced",
-                        !sync.boundVillages.isEmpty() && sync.selectedVillage != null && sync.batteryEu > 0,
-                        "bound=" + sync.boundVillages.size() + ", batteryEu=" + sync.batteryEu
+                        !sync.boundVillages.isEmpty() && sync.selectedVillage != null && sync.batteryFe > 0,
+                        "bound=" + sync.boundVillages.size() + ", batteryFe=" + sync.batteryFe
                                 + ", village=" + (sync.selectedVillage == null ? "null" : sync.selectedVillage.villageName));
                 // Sub-tab 0 (Orders) is active by default — capture it!
                 mc.getToasts().clear();

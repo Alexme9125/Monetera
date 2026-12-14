@@ -103,11 +103,11 @@ final class AuditFixesRegressionTest {
         TriModePowerMath.MintUpgradeStats stats = TriModePowerMath.computeMintUpgradeStats(64, 32, 256);
         assertEquals(TriModePowerMath.MAX_OVERCLOCKER_UPGRADES, stats.overclockerCount());
         assertEquals(TriModePowerMath.MAX_ENERGY_STORAGE_UPGRADES, stats.energyStorageCount());
-        assertTrue(stats.maxCapacityEu() > 0);
-        assertEquals(Long.MAX_VALUE, TriModePowerMath.euToFe(Long.MAX_VALUE));
+        assertTrue(stats.maxCapacityFe() > 0);
+        assertEquals(32_768, stats.maxInputFePerTick());
 
-        int totalEu = TriModePowerMath.effectiveMintTotalEu(1000, 80, 64);
-        assertTrue(totalEu > 0, "effectiveMintTotalEu must not overflow or wrap negative");
+        long totalFe = TriModePowerMath.effectiveMintTotalFe(1000, 80, 64);
+        assertTrue(totalFe > 0, "effectiveMintTotalFe must not overflow or wrap negative");
     }
 
     @Test

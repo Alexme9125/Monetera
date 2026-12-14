@@ -1,5 +1,7 @@
 package com.monetera.mnera.item;
 
+import com.monetera.mnera.MneraRegistries;
+
 import com.monetera.mnera.blockentity.CooperationHubBlockEntity;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.menu.CommTerminalMenu;
@@ -31,13 +33,17 @@ import net.minecraft.world.level.Level;
 
 /**
  * Commerce Communication Terminal ({@code mnera:comm_terminal}):
- * rechargeable electric handheld (20,000 EU / 80,000 FE) that binds up to 16 villages
+ * rechargeable electric handheld (80,000 FE) that binds up to 16 villages
  * and provides remote banking, trade, CPI analytics, and upgrade/expansion control across
  * unloaded chunks.
  */
 public final class CommTerminalItem extends CommTerminalItemBase {
+    // Carried on the stack so ItemAccess exchanges roll the budget back with the FE balance.
+    private static final String INPUT_TICK = "mnera_input_tick";
+    private static final String INPUT_USED = "mnera_input_fe";
+    private static final long SESSION = java.util.concurrent.ThreadLocalRandom.current().nextLong();
 
-    private static final String KEY_ENERGY_EU = "energy_eu";
+
     private static final String KEY_BOUND_LIST = "bound_villages";
     private static final String KEY_UUID = "id";
     private static final String KEY_NAME = "name";
@@ -47,60 +53,77 @@ public final class CommTerminalItem extends CommTerminalItemBase {
         super(properties.stacksTo(1), List.of());
     }
 
-    /** Returns stored energy in canonical EU ({@code 0..20000}). */
-    public static int getEnergyEu(ItemStack stack) {
+    /** Returns stored energy in canonical FE ({@code 0..80000}). */
+    public static int getEnergyFe(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return 0;
         }
-        CompoundTag tag = MneraNbt.copyStackTag(stack);
-        return Mth.clamp(MneraNbt.getInt(tag, KEY_ENERGY_EU, 0), 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        long raw = stack.getOrDefault(MneraRegistries.FE.get(), 0L);
+        return (int) Math.max(0L, Math.min(raw, TriModePowerMath.TERMINAL_MAX_CAPACITY_FE));
     }
 
-    /** Writes stored energy in canonical EU (clamped to {@code 0..20000}). */
-    public static void setEnergyEu(ItemStack stack, int energyEu) {
-        int clamped = Mth.clamp(energyEu, 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
-        MneraNbt.updateStackTag(stack, tag -> tag.putInt(KEY_ENERGY_EU, clamped));
+    /** Writes stored energy in canonical FE (clamped to {@code 0..80000}). */
+    public static void setEnergyFe(ItemStack stack, int energyFe) {
+        int clamped = Mth.clamp(energyFe, 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_FE);
+        stack.set(MneraRegistries.FE.get(), (long) clamped);
         MneraNative.syncTerminalChargeVisual(stack, clamped > 0);
     }
 
-    /** Charges this terminal by up to {@code offeredEu} EU, returning the accepted EU amount. */
-    public static int chargeEu(ItemStack stack, int offeredEu) {
-        if (stack == null || stack.isEmpty() || offeredEu <= 0) {
+    /** Charges this terminal by up to {@code offeredFe} FE, returning the accepted FE amount. */
+    public static int chargeFe(ItemStack stack, int offeredFe) {
+        return receiveFe(stack, offeredFe, false);
+    }
+
+    /** Shares this stack's tick limit between machine charging and the platform capability. */
+    public static int receiveFe(ItemStack stack, int offeredFe, boolean simulate) {
+        if (stack == null || stack.getCount() != 1 || !(stack.getItem() instanceof CommTerminalItem) || offeredFe <= 0) {
             return 0;
         }
-        int current = getEnergyEu(stack);
-        int space = Math.max(0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU - current);
-        int accepted = Math.min(space, Math.min(offeredEu, TriModePowerMath.TERMINAL_CHARGE_RATE_EU_PER_TICK));
-        if (accepted > 0) {
-            setEnergyEu(stack, current + accepted);
+        var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null && !simulate) {
+            return 0;
+        }
+        long now = server == null ? 0L : SESSION + server.getTickCount();
+        int stored = getEnergyFe(stack);
+        int rate = TriModePowerMath.TERMINAL_CHARGE_RATE_FE_PER_TICK;
+        CompoundTag tag = MneraNbt.copyStackTag(stack);
+        int used = MneraNbt.getLong(tag, INPUT_TICK, Long.MIN_VALUE) == now
+                ? Math.max(0, MneraNbt.getInt(tag, INPUT_USED, 0)) : 0;
+        int accepted = (int) Math.min(offeredFe, Math.min(Math.max(0, rate - used), TriModePowerMath.TERMINAL_MAX_CAPACITY_FE - stored));
+        if (accepted > 0 && !simulate) {
+            setEnergyFe(stack, stored + accepted);
+            MneraNbt.updateStackTag(stack, data -> {
+                data.putLong(INPUT_TICK, now);
+                data.putInt(INPUT_USED, used + accepted);
+            });
         }
         return accepted;
     }
 
-    /** Consumes {@code action}'s EU cost if sufficient energy is present (free in Creative mode). */
-    public static boolean consumeActionEu(ItemStack stack, Player player, TriModePowerMath.TerminalAction action) {
+    /** Consumes {@code action}'s FE cost if sufficient energy is present (free in Creative mode). */
+    public static boolean consumeActionFe(ItemStack stack, Player player, TriModePowerMath.TerminalAction action) {
         if (player != null && player.isCreative()) {
             return true;
         }
-        int current = getEnergyEu(stack);
+        int current = getEnergyFe(stack);
         long remaining = TriModePowerMath.consumeTerminalAction(current, action);
         if (remaining < 0L) {
             return false;
         }
-        setEnergyEu(stack, (int) remaining);
+        setEnergyFe(stack, (int) remaining);
         return true;
     }
 
-    /** Consumes an explicit EU cost (e.g. from a {@link com.monetera.mnera.api.service.CommercialServiceModule}). */
-    public static boolean consumeCustomEu(ItemStack stack, Player player, int costEu) {
-        if (costEu <= 0 || (player != null && player.isCreative())) {
+    /** Consumes an explicit FE cost (e.g. from a {@link com.monetera.mnera.api.service.CommercialServiceModule}). */
+    public static boolean consumeCustomFe(ItemStack stack, Player player, int costFe) {
+        if (costFe <= 0 || (player != null && player.isCreative())) {
             return true;
         }
-        int current = getEnergyEu(stack);
-        if (current < costEu) {
+        int current = getEnergyFe(stack);
+        if (current < costFe) {
             return false;
         }
-        setEnergyEu(stack, current - costEu);
+        setEnergyFe(stack, current - costFe);
         return true;
     }
 
@@ -286,7 +309,7 @@ public final class CommTerminalItem extends CommTerminalItemBase {
         if (!(player instanceof ServerPlayer serverPlayer) || !(level instanceof ServerLevel serverLevel)) {
             return false;
         }
-        if (!consumeActionEu(stack, player, TriModePowerMath.TerminalAction.OPEN_REMOTE_UI)) {
+        if (!consumeActionFe(stack, player, TriModePowerMath.TerminalAction.OPEN_REMOTE_UI)) {
             MneraNative.sendActionBar(
                     player,
                     Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED)
@@ -312,13 +335,13 @@ public final class CommTerminalItem extends CommTerminalItemBase {
 
     @Override
     public int getBarWidth(ItemStack stack) {
-        int eu = getEnergyEu(stack);
-        return Math.round(13.0F * eu / (float) TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        int fe = getEnergyFe(stack);
+        return Math.round(13.0F * fe / (float) TriModePowerMath.TERMINAL_MAX_CAPACITY_FE);
     }
 
     @Override
     public int getBarColor(ItemStack stack) {
-        float ratio = getEnergyEu(stack) / (float) TriModePowerMath.TERMINAL_MAX_CAPACITY_EU;
+        float ratio = getEnergyFe(stack) / (float) TriModePowerMath.TERMINAL_MAX_CAPACITY_FE;
         if (ratio <= 0.15F) {
             return 0xE03B3B;
         }
@@ -330,14 +353,14 @@ public final class CommTerminalItem extends CommTerminalItemBase {
 
     @Override
     protected void addDynamicTooltips(ItemStack stack, Consumer<Component> adder) {
-        int eu = getEnergyEu(stack);
-        int maxEu = TriModePowerMath.TERMINAL_MAX_CAPACITY_EU;
-        adder.accept(Component.translatable("tooltip.mnera.comm_terminal.energy", eu, maxEu)
-                .withStyle(eu > 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
+        int fe = getEnergyFe(stack);
+        int maxFe = TriModePowerMath.TERMINAL_MAX_CAPACITY_FE;
+        adder.accept(Component.translatable("tooltip.mnera.comm_terminal.energy", fe, maxFe)
+                .withStyle(fe > 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
         int boundCount = getBoundVillages(stack).size();
         adder.accept(Component.translatable("tooltip.mnera.comm_terminal.bound", boundCount)
                 .withStyle(ChatFormatting.YELLOW));
-        if (eu < TriModePowerMath.TERMINAL_COST_OPEN_EU) {
+        if (fe < TriModePowerMath.TERMINAL_COST_OPEN_FE) {
             adder.accept(Component.translatable("tooltip.mnera.comm_terminal.low_power")
                     .withStyle(ChatFormatting.RED));
         }

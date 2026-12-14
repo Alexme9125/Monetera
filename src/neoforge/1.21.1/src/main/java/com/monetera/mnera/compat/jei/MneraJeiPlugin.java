@@ -194,7 +194,7 @@ public final class MneraJeiPlugin implements IModPlugin {
             Font font = Minecraft.getInstance().font;
             Component powerLine = recipe.primitive()
                     ? Component.translatable("jei.mnera.primitive_minting.fuel_only")
-                    : Component.translatable("jei.mnera.minting.eu", recipe.recipe().energyEu());
+                    : Component.translatable("jei.mnera.minting.fe", recipe.recipe().energyFe());
             Component timeLine = Component.translatable(
                     "jei.mnera.minting.ticks",
                     recipe.effectiveTicks(),

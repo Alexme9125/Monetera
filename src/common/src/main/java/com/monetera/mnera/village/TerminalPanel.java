@@ -42,8 +42,8 @@ public final class TerminalPanel {
     static final int BLUE = 0xFFA9D5EE, GOLD = 0xFFFFD579, ICE = 0xFFE2F3FF, CYAN = 0xFF62ECFF;
     static final int GREEN = 0xFF7EF6B8, RED = 0xFFFF9B7D, MUTED = 0xFF88A6BD;
     static final int INK = 0xFF0A1927, BORDER = 0xFF284D6C, PALE = 0xFF10334A;
-    private static final int UPGRADE = TriModePowerMath.TERMINAL_COST_UPGRADE_OR_EXPANSION_EU;
-    private static final int TRADE = TriModePowerMath.TERMINAL_COST_TRADE_EU;
+    private static final int UPGRADE = TriModePowerMath.TERMINAL_COST_UPGRADE_OR_EXPANSION_FE;
+    private static final int TRADE = TriModePowerMath.TERMINAL_COST_TRADE_FE;
     private static final int[] QUANTITIES = {1, 8, 16, 64, 9999};
     private static final String[] TABS = {"orders", "stock", "cpi", "growth", "services"};
     private static final String[] GROWTH = {HUB + "tab.expansion", HUB + "tab.aid", "gui.mnera.industry.tab"};
@@ -105,8 +105,8 @@ public final class TerminalPanel {
         String previous = selected;
         selected = value(snapshot, "selectedId");
         this.creative = creative;
-        energy = number(snapshot, "energyEu");
-        maxEnergy = Math.max(1, JsonLite.getInt(snapshot, "maxEu", TriModePowerMath.TERMINAL_MAX_CAPACITY_EU));
+        energy = number(snapshot, "energyFe");
+        maxEnergy = Math.max(1, JsonLite.getInt(snapshot, "maxFe", TriModePowerMath.TERMINAL_MAX_CAPACITY_FE));
         var oldVillages = villages;
         villages = list(snapshot, "boundVillages");
         var next = JsonLite.asObject(snapshot.get("selectedVillage"));
@@ -255,7 +255,7 @@ public final class TerminalPanel {
         int titleW = w >= 430 ? 168 : 128;
         d.text(title, 26, 8, titleW, 1F, ICE);
         int topX = 32 + titleW;
-        String status = feedback.isBlank() ? energy + " / " + maxEnergy + " EU" : feedback;
+        String status = feedback.isBlank() ? energy + " / " + maxEnergy + " FE" : feedback;
         d.text(status, topX, 8, w - topX - 75, 1F, feedback.isBlank() ? BLUE : GOLD);
         if (!feedback.isBlank()) tip(new Box(topX, 5, w - topX - 74, 14), feedback);
         if (energy > 0) atlas.blit(w - 69, 7, 0, energy * 5 < maxEnergy ? 228 : 216,

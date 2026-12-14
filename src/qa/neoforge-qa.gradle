@@ -8,8 +8,7 @@ def mheraDepJar = rootProject.file(".mhera-deps/mhera-neoforge-${minecraftVersio
 def treraCandidates = [
         providers.gradleProperty('treraJar').orNull ? file(providers.gradleProperty('treraJar').get()) : null,
         rootProject.file("../Transitera/src/neoforge/${minecraftVersion}/build/libs/trera-neoforge-${minecraftVersion}-${mheraVersionProp}.jar"),
-        rootProject.file(".mhera-deps/trera-neoforge-${minecraftVersion}-2.0.1.jar"),
-        rootProject.file("../Transitera/src/neoforge/${minecraftVersion}/build/libs/trera-neoforge-${minecraftVersion}-2.0.1.jar")
+        rootProject.file(".mhera-deps/trera-neoforge-${minecraftVersion}-${mheraVersionProp}.jar")
 ].findAll { it != null }
 def treraDepJar = treraCandidates.find { it.isFile() } ?: treraCandidates.last()
 

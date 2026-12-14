@@ -73,13 +73,13 @@
               "Industrial Minting Machine",
               "1x Netherite Scrap + 2x Gold Ingot (#ingots/gold)",
               "1 coin (500 UC)",
-              "4,000 EU (20 EU/t), 200 ticks (10.0s)"
+              "16,000 FE (80 FE/t), 200 ticks (10.0s)"
             ],
             [
               "Industrial Minting Machine",
               "1x Netherite Ingot (#ingots/netherite)",
               "2 coins (1,000 UC)",
-              "4,000 EU (20 EU/t), 200 ticks (10.0s)"
+              "16,000 FE (80 FE/t), 200 ticks (10.0s)"
             ]
           ]
         },
@@ -118,8 +118,8 @@
         {
           "type": "bullets",
           "items": [
-            "Crafting 1 Netherite Ingot normally consumes 4 Netherite Scraps and 4 Gold Ingots: pressing each Netherite Scrap with 2 Gold Ingots yields 500 UC per scrap (2,000 UC across 4 scraps for 16,000 EU), whereas pressing an existing Netherite Ingot yields 2x 500 UC coins (1,000 UC) in a single 4,000 EU cycle.",
-            "At 20 EU/t base draw, installing 2 or more Overclocker Upgrades pushes active draw above the base input rate of 32 EU/t (52 EU/t at 2 overclockers), so pair overclocking with Transformer Upgrades for continuous pressing."
+            "Crafting 1 Netherite Ingot normally consumes 4 Netherite Scraps and 4 Gold Ingots: pressing each Netherite Scrap with 2 Gold Ingots yields 500 UC per scrap (2,000 UC across 4 scraps for 64,000 FE), whereas pressing an existing Netherite Ingot yields 2x 500 UC coins (1,000 UC) in a single 16,000 FE cycle.",
+            "At 80 FE/t base draw, installing 2 or more Overclocker Upgrades pushes active draw above the base input rate of 205 FE/t at 2 overclockers), so pair overclocking with I/O Upgrades for continuous pressing."
           ]
         }
       ]

@@ -187,7 +187,7 @@ final class TerminalPanelTest {
         var aid = Map.of("canCancel", true, "status", "BLOCKED", "professionId", "mnera:lighting");
         village.put("aidProjects", List.of(aid, aid, aid));
         village.put("maxAidQueue", 3);
-        return Map.of("boundVillages", villages, "selectedVillage", village, "selectedId", "v0", "energyEu", 12000);
+        return Map.of("boundVillages", villages, "selectedVillage", village, "selectedId", "v0", "energyFe", 12000);
     }
 
     private static final class Client implements TerminalPanel.Host, IndustryPanel.Display {

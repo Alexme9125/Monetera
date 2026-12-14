@@ -76,13 +76,13 @@
               "工业铸币机",
               "2× 铁锭（槽位 0 与槽位 1 各放 1 枚）",
               "1 枚 (10 UC)",
-              "600 EU (6 EU/t)，100 tick (5.0 秒)"
+              "2,400 FE (24 FE/t)，100 tick (5.0 秒)"
             ],
             [
               "工业铸币机",
               "1× 青铜锭 (#ingots/bronze)",
               "1 枚 (10 UC)",
-              "600 EU (6 EU/t)，100 tick (5.0 秒)"
+              "2,400 FE (24 FE/t)，100 tick (5.0 秒)"
             ]
           ]
         },
@@ -122,7 +122,7 @@
           "type": "bullets",
           "items": [
             "使用纯铁锭压铸 10x 硬币时，需将铁锭分别放入槽位 0 与槽位 1（只在一个槽位放入铁锭会匹配单铁锭的 §<link;mnera:coin_5#overview;5x 配方>）。",
-            "在 §<link;mnera:mint_machine#overview;工业铸币机> 中使用单枚青铜锭压铸比单枚铁锭路线节省了槽位拆分，单次能耗为 600 EU；同样可在 §<link;mnera:atm_machine#overview;工业ATM机> 自由存取互换。"
+            "在 §<link;mnera:mint_machine#overview;工业铸币机> 中使用单枚青铜锭压铸比单枚铁锭路线节省了槽位拆分，单次能耗为 2,400 FE；同样可在 §<link;mnera:atm_machine#overview;工业ATM机> 自由存取互换。"
           ]
         }
       ]

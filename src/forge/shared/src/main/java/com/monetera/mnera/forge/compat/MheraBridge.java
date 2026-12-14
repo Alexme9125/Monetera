@@ -11,7 +11,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.fml.ModList;
 
@@ -33,10 +32,7 @@ public final class MheraBridge {
         return ModList.get().isLoaded(MOD_ID);
     }
 
-    /**
-     * Registers Machinera 3.0.0 native integration hooks (Comm Terminal {@code EuItems} adapter and
-     * dynamic coin-cutting recipe filters) during {@code FMLCommonSetupEvent}. Zero Mixins.
-     */
+    /** Registers the optional Machinera recipe filters. */
     public static void initCommonSetup() {
         if (isLoaded()) {
             MheraLoadedBridge.initCommonSetup();
@@ -51,15 +47,6 @@ public final class MheraBridge {
         if (isLoaded()) {
             MheraLoadedBridge.invalidateWorkshopRecipeCache();
         }
-    }
-
-    /**
-     * Returns {@code true} if Machinera is loaded and {@code be} implements Machinera's
-     * {@code EuBuffer} (used by probe/HUD helpers to avoid duplicate EU lines alongside
-     * Machinera's built-in {@code MheraProbeData}).
-     */
-    public static boolean isEuBuffer(BlockEntity be) {
-        return isLoaded() && be != null && MheraLoadedBridge.isEuBuffer(be);
     }
 
     /** Instantiates the Minting Machine block (with Machinera {@code WrenchTarget} when loaded). */
@@ -78,63 +65,14 @@ public final class MheraBridge {
         return new AtmMachineBlock();
     }
 
-    /** Instantiates the Minting Machine BE (with Machinera {@code WorldPowerPort}/{@code EuBuffer} when loaded). */
+    /** Creates the native FE mint. */
     public static MintMachineBlockEntity createMintBlockEntity(BlockPos pos, BlockState state) {
-        if (isLoaded()) {
-            return MheraLoadedBridge.createMintBlockEntity(pos, state);
-        }
         return new MintMachineBlockEntity(pos, state);
     }
 
-    /** Instantiates the ATM BE (with Machinera {@code WorldPowerPort}/{@code EuBuffer} when loaded). */
+    /** Creates the native FE ATM. */
     public static AtmMachineBlockEntity createAtmBlockEntity(BlockPos pos, BlockState state) {
-        if (isLoaded()) {
-            return MheraLoadedBridge.createAtmBlockEntity(pos, state);
-        }
         return new AtmMachineBlockEntity(pos, state);
-    }
-
-    /** Connects an EU-capable BlockEntity to the Machinera energy grid when loaded. */
-    public static void connectPower(BlockEntity be) {
-        if (isLoaded() && be != null) {
-            MheraLoadedBridge.connectPower(be);
-        }
-    }
-
-    /** Disconnects an EU-capable BlockEntity from the Machinera energy grid when loaded. */
-    public static void disconnectPower(BlockEntity be) {
-        if (isLoaded() && be != null) {
-            MheraLoadedBridge.disconnectPower(be);
-        }
-    }
-
-    /** Checks whether {@code stack} is a Machinera dischargeable battery at or below {@code tier}. */
-    public static boolean canDischargeBattery(ItemStack stack, int tier) {
-        if (!isLoaded() || stack.isEmpty()) {
-            return false;
-        }
-        return MheraLoadedBridge.canDischargeBattery(stack, tier);
-    }
-
-    /** Discharges up to {@code neededEu} from a Machinera battery stack, returning actual EU drawn. */
-    public static double dischargeBattery(ItemStack stack, double neededEu, int tier) {
-        if (!isLoaded() || stack.isEmpty() || neededEu <= 0.0) {
-            return 0.0;
-        }
-        return MheraLoadedBridge.dischargeBattery(stack, neededEu, tier);
-    }
-
-    /**
-     * Discharges a Machinera battery stack given the machine's full remaining buffer space and
-     * capacity (required by disposable batteries like {@code mhera:single_use_battery} which only
-     * discharge when {@code freeSpaceEu >= 1200}; rechargeable batteries clamp to their own
-     * transfer rate internally).
-     */
-    public static double dischargeBattery(ItemStack stack, double freeSpaceEu, double maxCapacityEu, int tier) {
-        if (!isLoaded() || stack.isEmpty() || freeSpaceEu <= 0.0) {
-            return 0.0;
-        }
-        return MheraLoadedBridge.dischargeBattery(stack, freeSpaceEu, maxCapacityEu, tier);
     }
 
     /** Resolves configured faces on a Machinera ejector/pulling upgrade stack (or all faces if absent). */

@@ -108,11 +108,11 @@ public final class MintMachineMenu extends AbstractContainerMenu {
         return pos;
     }
 
-    public int storedEu() {
+    public int storedFe() {
         return (data.get(0) & 0xFFFF) | ((data.get(8) & 0xFFFF) << 16);
     }
 
-    public int maxEu() {
+    public int maxFe() {
         int raw = (data.get(1) & 0xFFFF) | ((data.get(9) & 0xFFFF) << 16);
         return Math.max(1, raw);
     }
@@ -137,12 +137,8 @@ public final class MintMachineMenu extends AbstractContainerMenu {
         return Math.max(1, data.get(5));
     }
 
-    public int powerTier() {
-        return Math.max(1, data.get(6));
-    }
-
-    public int maxInputEuPerTick() {
-        return Math.max(32, data.get(7));
+    public int maxInputFePerTick() {
+        return Math.max(128, data.get(7) & 0xFFFF);
     }
 
     @Override

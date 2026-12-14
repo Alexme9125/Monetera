@@ -4,11 +4,11 @@
 
 ![Monetera (经贸纪元) project cover](assets/brand/cover.jpg)
 
-> 3.9.9 is the final 3.x release of the Era mods. Future versions will overhaul the power system.
+> `main` tracks 4.x. `Legacy` retains 3.9.9. Keep the original world intact and migrate a copy offline on the same Minecraft version and loader. A 4.x world cannot be downgraded.
 
 Monetera (`mnera`) is a Minecraft mod built around currency minting, personal and company banking, village trade hubs, dynamic macro prices, and automated village expansion. It runs standalone in plain Vanilla Minecraft with no required dependencies.
 
-If you also install [Machinera (`mhera`)](https://github.com/spectrum527/Machinera) or [Transitera (`trera`)](https://github.com/spectrum527/Transitera), optional integration activates automatically: the Industrial Minting Machine connects directly to EU cables and accepts Machinera upgrades, `1x` coins unify onto `mhera:coin`, Machinera alloys, iridium shards, and crops enter village trade, and the Cooperation Hub supports Transitera chunk loading and automated cargo routes.
+If you also install [Machinera (`mhera`)](https://github.com/spectrum527/Machinera) or [Transitera (`trera`)](https://github.com/spectrum527/Transitera), optional integration activates automatically: the Industrial Minting Machine connects directly to FE cables and accepts Machinera upgrades, `1x` coins unify onto `mhera:coin`, Machinera alloys, iridium shards, and crops enter village trade, and the Cooperation Hub supports Transitera chunk loading and automated cargo routes.
 
 ## Gallery
 
@@ -35,9 +35,13 @@ Click an image to view it at full size.
 
 Pick the JAR that matches your Minecraft version and mod loader, then drop it into your instance's `mods/` folder. Multiplayer requires the mod on both client and server.
 
+### Legacy · 3.9.9 archive
+
+The release notes, checksums and files below are for `Legacy` only. Use matching 4.x builds on the main branch.
+
 [v3.9.9 Release Notes](https://github.com/Alexme9125/Monetera/releases/tag/v3.9.9) · [SHA-256 Checksums](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/SHA256SUMS.txt) · [Addon Integration Guide](docs/ADDON_INTEGRATION.md) · [Live Server & Client-Server Field Test Report](docs/FIELD_TEST_REPORT.md) · [Design Specification](docs/DESIGN.md)
 
-| Minecraft | Loader | Java | Download |
+| Minecraft | Loader | Java | Legacy 3.9.9 |
 | --- | --- | ---: | --- |
 | 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-forge-1.19.2-3.9.9.jar) |
 | 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-forge-1.20.1-3.9.9.jar) |
@@ -45,11 +49,11 @@ Pick the JAR that matches your Minecraft version and mod loader, then drop it in
 | 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-neoforge-26.1.2-3.9.9.jar) |
 | 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-neoforge-26.2-3.9.9.jar) |
 
-> **v3.9.9 Commercial Extensibility & Zero-Mixin Release**: Built around a five-layer commercial extensibility core (conserved ledger, dual-phase event bus, composable pricing pipeline & macro market events, declarative ATM/Terminal financial service panels, and open logistics/peripheral SPIs) with 100% zero-Mixin, zero-private-reflection integration against **Machinera (`mhera` v3.9.9+)**, native JEI / Jade / EMI / WTHIT / TOP & Wikiera SPI support, and full standalone playability.
+### Optional 4.x integrations
 
 Monetera detects optional companion mods at startup and ignores any you do not install.
 
-- Era ecosystem companions: [Machinera (`mhera` v3.9.9+)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/spectrum527/Advera), [Transitera (`trera`)](https://github.com/spectrum527/Transitera), [Cultivera (`cvera`)](https://github.com/spectrum527/Cultivera), [Wikiera (`wikiera`)](https://github.com/spectrum527/Wikiera)
+- Era ecosystem companions: [Machinera (`mhera` 4.x)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/spectrum527/Advera), [Transitera (`trera`)](https://github.com/spectrum527/Transitera), [Cultivera (`cvera`)](https://github.com/spectrum527/Cultivera), [Wikiera (`wikiera`)](https://github.com/spectrum527/Wikiera)
 - Seasons and farming: Serene Seasons, Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery
 - HUD and recipe viewers: The One Probe, Jade, WTHIT, JEI, EMI
 
@@ -68,7 +72,7 @@ Once you have power generation, upgrade the Primitive Minting Machine into an In
 - With Machinera installed, the crafting recipe switches to Machinera parts (`mhera:machine`, `mhera:circuit`, `mhera:electric_motor`, and `mhera:iron_plate` around your Primitive Minting Machine).
 - Without Machinera, the crafting recipe switches to iron blocks, redstone blocks, a diamond, gold ingots, and pistons around your Primitive Minting Machine, ready for FE tech mods.
 
-The Industrial Minting Machine is strictly electric and does not burn coal. It accepts Machinera EU cables (`16,000 EU` base buffer, LV `32 EU/t`), standard Forge/NeoForge FE (`1 EU = 4 FE`), and rechargeable or single-use Machinera/FE batteries in Slot 3. It runs at full `1.0x` speed, mints every denomination from `1x` to `1000x` along with Machinera and tagged `#c:ingots/*` or `#forge:ingots/*` alloys, accepts four Machinera upgrades (Overclocker, Transformer, Energy Storage, Ejector, Pulling), and charges a Comm Terminal in Slot 4.
+The Industrial Minting Machine stores 64,000 FE and accepts 128 FE/t. Slot 3 accepts single-use batteries and FE items that allow extraction. Slot 4 uses surplus power to charge a Commerce Comm Terminal. Each I/O Upgrade quadruples the input limit, up to four upgrades. Each Energy Storage Upgrade adds 40,000 FE. The Primitive Minting Machine still burns fuel.
 
 When Machinera is installed, both minting machines and the ATM output `mhera:coin` as the standard `1x` coin, while still accepting `mnera:coin_1` at 1:1. Machinera's Metal Former cutting recipe from iron casing to `mhera:coin` is disabled by default (configurable in `config/mnera/general.json`) so all newly minted money is counted in the world's money supply.
 
@@ -78,7 +82,7 @@ Craft an Industrial ATM (`mnera:atm_machine`) from iron ingots, glass panes, gol
 
 Every player gets a personal bank account automatically. On multiplayer servers, you can also create a named company account, generate an invite code for teammates, switch your active settlement account between personal and company, send 1:1 transfers to players or companies, and inspect the last `32` transactions.
 
-Next, craft a handheld Commerce Comm Terminal (`mnera:comm_terminal`, capacity `20,000 EU` or `80,000 FE`). Recharge it in the ATM's right-side charging slot. Because the ATM accepts EU, FE, and coal or redstone fuel as a fallback, standalone Vanilla players can always recharge their terminal. With Machinera installed, the terminal also charges inside storage units and charge pads of any tier.
+The Commerce Comm Terminal (`mnera:comm_terminal`) stores 80,000 FE and accepts up to 512 FE/t. The Industrial ATM stores 64,000 FE and accepts 128 FE/t. Put the terminal in its charging slot. Coal and redstone can power an ATM off the grid. Opening the remote interface costs 80 FE.
 
 ### Negotiate with a village mayor
 
@@ -109,7 +113,7 @@ The Hub's `1,000`-slot paginated warehouse (with search) is divided into two sep
 
 Turn on Auto-Fulfill for any buy or expansion order and the Hub checks the Inbound zone every `40` ticks, consuming delivered items and paying your active bank account automatically.
 
-To manage villages from anywhere, sneak and right-click a Hub with a charged Comm Terminal to bind it (up to `16` villages per terminal). Right-click the terminal in the air to switch villages, check stock counts, run bank-settled trades (`50 EU` per trade), toggle Auto-Fulfill, read the CPI chart, or trigger upgrades and expansions (`100 EU`). Remote banking and order timers run virtually even when the village chunk is unloaded. If you also want pipes or Transitera boats and drones to keep moving cargo while you are away, place `trera:chunk_loading_upgrade` in one of the Hub's two upgrade slots to keep a `3x3` chunk area loaded.
+To manage villages from anywhere, sneak and right-click a Hub with a charged Comm Terminal to bind it (up to `16` villages per terminal). Right-click the terminal in the air to switch villages, check stock counts, run bank-settled trades (`200 FE` per trade), toggle Auto-Fulfill, read the CPI chart, or trigger upgrades and expansions (`400 FE`). Remote banking and order timers run virtually even when the village chunk is unloaded. If you also want pipes or Transitera boats and drones to keep moving cargo while you are away, place `trera:chunk_loading_upgrade` in one of the Hub's two upgrade slots to keep a `3x3` chunk area loaded.
 
 ### Village levels, inflation, seasons, and expansion
 
@@ -135,13 +139,13 @@ The Mayor shows the village’s permanent specialty before signing. Each village
 - Set a payroll reserve under **Growth → Industry**. The default is zero. All villages paid by the same bank account share the reserve. Renewals pause before a debit would breach it and resume once funded. The panel shows estimated daily payroll and remaining days.
 - Hired output stacks by origin. Selling it to any village draws on the remaining wages paid for that product at its source. Only sales to players and confirmed aid receipts can fund additional profit. Tax, stipends and public purchases cannot.
 
-Choose **Net** on the Hub or terminal to match one delivery from inbound storage against up to 16 purchases. Check the totals and confirm a single bank transfer for the difference. An even exchange needs no cash. A successful remote settlement costs 50 EU.
+Choose **Net** on the Hub or terminal to match one delivery from inbound storage against up to 16 purchases. Check the totals and confirm a single bank transfer for the difference. An even exchange needs no cash. A successful remote settlement costs 200 FE.
 
 #### Expansion and civic works
 
 Regular expansion requires building supplies, treasury funds and a safe site. Houses need solid foundations, a clear entrance and a walkable approach. Builders recheck placements and pause when obstructed. They resume once the site is safe. Protection includes newly tracked player blocks placed before village discovery. Unrecorded blocks in old saves can be indistinguishable from natural terrain.
 
-Choose **Growth → Aid** to commission housing, workplaces, factories, offices and public works. A village can have three orders in total, including work awaiting a site or under construction. The Hub accepts cash or bank payments. Remote orders use the bank and 100 EU. Cancel before the first placement for a full refund. The first successful placement returns 30% of the actual payment, rounded down, to the treasury. The rest leaves circulation, with 20% of the original fee available to fund external purchases.
+Choose **Growth → Aid** to commission housing, workplaces, factories, offices and public works. A village can have three orders in total, including work awaiting a site or under construction. The Hub accepts cash or bank payments. Remote orders use the bank and 400 FE. Cancel before the first placement for a full refund. The first successful placement returns 30% of the actual payment, rounded down, to the treasury. The rest leaves circulation, with 20% of the original fee available to fund external purchases.
 
 - Small workplaces provide one job and large workshops provide three. Civic projects do not count against profession limits.
 - Townhouses and villas add 3 to 6 beds and welcome new residents up to the current population cap. Factories and office buildings provide 3 to 6 workstations. Each building uses local materials and colors.
@@ -197,15 +201,15 @@ This repository builds all five targets from one unified Gradle 9.2.1 + ModDevGr
 
 ### Place compile-only Machinera JARs in `.mhera-deps/`
 
-Machinera is optional at runtime, but compiling the isolated soft-integration bridges requires the five Machinera `v3.9.9` JARs as `compileOnly` dependencies. Download them from the [Machinera (`mhera`) releases](https://github.com/spectrum527/Machinera/releases) and place them in `.mhera-deps/` at the repository root with these exact filenames:
+Build Machinera 4.0.0 first and place the following five JARs in `.mhera-deps/`. Machinera remains optional at runtime.
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-3.9.9.jar
-├── mhera-forge-1.20.1-3.9.9.jar
-├── mhera-neoforge-1.21.1-3.9.9.jar
-├── mhera-neoforge-26.1.2-3.9.9.jar
-└── mhera-neoforge-26.2-3.9.9.jar
+├── mhera-forge-1.19.2-4.0.0.jar
+├── mhera-forge-1.20.1-4.0.0.jar
+├── mhera-neoforge-1.21.1-4.0.0.jar
+├── mhera-neoforge-26.1.2-4.0.0.jar
+└── mhera-neoforge-26.2-4.0.0.jar
 ```
 
 ### Build all five targets
@@ -219,11 +223,11 @@ Run this single command from the repository root (on Windows, replace `./gradlew
 
 Built JARs appear at:
 
-- Forge 1.19.2: `src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.9.9.jar`
-- Forge 1.20.1: `src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.9.9.jar`
-- NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.9.9.jar`
-- NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.9.9.jar`
-- NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.9.9.jar`
+- Forge 1.19.2: `src/forge/1.19.2/build/libs/mnera-forge-1.19.2-4.0.0.jar`
+- Forge 1.20.1: `src/forge/1.20.1/build/libs/mnera-forge-1.20.1-4.0.0.jar`
+- NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-4.0.0.jar`
+- NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-4.0.0.jar`
+- NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-4.0.0.jar`
 
 ### Run static audits and live QA (optional)
 

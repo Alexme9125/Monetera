@@ -325,7 +325,7 @@ public final class MneraJeiPlugin implements IModPlugin {
                     : recipe.durationTicks();
             Component powerLine = primitive
                     ? Component.translatable("jei.mnera.primitive_minting.fuel_only")
-                    : Component.translatable("jei.mnera.minting.eu", recipe.energyEu());
+                    : Component.translatable("jei.mnera.minting.fe", recipe.energyFe());
             guiGraphics.drawString(font, powerLine, 6, 27, TEXT_COLOR, false);
             guiGraphics.drawString(
                     font,

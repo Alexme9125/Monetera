@@ -36,12 +36,22 @@ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import com.mojang.serialization.Codec;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.network.codec.ByteBufCodecs;
 
 /**
  * Canonical NeoForge registries for all Mnera blocks, items, block entities, menus,
  * and the Monetera creative mode tab.
  */
 public final class MneraRegistries {
+
+    private static final DeferredRegister<DataComponentType<?>> COMPONENTS =
+            DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, MneraConstants.MOD_ID);
+    /** Electrical balance of a single communication terminal in FE. */
+    public static final Supplier<DataComponentType<Long>> FE = COMPONENTS.register("fe",
+            () -> DataComponentType.<Long>builder().persistent(Codec.LONG)
+                    .networkSynchronized(ByteBufCodecs.VAR_LONG).build());
 
     private static final DeferredRegister.Blocks BLOCKS =
             DeferredRegister.createBlocks(MneraConstants.MOD_ID);
@@ -222,7 +232,7 @@ public final class MneraRegistries {
                         output.accept(ATM_MACHINE_ITEM.get());
                         output.accept(COOPERATION_HUB_ITEM.get());
                         ItemStack chargedTerminal = new ItemStack(COMM_TERMINAL_ITEM.get());
-                        CommTerminalItem.setEnergyEu(chargedTerminal, 20_000);
+                        CommTerminalItem.setEnergyFe(chargedTerminal, 20_000);
                         output.accept(COMM_TERMINAL_ITEM.get());
                         output.accept(chargedTerminal);
                         output.accept(COIN_1.get());
@@ -252,6 +262,7 @@ public final class MneraRegistries {
 
     /** Attaches all DeferredRegisters to the mod event bus. */
     public static void install(IEventBus modBus) {
+        COMPONENTS.register(modBus);
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);

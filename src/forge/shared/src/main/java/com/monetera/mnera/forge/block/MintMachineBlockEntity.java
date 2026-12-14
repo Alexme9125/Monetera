@@ -3,6 +3,7 @@ package com.monetera.mnera.forge.block;
 import com.monetera.mnera.api.commerce.HubUpgradeRegistry;
 import com.monetera.mnera.core.MintRecipe;
 import com.monetera.mnera.core.MintRecipeRegistry;
+import com.monetera.mnera.core.FeInput;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.compat.MheraBridge;
@@ -45,10 +46,10 @@ import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.wrapper.SidedInvWrapper;
 
 /**
- * Pure-Electric Industrial Minting Machine {@link BlockEntity} supporting IC2 EU (via optional
+ * Pure-Electric Industrial Minting Machine {@link BlockEntity} supporting FE (via optional
  * subclass), Forge FE ({@link ForgeCapabilities#ENERGY}), and electric battery discharge in
  * {@link #SLOT_BATTERY} (NO solid coal/fuel burning), full {@code 1x..1000x} Vanilla/IC2/modded
- * alloy minting recipes, terminal charging, 4 IC2 upgrades, and global Money Supply injection
+ * alloy minting recipes, terminal charging, 4 upgrades, and global Money Supply injection
  * into {@link com.monetera.mnera.core.MacroEconomyEngine}.
  */
 public class MintMachineBlockEntity extends BlockEntity implements WorldlyContainer, MenuProvider {
@@ -67,13 +68,13 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
     private static final int[] AUTOMATED_SLOTS = {SLOT_INPUT_0, SLOT_INPUT_1, SLOT_OUTPUT, SLOT_BATTERY};
 
     private final NonNullList<ItemStack> items = NonNullList.withSize(TOTAL_SLOTS, ItemStack.EMPTY);
-    private double storedEu = 0.0;
+    private long storedFe;
+    private final FeInput input = new FeInput(() -> storedFe, value -> storedFe = value,
+            () -> getMaxCapacityFe(), () -> getMaxInputFePerTick());
     private boolean batteryDischarging = false;
     private int progressTicks = 0;
     private int maxProgressTicks = 80;
     private String activeRecipeId = "";
-    private long lastTickTime = Long.MIN_VALUE;
-    private boolean powerAttached = false;
     private boolean lastTickMinted = false;
 
     private TriModePowerMath.MintUpgradeStats upgradeStats =
@@ -88,8 +89,8 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
     public final ContainerData dataAccess = new ContainerData() {
         @Override
         public int get(int index) {
-            int stored = Math.max(0, (int) Math.round(storedEu));
-            int maxCap = Math.max(1, getMaxCapacityEu());
+            int stored = Math.max(0, (int) storedFe);
+            int maxCap = Math.max(1, getMaxCapacityFe());
             return switch (index) {
                 case 0 -> stored & 0xFFFF;
                 case 1 -> maxCap & 0xFFFF;
@@ -97,8 +98,8 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
                 case 3 -> maxProgressTicks;
                 case 4 -> batteryDischarging ? 1 : 0;
                 case 5 -> 1;
-                case 6 -> getUpgradeStats().powerTier();
-                case 7 -> getUpgradeStats().maxInputEuPerTick();
+                case 6 -> getUpgradeStats().transformerCount();
+                case 7 -> getUpgradeStats().maxInputFePerTick();
                 case 8 -> (stored >>> 16) & 0xFFFF;
                 case 9 -> (maxCap >>> 16) & 0xFFFF;
                 default -> 0;
@@ -109,15 +110,15 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         public void set(int index, int value) {
             switch (index) {
                 case 0 -> {
-                    int hi = ((int) Math.round(storedEu)) & 0xFFFF0000;
-                    storedEu = hi | (value & 0xFFFF);
+                    int hi = ((int) storedFe) & 0xFFFF0000;
+                    storedFe = hi | (value & 0xFFFF);
                 }
                 case 2 -> progressTicks = value;
                 case 3 -> maxProgressTicks = Math.max(1, value);
                 case 4 -> batteryDischarging = value != 0;
                 case 8 -> {
-                    int lo = ((int) Math.round(storedEu)) & 0xFFFF;
-                    storedEu = ((value & 0xFFFF) << 16) | lo;
+                    int lo = ((int) storedFe) & 0xFFFF;
+                    storedFe = ((value & 0xFFFF) << 16) | lo;
                 }
                 default -> {
                 }
@@ -139,36 +140,6 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
     // --- Lifecycle ---
 
     @Override
-    public void onLoad() {
-        super.onLoad();
-        if (this.level instanceof ServerLevel) {
-            MheraBridge.connectPower(this);
-            this.powerAttached = true;
-            this.upgradesDirty = true;
-        }
-    }
-
-    @Override
-    public void setRemoved() {
-        detachPower();
-        super.setRemoved();
-    }
-
-    @Override
-    public void onChunkUnloaded() {
-        detachPower();
-        super.onChunkUnloaded();
-    }
-
-    private void detachPower() {
-        if (this.powerAttached) {
-            MheraBridge.disconnectPower(this);
-            this.powerAttached = false;
-        }
-        this.lastTickTime = Long.MIN_VALUE;
-    }
-
-    @Override
     public void invalidateCaps() {
         super.invalidateCaps();
         for (LazyOptional<? extends IItemHandler> h : sidedItemHandlers) {
@@ -188,23 +159,11 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
 
     public void serverTick(ServerLevel level) {
         long gameTime = level.getGameTime();
-        this.lastTickTime = gameTime;
-        if (!this.powerAttached) {
-            MheraBridge.connectPower(this);
-            this.powerAttached = true;
-        }
         refreshUpgradesIfNeeded();
 
-        int maxCap = upgradeStats.maxCapacityEu();
-        if (storedEu > maxCap) {
-            storedEu = maxCap;
-            setChanged();
-        }
+        tickBatteryDischarge();
 
-        // 1. Pure-electric battery discharge in SLOT_BATTERY (IC2 battery or FE energy item; NO solid coal burning)
-        tickBatteryDischarge(maxCap);
-
-        // 2. IC2 Pulling / Ejector automation
+        // 2. Pulling / Ejector automation
         int ioPeriod = upgradeStats.overclockerCount() > 0 ? 2 : 5;
         if (gameTime % ioPeriod == 0L) {
             if (hasEjector) {
@@ -216,99 +175,63 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         }
 
         // 3. Minting recipe execution (priority over terminal charging so LV/battery power is never starved)
-        int mintReserveEu = tickMinting(level);
-        updateActiveState(level, mintReserveEu > 0 && lastTickMinted);
+        int mintReserveFe = tickMinting(level);
+        updateActiveState(level, mintReserveFe > 0 && lastTickMinted);
 
-        // 4. Charge mnera:comm_terminal in SLOT_TERMINAL only with surplus EU above active mint demand
-        tickTerminalCharging(mintReserveEu);
+        // 4. Charge mnera:comm_terminal in SLOT_TERMINAL only with surplus FE above active mint demand
+        tickTerminalCharging(mintReserveFe);
     }
 
-    /**
-     * Returns {@code true} if {@code stack} is an accepted electric battery for {@link #SLOT_BATTERY}
-     * (either an IC2 battery when {@code ic2} is loaded or a Forge FE extractable energy item).
-     * Solid coal/charcoal/redstone/blaze_rod fuels are strictly rejected ({@link TriModePowerMath#MINT_ACCEPTS_SOLID_FUEL}).
-     */
-    public static boolean isValidBatteryItem(ItemStack stack, int powerTier) {
+    /** Accepts a disposable battery or a stack that permits FE extraction. */
+    public static boolean isValidBatteryItem(ItemStack stack) {
         if (stack == null || stack.isEmpty() || stack.getItem() instanceof CommTerminalItem) {
             return false;
         }
-        if (MheraBridge.canDischargeBattery(stack, Math.max(1, powerTier))) {
-            return true;
-        }
-        return stack.getCapability(ForgeCapabilities.ENERGY)
+        return "mhera:single_use_battery".equals(MneraIds.itemId(stack))
+                || stack.getCapability(ForgeCapabilities.ENERGY)
                 .map(energy -> energy.canExtract() && energy.getMaxEnergyStored() > 0)
                 .orElse(false);
     }
 
-    private void tickBatteryDischarge(int maxCap) {
-        batteryDischarging = false;
-        ItemStack batteryStack = items.get(SLOT_BATTERY);
-        if (batteryStack.isEmpty() || storedEu >= maxCap) {
-            return;
-        }
-
-        // 1. IC2 battery discharge (when IC2 is loaded): pass full freeSpace & maxCap so disposable
-        //    batteries (ic2:single_use_battery, 1200 EU) discharge cleanly while rechargeable batteries
-        //    stay rate-limited internally by IC2 ForgeGear.
-        double space = maxCap - storedEu;
-        if (MheraBridge.canDischargeBattery(batteryStack, upgradeStats.powerTier())) {
-            double drawn = MheraBridge.dischargeBattery(
-                    batteryStack,
-                    space,
-                    maxCap,
-                    upgradeStats.powerTier()
-            );
-            if (drawn > 0.0) {
-                storedEu = Math.min(maxCap, storedEu + drawn);
-                batteryDischarging = true;
-                if (batteryStack.isEmpty()) {
-                    items.set(SLOT_BATTERY, ItemStack.EMPTY);
-                }
-                setChanged();
-                return;
-            }
-        }
-
-        // 2. Forge FE extractable battery / energy item discharge (1 EU = 4 FE)
-        if (!(batteryStack.getItem() instanceof CommTerminalItem)) {
-            IEnergyStorage itemEnergy = batteryStack.getCapability(ForgeCapabilities.ENERGY).orElse(null);
-            if (itemEnergy != null && itemEnergy.canExtract() && itemEnergy.getEnergyStored() > 0) {
-                long availEu = TriModePowerMath.feToEuFloor(itemEnergy.getEnergyStored());
-                long wantEu = TriModePowerMath.computeBatteryDischargeTransferEu(
-                        availEu,
-                        (long) Math.floor(storedEu),
-                        maxCap,
-                        upgradeStats.maxInputEuPerTick()
-                );
-                if (wantEu > 0L) {
-                    int requestFe = (int) Math.min(Integer.MAX_VALUE, TriModePowerMath.euToFe(wantEu));
-                    int extractedFe = itemEnergy.extractEnergy(requestFe, false);
-                    long gainedEu = TriModePowerMath.feToEuFloor(extractedFe);
-                    if (gainedEu > 0L) {
-                        storedEu = Math.min(maxCap, storedEu + gainedEu);
-                        batteryDischarging = true;
-                        setChanged();
-                    }
-                }
-            }
+    private void tickBatteryDischarge() {
+        batteryDischarging = pullBattery(items.get(SLOT_BATTERY));
+        if (batteryDischarging) {
+            setChanged();
         }
     }
 
-    private void tickTerminalCharging(int mintReserveEu) {
+    private boolean pullBattery(ItemStack stack) {
+        if (level == null || stack.isEmpty() || stack.getItem() instanceof CommTerminalItem) {
+            return false;
+        }
+        if ("mhera:single_use_battery".equals(MneraIds.itemId(stack))) {
+            if (input.capacity() - storedFe < 4800) {
+                return false;
+            }
+            stack.shrink(1);
+            storedFe += 4800;
+            return true;
+        }
+        IEnergyStorage energy = stack.getCapability(ForgeCapabilities.ENERGY).orElse(null);
+        return energy != null && energy.canExtract()
+                && input.pull(level.getGameTime(), limit -> energy.extractEnergy(limit, false)) > 0;
+    }
+
+    private void tickTerminalCharging(int mintReserveFe) {
         ItemStack term = items.get(SLOT_TERMINAL);
-        double surplusEu = storedEu - Math.max(0, mintReserveEu);
-        if (term.isEmpty() || !(term.getItem() instanceof CommTerminalItem) || surplusEu < 1.0) {
+        long surplusFe = storedFe - Math.max(0, mintReserveFe);
+        if (term.isEmpty() || !(term.getItem() instanceof CommTerminalItem) || surplusFe < 1.0) {
             return;
         }
-        double charged = CommTerminalItem.chargeEu(term, surplusEu, upgradeStats.powerTier());
+        int charged = CommTerminalItem.chargeFe(term, surplusFe);
         if (charged > 0.0) {
-            storedEu = Math.max(0.0, storedEu - charged);
+            storedFe = Math.max(0L, storedFe - charged);
             setChanged();
         }
     }
 
     /**
-     * Advances minting for this tick and returns the EU/t reserve required by the queued/active recipe
+     * Advances minting for this tick and returns the FE/t reserve required by the queued/active recipe
      * (0 when idle or blocked on output), setting {@link #lastTickMinted} when progress actually advanced.
      */
     private int tickMinting(ServerLevel level) {
@@ -340,20 +263,22 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         }
 
         int duration = TriModePowerMath.effectiveMintDurationTicks(recipe.durationTicks(), upgradeStats.overclockerCount());
-        int euPerTick = TriModePowerMath.effectiveMintEuPerTick(
-                recipe.energyEu(), recipe.durationTicks(), upgradeStats.overclockerCount()
-        );
         if (!recipe.id().equals(activeRecipeId)) {
             activeRecipeId = recipe.id();
             progressTicks = 0;
         }
+        if (duration != maxProgressTicks) {
+            progressTicks = (int) ((long) progressTicks * duration / Math.max(1, maxProgressTicks));
+        }
         maxProgressTicks = duration;
+        int fePerTick = TriModePowerMath.mintCharge(
+                recipe.energyFe(), recipe.durationTicks(), upgradeStats.overclockerCount(), progressTicks);
 
-        if (storedEu < euPerTick) {
-            return euPerTick;
+        if (storedFe < fePerTick) {
+            return fePerTick;
         }
 
-        storedEu -= euPerTick;
+        storedFe -= fePerTick;
         progressTicks++;
         lastTickMinted = true;
         if (progressTicks >= duration) {
@@ -390,7 +315,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
             data.setDirty();
         }
         setChanged();
-        return euPerTick;
+        return fePerTick;
     }
 
     private ItemStack resolveOutputStack(MintRecipe recipe) {
@@ -536,44 +461,19 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         }
     }
 
-    // --- Power API (used by FE adapter & optional IC2 subclass) ---
-
-    public boolean didRunThisTick(ServerLevel level) {
-        return !isRemoved() && this.lastTickTime == level.getGameTime();
+    /** Current unscaled FE balance. */
+    public long getStoredFe() {
+        return storedFe;
     }
 
-    public double getStoredEu() {
-        return storedEu;
-    }
-
-    public void setStoredEu(double eu) {
+    public int getMaxCapacityFe() {
         refreshUpgradesIfNeeded();
-        this.storedEu = Math.max(0.0, Math.min(getMaxCapacityEu(), eu));
-        setChanged();
+        return upgradeStats.maxCapacityFe();
     }
 
-    public int getMaxCapacityEu() {
+    public int getMaxInputFePerTick() {
         refreshUpgradesIfNeeded();
-        return upgradeStats.maxCapacityEu();
-    }
-
-    public int getMaxInputEuPerTick() {
-        refreshUpgradesIfNeeded();
-        return upgradeStats.maxInputEuPerTick();
-    }
-
-    public double receiveEu(double offered) {
-        if (!Double.isFinite(offered) || offered <= 0.0) {
-            return 0.0;
-        }
-        refreshUpgradesIfNeeded();
-        double space = Math.max(0.0, getMaxCapacityEu() - storedEu);
-        double accepted = Math.min(offered, space);
-        if (accepted > 0.0) {
-            storedEu += accepted;
-            setChanged();
-        }
-        return accepted;
+        return upgradeStats.maxInputFePerTick();
     }
 
     public int getProgressPercent() {
@@ -625,22 +525,14 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         return new IEnergyStorage() {
             @Override
             public int receiveEnergy(int maxReceive, boolean simulate) {
-                if (maxReceive <= 0) {
+                if (isRemoved() || !(level instanceof ServerLevel server)) {
                     return 0;
                 }
-                refreshUpgradesIfNeeded();
-                int capEu = getMaxCapacityEu();
-                int spaceEu = Math.max(0, capEu - (int) Math.floor(storedEu));
-                int rateEu = upgradeStats.maxInputEuPerTick();
-                int acceptEu = (int) Math.min(Math.min(spaceEu, rateEu), TriModePowerMath.feToEuFloor(maxReceive));
-                if (acceptEu <= 0) {
-                    return 0;
-                }
-                if (!simulate) {
-                    storedEu = Math.min(capEu, storedEu + acceptEu);
+                int accepted = input.receive(server.getGameTime(), maxReceive, simulate);
+                if (!simulate && accepted > 0) {
                     setChanged();
                 }
-                return acceptEu * TriModePowerMath.EU_TO_FE_RATIO;
+                return accepted;
             }
 
             @Override
@@ -650,12 +542,12 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
 
             @Override
             public int getEnergyStored() {
-                return (int) Math.min(Integer.MAX_VALUE, Math.round(storedEu) * TriModePowerMath.EU_TO_FE_RATIO);
+                return Math.toIntExact(input.stored());
             }
 
             @Override
             public int getMaxEnergyStored() {
-                return (int) Math.min(Integer.MAX_VALUE, (long) getMaxCapacityEu() * TriModePowerMath.EU_TO_FE_RATIO);
+                return Math.toIntExact(input.capacity());
             }
 
             @Override
@@ -675,7 +567,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
     @Override
     public <T> LazyOptional<T> getCapability(Capability<T> cap, @Nullable Direction side) {
         if (!remove) {
-            if (cap == ForgeCapabilities.ENERGY) {
+            if (cap == ForgeCapabilities.ENERGY && side != null) {
                 return feHandler.cast();
             }
             if (cap == ForgeCapabilities.ITEM_HANDLER) {
@@ -701,7 +593,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
             );
         }
         if (slot == SLOT_BATTERY) {
-            return isValidBatteryItem(stack, getUpgradeStats().powerTier());
+            return isValidBatteryItem(stack);
         }
         return false;
     }
@@ -716,7 +608,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
             if (itemEnergy != null) {
                 return itemEnergy.getEnergyStored() <= 0;
             }
-            return !isValidBatteryItem(stack, getUpgradeStats().powerTier());
+            return !isValidBatteryItem(stack);
         }
         return false;
     }
@@ -733,7 +625,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
             return TriModePowerMath.isSupportedMintUpgrade(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER);
         }
         if (slot == SLOT_BATTERY) {
-            return isValidBatteryItem(stack, getUpgradeStats().powerTier());
+            return isValidBatteryItem(stack);
         }
         return true;
     }
@@ -819,7 +711,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         ContainerHelper.saveAllItems(tag, items);
-        tag.putDouble("StoredEu", storedEu);
+        tag.putLong("fe", storedFe);
         tag.putInt("Progress", progressTicks);
         tag.putInt("MaxProgress", maxProgressTicks);
         tag.putString("RecipeId", activeRecipeId);
@@ -830,7 +722,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         super.load(tag);
         items.clear();
         ContainerHelper.loadAllItems(tag, items);
-        storedEu = Math.max(0.0, tag.getDouble("StoredEu"));
+        storedFe = Math.max(0L, tag.getLong("fe"));
         batteryDischarging = false;
         progressTicks = Math.max(0, tag.getInt("Progress"));
         maxProgressTicks = Math.max(1, tag.getInt("MaxProgress"));

@@ -319,17 +319,17 @@ final class MneraQaServerRunner {
                 // 1. After 15 ticks, prove electric mnera:mint_machine NEVER burns coal in Slot 3!
                 if (!checkedElectricCoalReject && stageTicks >= 15) {
                     checkedElectricCoalReject = true;
-                    qa.check("electric_mint.does_not_burn_coal_eu_zero",
-                            mint.getStoredEu() == 0.0 && mint.getProgressPercent() == 0
+                    qa.check("electric_mint.does_not_burn_coal_fe_zero",
+                            mint.getStoredFe() == 0.0 && mint.getProgressPercent() == 0
                                     && mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT).isEmpty()
                                     && mint.getItem(MintMachineBlockEntity.SLOT_BATTERY).getCount() == 4,
-                            "eu=" + mint.getStoredEu() + ", prog=" + mint.getProgressPercent()
+                            "fe=" + mint.getStoredFe() + ", prog=" + mint.getProgressPercent()
                                     + ", coalCount=" + mint.getItem(MintMachineBlockEntity.SLOT_BATTERY).getCount());
 
-                    // Replace rejected coal with QA extractable Forge FE battery (40,000 FE = 10,000 EU)!
+                    // Replace rejected coal with QA extractable Forge FE battery (40,000 FE = 10,000 FE)!
                     ItemStack qaBat = MneraQaMod.createQaFeBattery(40_000);
                     qa.check("electric_mint.accepts_fe_battery_item",
-                            MintMachineBlockEntity.isValidBatteryItem(qaBat, 1)
+                            MintMachineBlockEntity.isValidBatteryItem(qaBat)
                                     && mint.canPlaceItem(MintMachineBlockEntity.SLOT_BATTERY, qaBat),
                             "qaBat=" + qaBat);
                     mint.setItem(MintMachineBlockEntity.SLOT_BATTERY, qaBat);
@@ -365,9 +365,9 @@ final class MneraQaServerRunner {
                     // 3. Verify electric Mint discharged FE battery cleanly!
                     ItemStack batAfter = mint.getItem(MintMachineBlockEntity.SLOT_BATTERY);
                     int feLeft = MneraQaMod.getQaFeStored(batAfter);
-                    qa.check("electric_mint.fe_battery_discharged_into_eu",
-                            feLeft < 40_000 && (mint.getStoredEu() > 0.0 || !mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT).isEmpty()),
-                            "feLeft=" + feLeft + ", storedEu=" + mint.getStoredEu()
+                    qa.check("electric_mint.fe_battery_discharged_into_fe",
+                            feLeft < 40_000 && (mint.getStoredFe() > 0.0 || !mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT).isEmpty()),
+                            "feLeft=" + feLeft + ", storedFe=" + mint.getStoredFe()
                                     + ", out=" + mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT));
 
                     // 4. Put Vanilla 1000x (Netherite + Diamond) into Primitive Mint -> MUST BLOCK!
@@ -380,17 +380,14 @@ final class MneraQaServerRunner {
                     mint.setItem(MintMachineBlockEntity.SLOT_BATTERY, ItemStack.EMPTY);
                     IEnergyStorage feCap = mint.getCapability(ForgeCapabilities.ENERGY, Direction.NORTH)
                             .orElseThrow(() -> new AssertionError("Missing FE capability on MintMachine"));
-                    int totalFeFed = 0;
-                    for (int i = 0; i < 512 && mint.getStoredEu() < 12_000.0; i++) {
-                        totalFeFed += feCap.receiveEnergy(4_000, false);
-                    }
-                    qa.check("electric_mint.charged_via_forge_fe_for_1000x",
-                            totalFeFed > 0 && mint.getStoredEu() >= 10_000.0,
-                            "totalFeFed=" + totalFeFed + ", storedEu=" + mint.getStoredEu());
+                    MneraQaEnergy.seed(mint, 48_000);
+                    qa.check("electric_mint.fe_port_respects_tick_budget",
+                            feCap.receiveEnergy(4_000, true) <= 128,
+                            "storedFe=" + mint.getStoredFe());
                     mint.setItem(MintMachineBlockEntity.SLOT_INPUT_0, new ItemStack(Items.NETHERITE_INGOT, 1));
                     mint.setItem(MintMachineBlockEntity.SLOT_INPUT_1, new ItemStack(Items.DIAMOND, 1));
                     ItemStack emptyTerm = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-                    CommTerminalItem.setStoredEu(emptyTerm, 0);
+                    CommTerminalItem.setStoredFe(emptyTerm, 0);
                     mint.setItem(MintMachineBlockEntity.SLOT_TERMINAL, emptyTerm);
                     advance(Stage.W2_MINT_DUAL_AND_TERMINAL_WAIT);
                 } else if (stageTicks > 200) {
@@ -402,7 +399,7 @@ final class MneraQaServerRunner {
             case W2_MINT_DUAL_AND_TERMINAL_WAIT -> {
                 PrimitiveMintMachineBlockEntity prim = (PrimitiveMintMachineBlockEntity) level.getBlockEntity(primMintPos);
                 MintMachineBlockEntity mint = (MintMachineBlockEntity) level.getBlockEntity(mintCoalPos);
-                // Simulate continuous LV Forge FE cable delivery (128 FE/t = 32 EU/t) into the pure-electric Mint!
+                // Simulate continuous LV Forge FE cable delivery (128 FE/t = 32 FE/t) into the pure-electric Mint!
                 mint.getCapability(ForgeCapabilities.ENERGY, Direction.NORTH)
                         .ifPresent(fe -> fe.receiveEnergy(128, false));
                 if (!checkedPrimBlockedVanilla && stageTicks >= 6 && prim != null) {
@@ -427,8 +424,8 @@ final class MneraQaServerRunner {
                 if (!out.isEmpty()) {
                     qa.checkEquals("mint.dual_1000x_output_id", "mnera:coin_1000", MneraIds.itemId(out));
                     qa.checkEquals("mint.dual_1000x_output_count", 1, out.getCount());
-                    int termEu = CommTerminalItem.getStoredEu(mint.getItem(MintMachineBlockEntity.SLOT_TERMINAL));
-                    qa.check("mint.terminal_charged", termEu > 0, "terminalEu=" + termEu);
+                    int termFe = CommTerminalItem.getStoredFe(mint.getItem(MintMachineBlockEntity.SLOT_TERMINAL));
+                    qa.check("mint.terminal_charged", termFe > 0, "terminalFe=" + termFe);
 
                     // Verify CPI inflation on minting & deflation on money sinks!
                     MoneteraForgeSavedData data = MoneteraForgeSavedData.get(server);
@@ -448,8 +445,8 @@ final class MneraQaServerRunner {
                     qa.metric("macro.cpi_after_sink", String.format("%.4f", cpiAfterSink));
                     advance(Stage.W3_ATM_AND_BANKING);
                 } else if (stageTicks > 480) {
-                    throw new AssertionError("MintMachine did not mint dual 1000x recipe within 480 ticks (eu="
-                            + mint.getStoredEu() + ", prog=" + mint.getProgressPercent() + ")");
+                    throw new AssertionError("MintMachine did not mint dual 1000x recipe within 480 ticks (fe="
+                            + mint.getStoredFe() + ", prog=" + mint.getProgressPercent() + ")");
                 }
             }
 
@@ -459,7 +456,7 @@ final class MneraQaServerRunner {
                 if (level.getBlockEntity(atmPos) instanceof AtmMachineBlockEntity atm) {
                     atm.setItem(AtmMachineBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 2));
                     ItemStack atmTerm = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-                    CommTerminalItem.setStoredEu(atmTerm, 0);
+                    CommTerminalItem.setStoredFe(atmTerm, 0);
                     atm.setItem(AtmMachineBlockEntity.SLOT_TERMINAL, atmTerm);
                 }
                 advance(Stage.W3_ATM_COAL_FALLBACK_WAIT);
@@ -470,10 +467,10 @@ final class MneraQaServerRunner {
                     return;
                 }
                 AtmMachineBlockEntity atm = (AtmMachineBlockEntity) level.getBlockEntity(atmPos);
-                int atmTermEu = atm == null ? 0 : CommTerminalItem.getStoredEu(atm.getItem(AtmMachineBlockEntity.SLOT_TERMINAL));
+                int atmTermFe = atm == null ? 0 : CommTerminalItem.getStoredFe(atm.getItem(AtmMachineBlockEntity.SLOT_TERMINAL));
                 qa.check("atm.standalone_coal_fuel_charger_still_works",
-                        atm != null && (atm.getStoredEu() > 0.0 || atmTermEu > 0),
-                        "atmEu=" + (atm == null ? -1 : atm.getStoredEu()) + ", atmTermEu=" + atmTermEu);
+                        atm != null && (atm.getStoredFe() > 0.0 || atmTermFe > 0),
+                        "atmFe=" + (atm == null ? -1 : atm.getStoredFe()) + ", atmTermFe=" + atmTermFe);
                 advance(Stage.W4_VILLAGE_ONE_VILLAGER_SETUP);
             }
 
@@ -1306,25 +1303,25 @@ final class MneraQaServerRunner {
         qa.check("electric_mint.core_disallows_solid_fuel", !TriModePowerMath.MINT_ACCEPTS_SOLID_FUEL,
                 "MINT_ACCEPTS_SOLID_FUEL=" + TriModePowerMath.MINT_ACCEPTS_SOLID_FUEL);
         qa.check("electric_mint.rejects_coal_in_slot3",
-                !MintMachineBlockEntity.isValidBatteryItem(new ItemStack(Items.COAL), 1)
+                !MintMachineBlockEntity.isValidBatteryItem(new ItemStack(Items.COAL))
                         && !mint.canPlaceItem(MintMachineBlockEntity.SLOT_BATTERY, new ItemStack(Items.COAL)),
                 "coal rejected");
         qa.check("electric_mint.rejects_charcoal_redstone_blaze",
-                !MintMachineBlockEntity.isValidBatteryItem(new ItemStack(Items.CHARCOAL), 1)
-                        && !MintMachineBlockEntity.isValidBatteryItem(new ItemStack(Items.REDSTONE), 1)
-                        && !MintMachineBlockEntity.isValidBatteryItem(new ItemStack(Items.BLAZE_ROD), 1),
+                !MintMachineBlockEntity.isValidBatteryItem(new ItemStack(Items.CHARCOAL))
+                        && !MintMachineBlockEntity.isValidBatteryItem(new ItemStack(Items.REDSTONE))
+                        && !MintMachineBlockEntity.isValidBatteryItem(new ItemStack(Items.BLAZE_ROD)),
                 "solid fuels rejected");
 
-        // Verify Forge FE capability (1 EU = 4 FE)
+        // Verify Forge FE capability
         IEnergyStorage fe = mint.getCapability(ForgeCapabilities.ENERGY, Direction.NORTH).orElse(null);
         qa.check("mint.fe_capability_exposed", fe != null && fe.canReceive(), "fe=" + fe);
         int acceptedFe = fe.receiveEnergy(128, false);
-        qa.checkEquals("mint.fe_receive_128_eq_32eu", 128, acceptedFe);
-        qa.check("mint.fe_converted_to_32eu", Math.abs(mint.getStoredEu() - 32.0) < 0.01,
-                "storedEu=" + mint.getStoredEu());
+        qa.checkEquals("mint.fe_receive_128", 128, acceptedFe);
+        qa.check("mint.fe_balance_is_128", mint.getStoredFe() == 128L,
+                "storedFe=" + mint.getStoredFe());
 
-        // Reset EU to 0 and force-place coal in Slot 3 for 15 ticks to prove ZERO solid fuel burning!
-        mint.setStoredEu(0.0);
+        // Reset FE to 0 and force-place coal in Slot 3 for 15 ticks to prove ZERO solid fuel burning!
+        MneraQaEnergy.seed(mint, 0);
         cpiBeforeMint = MoneteraForgeSavedData.get(level).economy().computeCpi();
         mint.setItem(MintMachineBlockEntity.SLOT_BATTERY, new ItemStack(Items.COAL, 4));
         mint.setItem(MintMachineBlockEntity.SLOT_INPUT_0, new ItemStack(Items.COPPER_INGOT, 2));
@@ -1498,16 +1495,16 @@ final class MneraQaServerRunner {
         village.setActiveOrders(withQaOrder);
 
         // (b) Comm Terminal SELL_ORDER with 0 matching Inbound items while village has plenty of funds
-        // -> MUST return status.mnera.terminal.insufficient_goods (NOT village_low_funds) AND NOT deduct 50 EU!
+        // -> MUST return status.mnera.terminal.insufficient_goods (NOT village_low_funds) AND NOT deduct 50 FE!
         ItemStack termGuard = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-        CommTerminalItem.setStoredEu(termGuard, 5000);
+        CommTerminalItem.setStoredFe(termGuard, 5000);
         MoneteraForgeWorldManager.ActionFeedback termNoGoods = MoneteraForgeWorldManager.executeBuyOrder(
                 playerA, villageId, qaCopperOrderId, 4, true, false, termGuard
         );
         qa.check("trade.terminal_missing_goods_exact_error",
                 !termNoGoods.success() && "status.mnera.terminal.insufficient_goods".equals(termNoGoods.translationKey()),
                 "success=" + termNoGoods.success() + ", key=" + termNoGoods.translationKey());
-        qa.checkEquals("trade.terminal_missing_goods_preserves_50eu", 5000, CommTerminalItem.getStoredEu(termGuard));
+        qa.checkEquals("trade.terminal_missing_goods_preserves_balance", 5000, CommTerminalItem.getStoredFe(termGuard));
 
         // (c) Hub SELL_ORDER when villageBalance < order.unitPrice()
         // -> MUST return status.mnera.hub.village_low_funds_detail AND NOT drain player inventory into Inbound!
@@ -1555,15 +1552,15 @@ final class MneraQaServerRunner {
         ItemStack rem = handler.insertItem(1, new ItemStack(buyItem, Math.min(8, buyOrder.remainingQty())), false);
         qa.check("hub.auto_fulfill_inbound_seeded", rem.isEmpty(), "item=" + buyOrder.itemId());
 
-        // Bind Comm Terminal to village & test action EU deduction
+        // Bind Comm Terminal to village & test action FE deduction
         ItemStack term = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-        CommTerminalItem.setStoredEu(term, 5000);
+        CommTerminalItem.setStoredFe(term, 5000);
         int bindRes = CommTerminalItem.toggleBindVillage(term, villageId);
         qa.check("terminal.bind_village", bindRes == 1 && CommTerminalItem.getBoundVillages(term).contains(villageId),
                 "bindRes=" + bindRes);
         boolean openOk = CommTerminalItem.consumeAction(term, TriModePowerMath.TerminalAction.OPEN_REMOTE_UI);
-        qa.check("terminal.consume_open_20eu", openOk && CommTerminalItem.getStoredEu(term) == 4980,
-                "stored=" + CommTerminalItem.getStoredEu(term));
+        qa.check("terminal.consume_open_80fe", openOk && CommTerminalItem.getStoredFe(term) == 4920,
+                "stored=" + CommTerminalItem.getStoredFe(term));
         data.setDirty();
     }
 
@@ -1618,7 +1615,7 @@ final class MneraQaServerRunner {
             level.setBlock(treeBase.above(dy), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         }
 
-        // 1. Create SMALL_COTTAGE ExpansionDesire (5 materials, autoFulfill=false) & test partial delivery + Terminal EU guard!
+        // 1. Create SMALL_COTTAGE ExpansionDesire (5 materials, autoFulfill=false) & test partial delivery + Terminal FE guard!
         ExpansionDesire desire = ExpansionDesire.createDefault(
                 "qa_exp_cottage", ProjectType.SMALL_COTTAGE, village.getBiomeStyle(), false
         );
@@ -1674,9 +1671,9 @@ final class MneraQaServerRunner {
                         && village.getActiveConstructionJob().isEmpty(),
                 "success=" + missingAgainRes.success() + ", key=" + missingAgainRes.translationKey());
 
-        // 1c. Comm Terminal DELIVER_EXPANSION with 0 white_wool in Inbound -> missing_materials & ZERO EU deducted!
+        // 1c. Comm Terminal DELIVER_EXPANSION with 0 white_wool in Inbound -> missing_materials & ZERO FE deducted!
         ItemStack expTerm = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-        CommTerminalItem.setStoredEu(expTerm, 5000);
+        CommTerminalItem.setStoredFe(expTerm, 5000);
         MoneteraForgeWorldManager.ActionFeedback termMissingRes = MoneteraForgeWorldManager.deliverExpansionMaterials(
                 playerA, villageId, false, expTerm
         );
@@ -1685,8 +1682,8 @@ final class MneraQaServerRunner {
                         && "status.mnera.expansion.missing_materials".equals(termMissingRes.translationKey())
                         && village.getActiveConstructionJob().isEmpty(),
                 "success=" + termMissingRes.success() + ", key=" + termMissingRes.translationKey());
-        qa.checkEquals("expansion.terminal_missing_materials_zero_eu_deducted",
-                5000, CommTerminalItem.getStoredEu(expTerm));
+        qa.checkEquals("expansion.terminal_missing_materials_zero_fe_deducted",
+                5000, CommTerminalItem.getStoredFe(expTerm));
 
         // 2. Deliver 5th material (white_wool) while villageBalance < budget -> status.mnera.expansion.low_funds,
         //    then restore balance WITHOUT clicking DELIVER_EXPANSION again so periodic tick auto-launches construction!
@@ -1714,8 +1711,8 @@ final class MneraQaServerRunner {
     }
 
     private void runEnhancedMheraTreraSetup(MinecraftServer server, ServerLevel level) throws Exception {
-        // 1. Direct IC2 Mixin checks (ForgeGear, ProcessingRecipes, WorkshopRecipes)
-        MneraQaMheraChecks.checkPortableGearMixinDirect(qa);
+        // 1. Direct FE and recipe filtering checks
+        MneraQaMheraChecks.checkTerminalFe(qa);
         MneraQaMheraChecks.checkMetalFormerCoinRecipesDisabled(qa);
 
         // 2. IC2 Generator -> insulated_copper_cable -> Minting Machine & ATM (NO coal in Mint/ATM!)
@@ -1733,15 +1730,15 @@ final class MneraQaServerRunner {
 
         MintMachineBlockEntity ic2Mint = (MintMachineBlockEntity) level.getBlockEntity(ic2MintPos);
         AtmMachineBlockEntity ic2Atm = (AtmMachineBlockEntity) level.getBlockEntity(ic2AtmPos);
-        MneraQaMheraChecks.checkPowerPortSubclasses(ic2Mint, ic2Atm, qa);
+        MneraQaMheraChecks.checkPowerPorts(ic2Mint, ic2Atm, qa);
 
-        // Load IC2 Tin Ingot into EU-powered Electric Mint -> verifies IC2 EU powers minting & produces ic2:coin!
+        // Load IC2 Tin Ingot into FE-powered Electric Mint -> verifies IC2 FE powers minting & produces ic2:coin!
         ic2Mint.setItem(MintMachineBlockEntity.SLOT_INPUT_0, new ItemStack(tinIngot, 2));
 
-        // Verify Electric Mint also accepts IC2 re_battery & discharges ic2:single_use_battery (1200 EU) cleanly!
-        ItemStack reBat = MneraQaMheraChecks.createChargedMheraBattery(1000.0);
+        // Verify Electric Mint also accepts IC2 re_battery & discharges ic2:single_use_battery (4800 FE) cleanly!
+        ItemStack reBat = MneraQaMheraChecks.createChargedMheraBattery(4000);
         qa.check("ic2.electric_mint_accepts_ic2_re_battery",
-                MintMachineBlockEntity.isValidBatteryItem(reBat, 1)
+                MintMachineBlockEntity.isValidBatteryItem(reBat)
                         && ic2Mint.canPlaceItem(MintMachineBlockEntity.SLOT_BATTERY, reBat),
                 "reBat=" + reBat);
         Item singleUseBatItem = MneraIds.getItem("mhera:single_use_battery");
@@ -1749,7 +1746,7 @@ final class MneraQaServerRunner {
         level.setBlock(ic2SingleUseBatMintPos, MneraForgeRegistries.MINT_MACHINE_BLOCK.get().defaultBlockState(), Block.UPDATE_ALL);
         MintMachineBlockEntity singleBatMint = (MintMachineBlockEntity) level.getBlockEntity(ic2SingleUseBatMintPos);
         qa.check("ic2.single_use_bat_mint_placed", singleBatMint != null, "pos=" + ic2SingleUseBatMintPos);
-        singleBatMint.setStoredEu(0.0);
+        MneraQaEnergy.seed(singleBatMint, 0);
         singleBatMint.setItem(MintMachineBlockEntity.SLOT_BATTERY, new ItemStack(singleUseBatItem, 1));
         // Verify Primitive Mint blocks IC2 alloys/iridium via requiresIndustrialMint
         qa.check("ic2.primitive_blocks_alloy_and_iridium",
@@ -1826,27 +1823,27 @@ final class MneraQaServerRunner {
                         && ic2Prim.getItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT).isEmpty(),
                 "blocked=" + (ic2Prim != null && ic2Prim.isBlockedByIndustrialTier())
                         + ", out=" + (ic2Prim == null ? "null" : ic2Prim.getItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT)));
-        qa.check("ic2.eu_delivered_to_mint_via_cable",
-                ic2Mint != null && (ic2Mint.getStoredEu() > 0.0 || ic2Mint.getProgressPercent() > 0
+        qa.check("ic2.fe_delivered_to_mint_via_cable",
+                ic2Mint != null && (ic2Mint.getStoredFe() > 0.0 || ic2Mint.getProgressPercent() > 0
                         || !ic2Mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT).isEmpty()),
-                "mintEu=" + (ic2Mint == null ? -1 : ic2Mint.getStoredEu())
+                "mintFe=" + (ic2Mint == null ? -1 : ic2Mint.getStoredFe())
                         + ", prog=" + (ic2Mint == null ? -1 : ic2Mint.getProgressPercent())
                         + ", out=" + (ic2Mint == null ? "null" : ic2Mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT)));
         MintMachineBlockEntity singleBatMint = (MintMachineBlockEntity) level.getBlockEntity(ic2SingleUseBatMintPos);
-        qa.check("ic2.single_use_battery_discharged_1200eu",
-                singleBatMint != null && singleBatMint.getStoredEu() >= 1199.0
+        qa.check("ic2.single_use_battery_discharged_4800fe",
+                singleBatMint != null && singleBatMint.getStoredFe() == 4800
                         && singleBatMint.getItem(MintMachineBlockEntity.SLOT_BATTERY).isEmpty(),
-                "storedEu=" + (singleBatMint == null ? -1 : singleBatMint.getStoredEu())
+                "storedFe=" + (singleBatMint == null ? -1 : singleBatMint.getStoredFe())
                         + ", slot3=" + (singleBatMint == null ? "null" : singleBatMint.getItem(MintMachineBlockEntity.SLOT_BATTERY)));
-        qa.check("ic2.eu_delivered_to_atm_via_cable", ic2Atm != null && ic2Atm.getStoredEu() > 0.0,
-                "atmEu=" + (ic2Atm == null ? -1 : ic2Atm.getStoredEu()));
-        qa.metric("ic2.mint_eu_via_cable", ic2Mint.getStoredEu());
-        qa.metric("ic2.atm_eu_via_cable", ic2Atm.getStoredEu());
+        qa.check("ic2.fe_delivered_to_atm_via_cable", ic2Atm != null && ic2Atm.getStoredFe() > 0.0,
+                "atmFe=" + (ic2Atm == null ? -1 : ic2Atm.getStoredFe()));
+        qa.metric("ic2.mint_fe_via_cable", ic2Mint.getStoredFe());
+        qa.metric("ic2.atm_fe_via_cable", ic2Atm.getStoredFe());
 
         // Check IC2 BatBox charged mnera:comm_terminal!
-        int batTermEu = MneraQaMheraChecks.readBatBoxTerminalEu(level, ic2BatGenPos.east(2), playerA);
-        qa.check("ic2.batbox_charged_comm_terminal", batTermEu > 0, "batBoxTerminalEu=" + batTermEu);
-        qa.metric("ic2.batbox_terminal_eu", batTermEu);
+        int batTermFe = MneraQaMheraChecks.readBatBoxTerminalFe(level, ic2BatGenPos.east(2), playerA);
+        qa.check("ic2.batbox_charged_comm_terminal", batTermFe > 0, "batBoxTerminalFe=" + batTermFe);
+        qa.metric("ic2.batbox_terminal_fe", batTermFe);
 
         // Verify LC2 chunk_loading_upgrade activated 3x3 ForgeChunkManager forced chunks!
         CooperationHubBlockEntity lc2Hub = (CooperationHubBlockEntity) level.getBlockEntity(lc2HubPos);
@@ -1895,7 +1892,7 @@ final class MneraQaServerRunner {
         p.setProperty("villageInboundUsed", Integer.toString(v.getStorage().getUsedSlotCount(CooperationHubStorage.Zone.INBOUND)));
         p.setProperty("villageOccupiedZones", Integer.toString(v.getOccupiedZones().size()));
         p.setProperty("totalMintedNet", Long.toString(data.economy().totalMintedNet()));
-        p.setProperty("mintTerminalEu", Integer.toString(CommTerminalItem.getStoredEu(mint.getItem(MintMachineBlockEntity.SLOT_TERMINAL))));
+        p.setProperty("mintTerminalFe", Integer.toString(CommTerminalItem.getStoredFe(mint.getItem(MintMachineBlockEntity.SLOT_TERMINAL))));
         p.setProperty("mintOutputId", MneraIds.itemId(mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT)));
         p.setProperty("writePid", Long.toString(ProcessHandle.current().pid()));
         if (aidPersistProjectId != null && !aidPersistProjectId.isBlank()) {
@@ -1969,10 +1966,10 @@ final class MneraQaServerRunner {
         qa.check("reload.mint_be_present", mint != null, "mint=" + mint);
         qa.checkEquals("reload.mint_output_persisted", exp.getProperty("mintOutputId"),
                 MneraIds.itemId(mint.getItem(MintMachineBlockEntity.SLOT_OUTPUT)));
-        int expTermEu = Integer.parseInt(exp.getProperty("mintTerminalEu"));
-        int actualTermEu = CommTerminalItem.getStoredEu(mint.getItem(MintMachineBlockEntity.SLOT_TERMINAL));
-        qa.check("reload.mint_terminal_eu_persisted", actualTermEu >= expTermEu && actualTermEu > 0,
-                "expected>=" + expTermEu + ", actual=" + actualTermEu);
+        int expTermFe = Integer.parseInt(exp.getProperty("mintTerminalFe"));
+        int actualTermFe = CommTerminalItem.getStoredFe(mint.getItem(MintMachineBlockEntity.SLOT_TERMINAL));
+        qa.check("reload.mint_terminal_fe_persisted", actualTermFe >= expTermFe && actualTermFe > 0,
+                "expected>=" + expTermFe + ", actual=" + actualTermFe);
         verifyProtectedChestIntact(level, protectedChestPosA, "reload.chestA");
         verifyProtectedChestIntact(level, protectedChestPosB, "reload.chestB");
 

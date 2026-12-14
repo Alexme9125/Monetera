@@ -264,10 +264,10 @@ final class CommonTagCompatTest {
                         || ("mod:red_dust".equals(item) && "forge:dusts/redstone".equals(tag))
                         || ("mod:fire_rod".equals(item) && "c:rods/blaze".equals(tag));
 
-        assertEquals(14_400, TriModePowerMath.getFuelEnergyEu("thermal:coal_coke_block", fuelMatcher));
-        assertEquals(1_600, TriModePowerMath.getFuelEnergyEu("mod:super_coal", fuelMatcher));
-        assertEquals(800, TriModePowerMath.getFuelEnergyEu("mod:red_dust", fuelMatcher));
-        assertEquals(2_400, TriModePowerMath.getFuelEnergyEu("mod:fire_rod", fuelMatcher));
+        assertEquals(57_600, TriModePowerMath.getFuelEnergyFe("thermal:coal_coke_block", fuelMatcher));
+        assertEquals(6_400, TriModePowerMath.getFuelEnergyFe("mod:super_coal", fuelMatcher));
+        assertEquals(3200, TriModePowerMath.getFuelEnergyFe("mod:red_dust", fuelMatcher));
+        assertEquals(9_600, TriModePowerMath.getFuelEnergyFe("mod:fire_rod", fuelMatcher));
         assertTrue(TriModePowerMath.isFuelItem("mod:super_coal", fuelMatcher));
         assertFalse(TriModePowerMath.isFuelItem("minecraft:stick", fuelMatcher));
 

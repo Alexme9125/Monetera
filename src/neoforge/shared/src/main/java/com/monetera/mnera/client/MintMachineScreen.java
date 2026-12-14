@@ -26,13 +26,13 @@ public final class MintMachineScreen extends MneraScreenBase<MintMachineMenu> {
         canvas.blit(GUI_TEX, 0, 0, 0, 0, imageWidth, imageHeight);
 
         // Energy gauge fill: (13, 21, 12x46) from UV (176, 32, 12x46) bottom-up
-        int storedEu = menu.storedEu();
-        int maxEu = menu.maxEu();
-        if (storedEu > 0 && maxEu > 0) {
-            int filledH = Math.max(1, Math.min(46, (int) Math.round(46.0 * storedEu / (double) maxEu)));
+        int storedFe = menu.storedFe();
+        int maxFe = menu.maxFe();
+        if (storedFe > 0 && maxFe > 0) {
+            int filledH = Math.max(1, Math.min(46, (int) Math.round(46.0 * storedFe / (double) maxFe)));
             int offset = 46 - filledH;
             canvas.blit(GUI_TEX, 13, 21 + offset, 176, 32 + offset, 12, filledH);
-            // Lit EU bolt at (14, 70) from UV (190, 32, 10x14)
+            // Lit FE bolt at (14, 70) from UV (190, 32, 10x14)
             canvas.blit(GUI_TEX, 14, 70, 190, 32, 10, 14);
         }
 
@@ -57,7 +57,7 @@ public final class MintMachineScreen extends MneraScreenBase<MintMachineMenu> {
             int pct = Math.min(100, (prog * 100) / Math.max(1, total));
             statusStr = Component.translatable("gui.mnera.mint.minting", pct).getString();
             statusColor = 0xFF2B6CB0;
-        } else if (storedEu <= 0 && !discharging) {
+        } else if (storedFe <= 0 && !discharging) {
             statusStr = Component.translatable("gui.mnera.mint.no_power").getString();
             statusColor = 0xFFC53030;
         } else {
@@ -80,13 +80,12 @@ public final class MintMachineScreen extends MneraScreenBase<MintMachineMenu> {
 
         // Energy gauge tooltip (12, 20, 14x48)
         if (px >= 12 && px < 26 && py >= 20 && py < 68) {
-            int eu = menu.storedEu();
-            int maxEu = menu.maxEu();
-            long fe = TriModePowerMath.euToFe(eu);
+            int fe = menu.storedFe();
+            int maxFe = menu.maxFe();
             canvas.drawTooltip(
                     List.of(
-                            Component.translatable("gui.mnera.energy.eu_fe", eu, maxEu, fe),
-                            Component.translatable("gui.mnera.energy.tier", menu.powerTier(), menu.maxInputEuPerTick())
+                            Component.translatable("gui.mnera.energy.fe", fe, maxFe),
+                            Component.translatable("gui.mnera.energy.input", menu.maxInputFePerTick())
                     ),
                     mouseX,
                     mouseY

@@ -40,7 +40,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 public final class MneraProbeHelper {
 
     private static final String KEY_KIND = "mnera_kind";
-    private static final String KEY_SKIP_EU = "mnera_skip_eu";
     private static final String KEY_EXT_LINES = "mnera_ext_lines";
     private static final String KIND_HUB = "hub";
     private static final String KIND_PRIMITIVE_MINT = "primitive_mint";
@@ -126,17 +125,13 @@ public final class MneraProbeHelper {
             tag.putBoolean("mnera_blocked_ind", prim.isBlockedByIndustrialTier());
         } else if (be instanceof MintMachineBlockEntity mint) {
             tag.putString(KEY_KIND, KIND_MINT);
-            boolean skipEu = MheraBridge.isLoaded() && MheraBridge.isEuBuffer(be);
-            tag.putBoolean(KEY_SKIP_EU, skipEu);
-            tag.putInt("mnera_eu", (int) Math.round(mint.getStoredEu()));
-            tag.putInt("mnera_max_eu", mint.getMaxCapacityEu());
+            tag.putInt("mnera_fe", (int) Math.round(mint.getStoredFe()));
+            tag.putInt("mnera_max_fe", mint.getMaxCapacityFe());
             tag.putInt("mnera_progress", mint.getProgressPercent());
         } else if (be instanceof AtmMachineBlockEntity atm) {
             tag.putString(KEY_KIND, KIND_ATM);
-            boolean skipEu = MheraBridge.isLoaded() && MheraBridge.isEuBuffer(be);
-            tag.putBoolean(KEY_SKIP_EU, skipEu);
-            tag.putInt("mnera_eu", (int) Math.round(atm.getStoredEu()));
-            tag.putInt("mnera_max_eu", TriModePowerMath.ATM_BASE_CAPACITY_EU);
+            tag.putInt("mnera_fe", (int) Math.round(atm.getStoredFe()));
+            tag.putInt("mnera_max_fe", TriModePowerMath.ATM_BASE_CAPACITY_FE);
         }
 
         // Dynamic MneraTelemetryProvider & external addon HUD lines
@@ -212,18 +207,14 @@ public final class MneraProbeHelper {
                 }
             }
             case KIND_MINT -> {
-                if (!tag.getBoolean(KEY_SKIP_EU)) {
-                    int eu = tag.getInt("mnera_eu");
-                    int maxEu = tag.getInt("mnera_max_eu");
-                    lines.add(Component.translatable("hud.mnera.mint.power", eu, maxEu, (long) eu * TriModePowerMath.EU_TO_FE_RATIO));
-                }
+                int fe = tag.getInt("mnera_fe");
+                int maxFe = tag.getInt("mnera_max_fe");
+                lines.add(Component.translatable("hud.mnera.mint.power", fe, maxFe));
                 lines.add(Component.translatable("hud.mnera.mint.progress", tag.getInt("mnera_progress")));
             }
             case KIND_ATM -> {
                 lines.add(Component.translatable("hud.mnera.atm.ready"));
-                if (!tag.getBoolean(KEY_SKIP_EU)) {
-                    lines.add(Component.translatable("hud.mnera.atm.power", tag.getInt("mnera_eu"), tag.getInt("mnera_max_eu")));
-                }
+                lines.add(Component.translatable("hud.mnera.atm.power", tag.getInt("mnera_fe"), tag.getInt("mnera_max_fe")));
             }
             default -> {
             }

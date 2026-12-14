@@ -251,6 +251,18 @@ public final class MneraQaPlatform {
         return server.getCommands().getDispatcher().execute(commandNoSlash, server.createCommandSourceStack());
     }
 
+    /** Queries the item capability instead of calling its terminal implementation directly. */
+    public static int terminalReceive(ItemStack stack, int amount, boolean simulate) {
+        var access = net.neoforged.neoforge.transfer.access.ItemAccess.forStack(stack);
+        var energy = access.getCapability(Capabilities.Energy.ITEM);
+        if (energy == null) return -1;
+        try (Transaction tx = Transaction.openRoot()) {
+            int accepted = energy.insert(amount, tx);
+            if (!simulate) tx.commit();
+            return accepted;
+        }
+    }
+
     public static int injectFeIntoBlock(ServerLevel level, BlockPos pos, int feAmount) {
         EnergyHandler energy = level.getCapability(Capabilities.Energy.BLOCK, pos, Direction.UP);
         if (energy == null) {

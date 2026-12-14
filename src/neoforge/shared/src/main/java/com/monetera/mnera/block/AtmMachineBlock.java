@@ -30,7 +30,7 @@ import net.minecraft.world.phys.BlockHitResult;
 /**
  * Industrial ATM ({@code mnera:atm_machine}):
  * provides Personal & Guild/Company banking, transfers, denomination exchange, and built-in
- * Communication Terminal charging (EU, FE, or solid fuel).
+ * Communication Terminal charging (FE or solid fuel).
  */
 public final class AtmMachineBlock extends MneraBlockBase implements MneraPowerBlock {
 

@@ -54,7 +54,7 @@ public final class TreraSoftBridge {
     /** Registers the built-in Transitera {@link LogisticsProvider} into {@link LogisticsProviderRegistry}. */
     public static void registerProvider() {
         if (isLoaded()) {
-            LogisticsProviderRegistry.global().register(PROVIDER);
+            LogisticsProviderRegistry.global().registerFallback(PROVIDER);
         }
     }
 

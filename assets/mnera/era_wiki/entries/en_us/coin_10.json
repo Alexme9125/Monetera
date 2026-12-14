@@ -73,13 +73,13 @@
               "Industrial Minting Machine",
               "2x Iron Ingot (1 in each input slot)",
               "1 coin (10 UC)",
-              "600 EU (6 EU/t), 100 ticks (5.0s)"
+              "2,400 FE (24 FE/t), 100 ticks (5.0s)"
             ],
             [
               "Industrial Minting Machine",
               "1x Bronze Ingot (#ingots/bronze)",
               "1 coin (10 UC)",
-              "600 EU (6 EU/t), 100 ticks (5.0s)"
+              "2,400 FE (24 FE/t), 100 ticks (5.0s)"
             ]
           ]
         },
@@ -119,7 +119,7 @@
           "type": "bullets",
           "items": [
             "To press the pure-iron 10x recipe, place at least 1 Iron Ingot in both input slot 0 and input slot 1; placing Iron Ingots into only one input slot matches the single-ingot §<link;mnera:coin_5#overview;5x recipe> instead.",
-            "In an §<link;mnera:mint_machine#overview;Industrial Minting Machine>, a single `#ingots/bronze` ingot produces 1x 10 UC coin directly for 600 EU, and §<link;mnera:atm_machine#overview;Industrial ATMs> convert freely between 10x and other denominations."
+            "In an §<link;mnera:mint_machine#overview;Industrial Minting Machine>, a single `#ingots/bronze` ingot produces 1x 10 UC coin directly for 2,400 FE, and §<link;mnera:atm_machine#overview;Industrial ATMs> convert freely between 10x and other denominations."
           ]
         }
       ]

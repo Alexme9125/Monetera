@@ -29,7 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Forge 1.19.2 entrypoint for Monetera ({@code mnera}) 3.0.0.
+ * Forge 1.19.2 entrypoint for Monetera ({@code mnera}) 4.0.0.
  * Boots cleanly in pure Vanilla Minecraft while unlocking optional Machinera, Ecolera, Transitera,
  * Serene/Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery, TOP, Jade, WTHIT, JEI, EMI,
  * and Wikiera bridges without a single Mixin.

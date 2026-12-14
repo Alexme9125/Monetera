@@ -538,12 +538,12 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
     protected void renderBgUi(ForgeUiGraphics g, float partialTick, int mouseX, int mouseY) {
         g.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, TEX_W, TEX_H);
 
-        // Right Power Column: Machinera lit bolt (348,0,10x14) + segmented EU fill (332,0,12x26)
-        int eu = menu.getStoredEu();
-        int maxEu = menu.getMaxEu();
-        if (eu > 0 && maxEu > 0) {
+        // Right Power Column: Machinera lit bolt (348,0,10x14) + segmented FE fill (332,0,12x26)
+        int fe = menu.getStoredFe();
+        int maxFe = menu.getMaxFe();
+        if (fe > 0 && maxFe > 0) {
             g.blit(TEXTURE, leftPos + 304, topPos + 50, 348, 0, 10, 14, TEX_W, TEX_H);
-            int fillH = Math.min(26, Math.max(1, (eu * 26) / maxEu));
+            int fillH = Math.min(26, Math.max(1, (fe * 26) / maxFe));
             g.blit(TEXTURE, leftPos + 303, topPos + 67 + (26 - fillH), 332, 26 - fillH, 12, fillH, TEX_W, TEX_H);
         }
 
@@ -687,10 +687,10 @@ public class AtmMachineScreen extends ForgeContainerScreen<AtmMachineMenu> {
         int relX = mouseX - leftPos;
         int relY = mouseY - topPos;
         if (relX >= 302 && relX <= 316 && relY >= 50 && relY <= 94) {
-            int eu = menu.getStoredEu();
+            int fe = menu.getStoredFe();
             g.renderTooltip(
                     font,
-                    Component.translatable("gui.mnera.energy.eu_fe", eu, menu.getMaxEu(), (long) eu * TriModePowerMath.EU_TO_FE_RATIO),
+                    Component.translatable("gui.mnera.energy.fe", fe, menu.getMaxFe()),
                     mouseX, mouseY
             );
         } else if (rightTab == TAB_SERVICES) {

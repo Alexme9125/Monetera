@@ -231,7 +231,7 @@ public final class MneraActionRegistry {
 
     /**
      * Executes a declarative {@link CommercialServiceModule} button action, handling handheld
-     * terminal EU cost (exempt in Creative mode), ledger persistence, and view re-rendering.
+     * terminal FE cost (exempt in Creative mode), ledger persistence, and view re-rendering.
      */
     public static S2CServiceSyncPacket executeServiceAction(
             ServerPlayer player,
@@ -259,10 +259,10 @@ public final class MneraActionRegistry {
         }
         CommercialServiceModule mod = modOpt.get();
 
-        // Charge handheld Communication Terminal EU (Creative players bypass energy consumption)
+        // Charge handheld Communication Terminal FE (Creative players bypass energy consumption)
         if (target == ServiceTarget.COMM_TERMINAL && terminalStack != null && !terminalStack.isEmpty()) {
-            int euCost = Math.max(0, mod.terminalActionCostEu(actionId));
-            if (euCost > 0 && !CommTerminalItem.consumeEnergy(terminalStack, player, euCost)) {
+            int feCost = Math.max(0, mod.terminalActionCostFe(actionId));
+            if (feCost > 0 && !CommTerminalItem.consumeEnergy(terminalStack, player, feCost)) {
                 return buildServiceSync(
                         player, target, serviceId, villageId, Map.of(),
                         Component.translatable("status.mnera.terminal.low_power"), true

@@ -8,6 +8,13 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  MHERA_WIKIERA_COMMON_JAR: ${{ github.workspace }}/.mhera-deps/wikiera-common-4.0.0.jar
+  MNERA_WIKIERA_COMMON_JAR: ${{ github.workspace }}/.mhera-deps/wikiera-common-4.0.0.jar
+
 jobs:
   build-all-targets:
     runs-on: ubuntu-latest
@@ -38,16 +45,56 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Fetch compileOnly Machinera reference JARs
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Check out the Wikiera API
+        uses: actions/checkout@v4
+        with:
+          repository: spectrum527/Wikiera
+          ref: ec27a0ce8c6478d05b3c933f73e5becc0df903be
+          path: build/dependencies/Wikiera
+          persist-credentials: false
+
+      - name: Check out Machinera
+        uses: actions/checkout@v4
+        with:
+          repository: spectrum527/Machinera
+          ref: bb63b7a160e5c65b77c6ddc6b7d9af920fa1a2ce
+          path: build/dependencies/Machinera
+          persist-credentials: false
+
+      - name: Build the pinned 4.x dependencies
+        shell: bash
         run: |
-          MHERA_VERSION="$(sed -n 's/^mhera_version=//p' gradle.properties)"
-          test -n "$MHERA_VERSION"
-          RELEASE_URL="https://github.com/spectrum527/Machinera/releases/download/v${MHERA_VERSION}"
+          set -euo pipefail
+          sha256sum -c gradle/wrapper/gradle-wrapper.jar.sha256
           mkdir -p .mhera-deps
-          for target in forge-1.19.2 forge-1.20.1 neoforge-1.21.1 neoforge-26.1.2 neoforge-26.2; do
-            jar="mhera-${target}-${MHERA_VERSION}.jar"
-            curl -fsSL --retry 3 "$RELEASE_URL/$jar" -o ".mhera-deps/$jar"
+          (
+            cd build/dependencies/Wikiera
+            sha256sum -c gradle/wrapper/gradle-wrapper.jar.sha256
+            ./gradlew :common:jar
+          )
+          cp build/dependencies/Wikiera/src/common/build/libs/common-4.0.0.jar .mhera-deps/wikiera-common-4.0.0.jar
+          (
+            cd build/dependencies/Machinera
+            sha256sum -c gradle/wrapper/gradle-wrapper.jar.sha256
+            ./gradlew :forge:1.19.2:reobfJar :forge:1.20.1:reobfJar \
+              :neoforge:1.21.1:jar :neoforge:26.1.2:jar :neoforge:26.2:jar
+          )
+          for target in forge/1.19.2 forge/1.20.1 neoforge/1.21.1 neoforge/26.1.2 neoforge/26.2; do
+            cp "build/dependencies/Machinera/src/$target/build/libs/mhera-${target/\//-}-4.0.0.jar" .mhera-deps/
           done
+          (cd .mhera-deps && sha256sum *.jar | tee SHA256SUMS)
+
+      - name: Share the exact dependencies with the server test
+        uses: actions/upload-artifact@v4
+        with:
+          name: era-build-dependencies
+          path: .mhera-deps/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Build Core, JUnit 5 Tests, Forge 1.19.2 / 1.20.1, and NeoForge 1.21.1 / 26.1.2 / 26.2
         run: |
@@ -96,14 +143,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Fetch compileOnly/runtime Machinera Forge 1.20.1 JAR
-        run: |
-          MHERA_VERSION="$(sed -n 's/^mhera_version=//p' gradle.properties)"
-          test -n "$MHERA_VERSION"
-          RELEASE_URL="https://github.com/spectrum527/Machinera/releases/download/v${MHERA_VERSION}"
-          mkdir -p .mhera-deps
-          jar="mhera-forge-1.20.1-${MHERA_VERSION}.jar"
-          curl -fsSL --retry 3 "$RELEASE_URL/$jar" -o ".mhera-deps/$jar"
+      - name: Restore the tested dependencies
+        uses: actions/download-artifact@v4
+        with:
+          name: era-build-dependencies
+          path: .mhera-deps
+
+      - name: Verify dependency checksums
+        run: cd .mhera-deps && sha256sum -c SHA256SUMS
 
       - name: Warm Forge 1.20.1 classes and Minecraft artifacts
         run: |

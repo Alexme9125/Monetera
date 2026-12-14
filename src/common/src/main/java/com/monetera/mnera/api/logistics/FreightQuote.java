@@ -7,7 +7,7 @@ package com.monetera.mnera.api.logistics;
  * @param providerId quoting provider identifier
  * @param mode transport mode to be used
  * @param freightCostUc freight charge in UC ({@code >= 0})
- * @param estimatedEnergyEu estimated electrical energy expenditure in EU ({@code >= 0})
+ * @param estimatedEnergyFe estimated electrical energy expenditure in FE ({@code >= 0})
  * @param estimatedTransitTicks estimated transit time in game ticks ({@code >= 0})
  * @param reasonKey localization key explaining why undeliverable, or empty when deliverable
  */
@@ -16,7 +16,7 @@ public record FreightQuote(
         String providerId,
         TransportMode mode,
         long freightCostUc,
-        long estimatedEnergyEu,
+        long estimatedEnergyFe,
         long estimatedTransitTicks,
         String reasonKey) {
 
@@ -24,7 +24,7 @@ public record FreightQuote(
         providerId = providerId == null ? "" : providerId.trim();
         mode = mode == null ? TransportMode.CUSTOM : mode;
         freightCostUc = Math.max(0L, freightCostUc);
-        estimatedEnergyEu = Math.max(0L, estimatedEnergyEu);
+        estimatedEnergyFe = Math.max(0L, estimatedEnergyFe);
         estimatedTransitTicks = Math.max(0L, estimatedTransitTicks);
         reasonKey = reasonKey == null ? "" : reasonKey;
     }
@@ -35,7 +35,7 @@ public record FreightQuote(
      * @param providerId provider identifier
      * @param mode transport mode
      * @param freightCostUc UC freight charge
-     * @param estimatedEnergyEu estimated EU energy
+     * @param estimatedEnergyFe estimated FE energy
      * @param estimatedTransitTicks estimated transit ticks
      * @return deliverable quote
      */
@@ -43,9 +43,9 @@ public record FreightQuote(
             String providerId,
             TransportMode mode,
             long freightCostUc,
-            long estimatedEnergyEu,
+            long estimatedEnergyFe,
             long estimatedTransitTicks) {
-        return new FreightQuote(true, providerId, mode, freightCostUc, estimatedEnergyEu, estimatedTransitTicks, "");
+        return new FreightQuote(true, providerId, mode, freightCostUc, estimatedEnergyFe, estimatedTransitTicks, "");
     }
 
     /**

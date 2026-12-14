@@ -27,11 +27,13 @@
 
 - **五端统一构建工程结构**（Gradle `9.2.1` + ModDevGradle `2.0.148`，全五端零 Mixin）：
   - 根工程统一管理 `:common`（纯 Java 17 宏观经济与商品核心，严禁引入 Minecraft/加载器类）、`:test`（JUnit 5 单测）、`:forge:1.19.2`（`net.neoforged.moddev.legacyforge` / Forge `43.5.0` / Java 17）、`:forge:1.20.1`（`net.neoforged.moddev.legacyforge` / Forge `47.4.28` / Java 17）及 `:neoforge:1.21.1`（Java 21）、`:neoforge:26.1.2` / `:neoforge:26.2`（Java 25）。
-  - Forge 共享代码置于 `src/forge/shared/`，公共元数据置于 `src/forge/metadata/`，`src/forge/1.19.2/` 与 `src/forge/1.20.1/` 仅保留极薄版本适配层（`ForgeCompat`、`ForgeUiCompat`、`ForgeCompatButton`、`ForgeContainerScreen`、Jade/JEI 插件），通过 `src/forge/platform.gradle` 消费 `.mhera-deps/` 下的 `mhera-forge-*-3.0.0.jar` 并由 `reobfJar` 输出 SRG 发行包。
+  - Forge 共享代码置于 `src/forge/shared/`，公共元数据置于 `src/forge/metadata/`，`src/forge/1.19.2/` 与 `src/forge/1.20.1/` 仅保留极薄版本适配层（`ForgeCompat`、`ForgeUiCompat`、`ForgeCompatButton`、`ForgeContainerScreen`、Jade/JEI 插件），通过 `src/forge/platform.gradle` 消费 `.mhera-deps/` 下的 `mhera-forge-*-4.0.0.jar` 并由 `reobfJar` 输出 SRG 发行包。
 - **软联动隔离铁律**：
   - 全五端零 Mixin；非 `compat/` 包下的任何生产类严禁引用 `com.machinera.mhera.*`（由 `src/qa/audit_jars.py` 字节码静态门禁强制检查），保持未安装 `mhera` 时 100% 独立启动与游玩。
   - `Transitera` 软桥接（`TreraSoftBridge`）仅通过加载器 `ModList.isLoaded("trera")` 与方块/物品注册 ID（`trera:smart_port`、`trera:cargo_station`、`trera:chunk_loading_upgrade`）交互，零 Java 类耦合。
 - **资源生成与五端同步**：修改 `src/datagen/generate_resources.py` 后必须重新生成并校验 `zh_cn.json`、`en_us.json` 及数据包 JSON，保持 Forge 1.19.2 / 1.20.1 与 NeoForge 三端行为、命令（`/mnera`）与配置完全一致。
+
+主分支维护 4.x，3.9.9 保留在 Legacy。所有电量、费用和速率以 FE、FE/t 计，运费与账户仍以 UC 计。原始存档仅供离线副本迁移工具读取。
 
 ## 4. 常用构建与验证命令
 

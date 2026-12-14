@@ -64,7 +64,7 @@ public final class HubUpgradeRegistry {
      * @param role functional role
      * @param customRoleId optional custom role ID when {@code role == CUSTOM}
      * @param maxStack maximum effective stack count ({@code >= 1})
-     * @param effectValue optional numeric parameter (e.g. bonus slots or EU bonus)
+     * @param effectValue optional numeric parameter (e.g. bonus slots or FE bonus)
      */
     public record MachineUpgradeSpec(
             String id,
@@ -157,7 +157,7 @@ public final class HubUpgradeRegistry {
         // Minting Machine upgrades
         putBuiltIn(new MachineUpgradeSpec("mint:overclocker", "mhera:overclocker_upgrade", false, MachineTarget.MINT_MACHINE, UpgradeRole.OVERCLOCKER, "", 16, 0.70));
         putBuiltIn(new MachineUpgradeSpec("mint:transformer", "mhera:transformer_upgrade", false, MachineTarget.MINT_MACHINE, UpgradeRole.TRANSFORMER, "", 4, 1.0));
-        putBuiltIn(new MachineUpgradeSpec("mint:energy_storage", "mhera:energy_storage_upgrade", false, MachineTarget.MINT_MACHINE, UpgradeRole.ENERGY_STORAGE, "", 64, 10_000.0));
+        putBuiltIn(new MachineUpgradeSpec("mint:energy_storage", "mhera:energy_storage_upgrade", false, MachineTarget.MINT_MACHINE, UpgradeRole.ENERGY_STORAGE, "", 64, 40_000.0));
         putBuiltIn(new MachineUpgradeSpec("mint:ejector", "mhera:ejector_upgrade", false, MachineTarget.MINT_MACHINE, UpgradeRole.EJECTOR, "", 1, 1.0));
         putBuiltIn(new MachineUpgradeSpec("mint:advanced_ejector", "mhera:advanced_ejector_upgrade", false, MachineTarget.MINT_MACHINE, UpgradeRole.ADVANCED_EJECTOR, "", 1, 1.0));
         putBuiltIn(new MachineUpgradeSpec("mint:pulling", "mhera:pulling_upgrade", false, MachineTarget.MINT_MACHINE, UpgradeRole.PULLING, "", 1, 1.0));

@@ -6,6 +6,7 @@ import com.monetera.mnera.block.MintMachineBlock;
 import com.monetera.mnera.compat.MheraSoftBridge;
 import com.monetera.mnera.core.MintRecipe;
 import com.monetera.mnera.core.MintRecipeRegistry;
+import com.monetera.mnera.core.FeInput;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.item.CommTerminalItem;
 import com.monetera.mnera.menu.MintMachineMenu;
@@ -46,18 +47,18 @@ import net.neoforged.fml.ModList;
  * <ul>
  *   <li>{@code 0, 1}: Metal/Alloy input slots (order-independent)</li>
  *   <li>{@code 2}: Minted coin output slot</li>
- *   <li>{@code 3}: Vanilla solid fuel or IC2 battery discharge slot</li>
+ *   <li>{@code 3}: Vanilla solid fuel or battery discharge slot</li>
  *   <li>{@code 4}: Communication Terminal charging slot</li>
- *   <li>{@code 5..8}: 4 optional IC2 machine upgrade slots</li>
+ *   <li>{@code 5..8}: 4 optional machine upgrade slots</li>
  * </ul>
  */
 public final class MintMachineBlockEntity extends MneraBlockEntityBase
-        implements MneraEuSink, MneraFeSink, WorldlyContainer, MenuProvider {
+        implements WorldlyContainer, MenuProvider {
 
     public static final int SLOT_INPUT_0 = 0;
     public static final int SLOT_INPUT_1 = 1;
     public static final int SLOT_OUTPUT = 2;
-    /** Slot 3: Electric battery discharge slot (IC2 batteries or FE items; no solid fuel). */
+    /** Slot 3: Electric battery discharge slot (batteries or FE items; no solid fuel). */
     public static final int SLOT_FUEL = 3;
     public static final int SLOT_BATTERY = SLOT_FUEL;
     public static final int SLOT_TERMINAL = 4;
@@ -72,14 +73,17 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
     private static final int[] SLOTS_BOTTOM = {SLOT_OUTPUT, SLOT_FUEL};
 
     private final NonNullList<ItemStack> items = NonNullList.withSize(INVENTORY_SIZE, ItemStack.EMPTY);
-    private double storedEu = 0.0;
+    private long storedFe;
+    private final FeInput input = new FeInput(() -> storedFe, value -> storedFe = value,
+            () -> this.upgradeStats.maxCapacityFe(), () -> this.upgradeStats.maxInputFePerTick());
+    /** Every face accesses the same transaction journal. */
+    public final MneraNative.FePort fePort = new MneraNative.FePort(input, this);
     private int progressTicks = 0;
     private int totalTicks = 80;
     private boolean batteryDischarging = false;
     private String activeRecipeId = "";
-    private int lastServerTick = Integer.MIN_VALUE;
     private int ioTickCounter = 0;
-    private int pendingMintEuPerTick = 0;
+    private int pendingMintFePerTick = 0;
     private boolean removalProcessed = false;
     private TriModePowerMath.MintUpgradeStats upgradeStats =
             TriModePowerMath.computeMintUpgradeStats(0, 0, 0);
@@ -87,18 +91,18 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
     private final ContainerData containerData = new ContainerData() {
         @Override
         public int get(int index) {
-            int eu = (int) Math.floor(storedEu);
-            int cap = upgradeStats.maxCapacityEu();
+            int fe = (int) storedFe;
+            int cap = upgradeStats.maxCapacityFe();
             return switch (index) {
-                case 0 -> eu & 0xFFFF;
+                case 0 -> fe & 0xFFFF;
                 case 1 -> cap & 0xFFFF;
                 case 2 -> progressTicks;
                 case 3 -> totalTicks;
                 case 4 -> batteryDischarging ? 1 : 0;
                 case 5 -> batteryDischarging ? 1 : 0;
-                case 6 -> upgradeStats.powerTier();
-                case 7 -> upgradeStats.maxInputEuPerTick();
-                case 8 -> (eu >>> 16) & 0xFFFF;
+                case 6 -> upgradeStats.transformerCount();
+                case 7 -> upgradeStats.maxInputFePerTick();
+                case 8 -> (fe >>> 16) & 0xFFFF;
                 case 9 -> (cap >>> 16) & 0xFFFF;
                 default -> 0;
             };
@@ -108,15 +112,15 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
         public void set(int index, int value) {
             switch (index) {
                 case 0 -> {
-                    int hi = ((int) Math.floor(storedEu)) & 0xFFFF0000;
-                    storedEu = Math.max(0, hi | (value & 0xFFFF));
+                    int hi = ((int) storedFe) & 0xFFFF0000;
+                    storedFe = Math.max(0, hi | (value & 0xFFFF));
                 }
                 case 2 -> progressTicks = Math.max(0, value);
                 case 3 -> totalTicks = Math.max(1, value);
                 case 4 -> batteryDischarging = value != 0;
                 case 8 -> {
-                    int lo = ((int) Math.floor(storedEu)) & 0xFFFF;
-                    storedEu = Math.max(0, ((value & 0xFFFF) << 16) | lo);
+                    int lo = ((int) storedFe) & 0xFFFF;
+                    storedFe = Math.max(0, ((value & 0xFFFF) << 16) | lo);
                 }
                 default -> {
                 }
@@ -156,25 +160,6 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
     public void onLoad() {
         super.onLoad();
         refreshUpgrades();
-        if (level instanceof ServerLevel serverLevel) {
-            MheraSoftBridge.connectEuSink(serverLevel, this);
-        }
-    }
-
-    @Override
-    public void setRemoved() {
-        if (level instanceof ServerLevel serverLevel) {
-            MheraSoftBridge.disconnectEuSink(serverLevel, this);
-        }
-        super.setRemoved();
-    }
-
-    @Override
-    public void onChunkUnloaded() {
-        if (level instanceof ServerLevel serverLevel) {
-            MheraSoftBridge.disconnectEuSink(serverLevel, this);
-        }
-        super.onChunkUnloaded();
     }
 
     @Override
@@ -183,7 +168,6 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
             return;
         }
         removalProcessed = true;
-        MheraSoftBridge.disconnectEuSink(level, this);
         Containers.dropContents(level, pos, items);
         for (int i = 0; i < items.size(); i++) {
             items.set(i, ItemStack.EMPTY);
@@ -192,12 +176,11 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
 
     /** Server-side per-tick logic driving pure-electric power, minting, terminal charging, and upgrades. */
     public void serverTick(ServerLevel level) {
-        lastServerTick = level.getServer().getTickCount();
         refreshUpgrades();
 
         boolean dirty = false;
 
-        // 1. Slot 3 electric battery discharge (IC2 battery or FE energy item; NO solid fuel)
+        // 1. Slot 3 electric battery discharge (FE energy item; NO solid fuel)
         dirty |= tickBatteryDischarge();
 
         // 2. Process minting recipe FIRST so active minting is never starved by slot 4 charging
@@ -206,10 +189,10 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
             dirty = true;
         }
 
-        // 3. Charge Communication Terminal in slot 4 using surplus EU above next-tick mint demand
-        dirty |= tickTerminalCharging(pendingMintEuPerTick);
+        // 3. Charge Communication Terminal in slot 4 using surplus FE above next-tick mint demand
+        dirty |= tickTerminalCharging(pendingMintFePerTick);
 
-        // 4. Optional IC2 ejector / pulling upgrade automation
+        // 4. Optional ejector / pulling upgrade automation
         tickUpgradeAutomation(level);
 
         // 5. Update ACTIVE blockstate for glowing animated front texture
@@ -225,65 +208,48 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
     }
 
     private boolean tickBatteryDischarge() {
-        batteryDischarging = false;
-        int maxCap = upgradeStats.maxCapacityEu();
-        ItemStack battStack = items.get(SLOT_FUEL);
-        if (battStack.isEmpty() || storedEu >= maxCap) {
-            return false;
-        }
-        double freeSpace = maxCap - storedEu;
-        if (freeSpace <= 0.0) {
-            return false;
-        }
-
-        // 1. IC2 rechargeable / single-use battery discharge (passes full freeSpace & maxCap
-        //    so 1,200 EU single-use batteries discharge cleanly while rechargeable batteries
-        //    stay capped by their own IC2 tier transfer rate)
-        double fromMhera = MheraSoftBridge.dischargeBattery(battStack, freeSpace, maxCap, upgradeStats.powerTier());
-        if (fromMhera > 0.0) {
-            storedEu = Math.min(maxCap, storedEu + fromMhera);
-            if (battStack.isEmpty()) {
-                items.set(SLOT_FUEL, ItemStack.EMPTY);
-            }
-            batteryDischarging = true;
-            return true;
-        }
-
-        // 2. NeoForge FE energy item discharge (capped to machine max input EU/t)
-        double feRequestEu = Math.min(freeSpace, upgradeStats.maxInputEuPerTick());
-        double fromFe = MneraNative.dischargeFeItem(this, SLOT_FUEL, feRequestEu);
-        if (fromFe > 0.0) {
-            storedEu = Math.min(maxCap, storedEu + fromFe);
-            batteryDischarging = true;
-            return true;
-        }
-        return false;
+        batteryDischarging = pullBattery(items.get(SLOT_FUEL));
+        return batteryDischarging;
     }
 
     private boolean isAcceptedBattery(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
-            return false;
-        }
-        return MheraSoftBridge.canDischargeBattery(stack, upgradeStats.powerTier())
-                || MneraNative.canDischargeFeItem(stack);
+        return stack != null && !stack.isEmpty() && !(stack.getItem() instanceof CommTerminalItem)
+                && ("mhera:single_use_battery".equals(MneraNative.itemId(stack))
+                        || MneraNative.canDischargeFeItem(stack));
     }
 
-    private boolean tickTerminalCharging(int reserveEuForMinting) {
-        ItemStack term = items.get(SLOT_TERMINAL);
-        double surplusEu = storedEu - Math.max(0, reserveEuForMinting);
-        if (term.isEmpty() || !(term.getItem() instanceof CommTerminalItem) || surplusEu < 1.0) {
+    private boolean pullBattery(ItemStack stack) {
+        if (level == null || stack.isEmpty() || stack.getItem() instanceof CommTerminalItem) {
             return false;
         }
-        long transfer = TriModePowerMath.computeChargeTransferEu(
-                (long) Math.floor(surplusEu),
-                CommTerminalItem.getEnergyEu(term),
-                TriModePowerMath.TERMINAL_MAX_CAPACITY_EU,
-                TriModePowerMath.TERMINAL_CHARGE_RATE_EU_PER_TICK
+        if ("mhera:single_use_battery".equals(MneraNative.itemId(stack))) {
+            if (input.capacity() - storedFe < 4800) {
+                return false;
+            }
+            stack.shrink(1);
+            storedFe += 4800;
+            return true;
+        }
+        return input.pull(level.getGameTime(),
+                limit -> MneraNative.dischargeFeItem(this, SLOT_FUEL, limit)) > 0;
+    }
+
+    private boolean tickTerminalCharging(int reserveFeForMinting) {
+        ItemStack term = items.get(SLOT_TERMINAL);
+        double surplusFe = storedFe - Math.max(0, reserveFeForMinting);
+        if (term.isEmpty() || !(term.getItem() instanceof CommTerminalItem) || surplusFe < 1.0) {
+            return false;
+        }
+        long transfer = TriModePowerMath.computeChargeTransferFe(
+                (long) Math.floor(surplusFe),
+                CommTerminalItem.getEnergyFe(term),
+                TriModePowerMath.TERMINAL_MAX_CAPACITY_FE,
+                TriModePowerMath.TERMINAL_CHARGE_RATE_FE_PER_TICK
         );
         if (transfer > 0L) {
-            int accepted = CommTerminalItem.chargeEu(term, (int) transfer);
+            int accepted = CommTerminalItem.chargeFe(term, (int) transfer);
             if (accepted > 0) {
-                storedEu = Math.max(0.0, storedEu - accepted);
+                storedFe = Math.max(0L, storedFe - accepted);
                 return true;
             }
         }
@@ -291,7 +257,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
     }
 
     private boolean tickMinting(ServerLevel level) {
-        pendingMintEuPerTick = 0;
+        pendingMintFePerTick = 0;
         ItemStack in0 = items.get(SLOT_INPUT_0);
         ItemStack in1 = items.get(SLOT_INPUT_1);
         Optional<MintRecipeRegistry.MatchResult> matchOpt = MneraDataLoader.mintRecipes().findMatch(
@@ -327,15 +293,18 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
 
         int oc = upgradeStats.overclockerCount();
         int effTicks = TriModePowerMath.effectiveMintDurationTicks(recipe.durationTicks(), oc);
-        int euPerTick = TriModePowerMath.effectiveMintEuPerTick(recipe.energyEu(), recipe.durationTicks(), oc);
+        if (totalTicks != effTicks) {
+            progressTicks = (int) ((long) progressTicks * effTicks / Math.max(1, totalTicks));
+        }
+        int fePerTick = TriModePowerMath.mintCharge(recipe.energyFe(), recipe.durationTicks(), oc, progressTicks);
         totalTicks = effTicks;
-        pendingMintEuPerTick = euPerTick;
+        pendingMintFePerTick = fePerTick;
 
-        if (storedEu + 1e-6 < euPerTick) {
+        if (storedFe < fePerTick) {
             return false;
         }
 
-        storedEu = Math.max(0.0, storedEu - euPerTick);
+        storedFe = Math.max(0L, storedFe - fePerTick);
         progressTicks++;
         if (progressTicks >= effTicks) {
             progressTicks = 0;
@@ -529,9 +498,6 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
             }
         }
         upgradeStats = TriModePowerMath.computeMintUpgradeStats(oc, tf, es);
-        if (storedEu > upgradeStats.maxCapacityEu()) {
-            storedEu = upgradeStats.maxCapacityEu();
-        }
     }
 
     public int computeComparatorSignal() {
@@ -550,80 +516,11 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
         // Synced automatically via ContainerData in MintMachineMenu
     }
 
-    // --- MneraEuSink ---
+    /** Current unscaled FE balance. */
+    public long storedFe() { return storedFe; }
 
-    @Override
-    public boolean ranThisTick(ServerLevel level) {
-        return lastServerTick == level.getServer().getTickCount();
-    }
-
-    @Override
-    public double receiveEu(double offeredEu) {
-        if (offeredEu <= 0.0 || isRemoved()) {
-            return 0.0;
-        }
-        double room = Math.max(0.0, upgradeStats.maxCapacityEu() - storedEu);
-        double accepted = Math.min(offeredEu, room);
-        if (accepted > 0.0) {
-            storedEu += accepted;
-            setChanged();
-        }
-        return accepted;
-    }
-
-    @Override
-    public double packetLimitEu() {
-        return upgradeStats.maxInputEuPerTick();
-    }
-
-    @Override
-    public double storedEu() {
-        return storedEu;
-    }
-
-    @Override
-    public double maxCapacityEu() {
-        return upgradeStats.maxCapacityEu();
-    }
-
-    // --- MneraFeSink ---
-
-    @Override
-    public int getStoredFe() {
-        return (int) Math.min(Integer.MAX_VALUE, Math.round(storedEu * TriModePowerMath.EU_TO_FE_RATIO));
-    }
-
-    @Override
-    public int getMaxFe() {
-        return (int) Math.min(Integer.MAX_VALUE, upgradeStats.maxCapacityFe());
-    }
-
-    @Override
-    public int getMaxReceiveFePerTick() {
-        return (int) Math.min(Integer.MAX_VALUE, upgradeStats.maxInputFePerTick());
-    }
-
-    @Override
-    public int receiveFe(int maxReceiveFe, boolean simulate) {
-        if (maxReceiveFe <= 0 || isRemoved()) {
-            return 0;
-        }
-        int cappedFe = Math.min(maxReceiveFe, getMaxReceiveFePerTick());
-        double offeredEu = cappedFe / (double) TriModePowerMath.EU_TO_FE_RATIO;
-        double roomEu = Math.max(0.0, upgradeStats.maxCapacityEu() - storedEu);
-        double acceptedEu = Math.min(offeredEu, roomEu);
-        int acceptedFe = (int) Math.floor(acceptedEu * TriModePowerMath.EU_TO_FE_RATIO);
-        if (acceptedFe > 0 && !simulate) {
-            storedEu = Math.min(upgradeStats.maxCapacityEu(), storedEu + (acceptedFe / (double) TriModePowerMath.EU_TO_FE_RATIO));
-            setChanged();
-        }
-        return acceptedFe;
-    }
-
-    @Override
-    public void setStoredFeForRollback(int fe) {
-        storedEu = Math.max(0.0, Math.min(upgradeStats.maxCapacityEu(), fe / (double) TriModePowerMath.EU_TO_FE_RATIO));
-    }
+    /** Includes the preserved balance when a storage upgrade is removed. */
+    public long maxCapacityFe() { return input.capacity(); }
 
     // --- WorldlyContainer ---
 
@@ -756,7 +653,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
 
     @Override
     protected void saveMachineTag(CompoundTag tag) {
-        tag.putDouble("stored_eu", storedEu);
+        tag.putLong("fe", storedFe);
         tag.putInt("progress", progressTicks);
         tag.putInt("total_ticks", totalTicks);
         tag.putString("recipe_id", activeRecipeId);
@@ -764,7 +661,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
 
     @Override
     protected void loadMachineTag(CompoundTag tag) {
-        storedEu = Math.max(0.0, MneraNbt.getDouble(tag, "stored_eu", 0.0));
+        storedFe = Math.max(0L, MneraNbt.getLong(tag, "fe", 0L));
         progressTicks = Math.max(0, MneraNbt.getInt(tag, "progress", 0));
         totalTicks = Math.max(1, MneraNbt.getInt(tag, "total_ticks", 80));
         activeRecipeId = MneraNbt.getString(tag, "recipe_id", "");

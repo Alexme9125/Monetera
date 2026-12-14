@@ -53,7 +53,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Central runtime holder and datapack reload listener for Monetera 3.0.0's strict 4-layer
+ * Central runtime holder and datapack reload listener for Monetera 4.0.0's strict 4-layer
  * precedence hierarchy: {@code built-in < SPI/API < datapack < config}.
  *
  * <p>Loads all 14 datapack categories ({@code categories}, {@code legal_tenders},

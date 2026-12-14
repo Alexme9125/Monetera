@@ -1,6 +1,12 @@
 # Monetera (`mnera`) Addon & Datapack Integration Guide
 
-> **Target audience**: Modpack authors, datapack creators, and third-party Minecraft mod developers integrating with **Monetera (`mnera` >= 3.0.0)** across Forge 1.19.2 / 1.20.1 and NeoForge 1.21.1 / 26.1.2 / 26.2.
+## 4.x energy and freight
+
+All energy fields use FE. Recompile against the 4.x API. `FreightQuote.estimatedEnergyFe()` and `ShipmentResult.estimatedEnergyFe()` report electrical demand. `freightCostUc` and `chargedFreightUc` remain UC. `FreightTariff.oneWayUc` rounds the FE cost of one actual trip divided by 800, with a 1 UC minimum. Two 12,000 FE legs quote 30 UC. Cargo volume affects whether a trip fits. The carrier rejects an overloaded request and does not invent a tracking number. A successful dispatch pays station energy or battery credits once. These API calls do not withdraw bank funds.
+
+Mint recipe JSON uses `fe_cost` for a whole batch. A copper recipe with `fe_cost: 1200` and `durationTicks: 60` costs 20 FE/t. ATM fuel uses `ATM_AUXILIARY_FE`. Leave `PRIMITIVE_MINT_TICKS` in ticks. A terminal costs 80 FE to open, 200 FE per successful trade and 400 FE for an upgrade or expansion.
+
+> **Target audience**: Modpack authors, datapack creators, and third-party Minecraft mod developers integrating with **Monetera (`mnera` 4.x)** across Forge 1.19.2 / 1.20.1 and NeoForge 1.21.1 / 26.1.2 / 26.2.
 
 Monetera exposes five groups of extension points.
 
@@ -19,6 +25,19 @@ built-in  <  Java SPI / API  <  Datapack (data/<ns>/mnera/...)  <  External Conf
 Use `/reload` after editing datapacks and item tags. Use `/mnera reload` after editing external configuration files. The latter replays the datapack definitions already loaded on the server. Both preserve SPI/API registrations. See the [goods integration guide in Chinese](GOODS_INTEGRATION.zh-CN.md) for copyable templates and the [offline editor](goods-editor.html) for authoring JSON.
 
 ---
+
+### Offline migration from Legacy 3.9.9
+
+Keep the source world intact. Run the offline migration tool on a separate copy for the same Minecraft version and loader. Reject conflicting aliases and mixed old/new balances. Each entry below is converted once at four FE per old unit.
+
+| Object | Forge source | NeoForge source | 4.x target |
+| --- | --- | --- | --- |
+| Industrial mint and ATM | `StoredEu` | `stored_eu` | `fe`, long |
+| Remaining ATM fuel credit | `FuelRem` | `fuel_rem` | `fuel_remaining_fe`, int |
+| Original ATM fuel credit | absent | `fuel_total` | `fuel_total_fe`, int on NeoForge |
+| Commercial terminal | `mnera_energy_eu` and duplicate `energy_eu` | `energy_eu` in custom data | `mnera_fe` NBT on Forge or `mnera:fe` component on NeoForge, long |
+
+Do not scale primitive fuel burn time, progress ticks, coin values, account balances, village funds, binding IDs or existing freight fees. Keep the terminal's other data in place.
 
 ## 1. Zero-Code Datapack Integration (`data/<namespace>/mnera/`)
 
@@ -226,7 +245,7 @@ Trigger or dismiss at runtime via `/mnera market events trigger myaddon:harvest_
 ### 1.3 Built-in Tags for Cross-Mod Interop
 
 - **Cooperation Hub Chunk-Loader Upgrades**: add your item to `#mnera:hub_chunk_loader_upgrades` (`data/mnera/tags/item/hub_chunk_loader_upgrades.json` on NeoForge 1.21+, `data/mnera/tags/items/hub_chunk_loader_upgrades.json` on Forge 1.19.2 / 1.20.1).
-- **Machinera Cable Connectivity**: Monetera ships `#mhera:cable_connectable` (`mnera:mint_machine`, `mnera:atm_machine`) with zero Mixins.
+- Industrial mint and ATM power inputs use the platform FE capability on each external face. A block tag alone cannot authorize transfers.
 
 ---
 
@@ -397,8 +416,8 @@ public final class MyLoanServiceModule implements CommercialServiceModule {
     }
 
     @Override
-    public int terminalActionCostEu(String actionId) {
-        return 100; // Deducted from handheld Comm Terminal automatically
+    public int terminalActionCostFe(String actionId) {
+        return 400; // Deducted from handheld Comm Terminal automatically
     }
 
     @Override

@@ -267,7 +267,7 @@ public final class MneraEmiPlugin implements EmiPlugin {
 
             Component powerLine = entry.primitive()
                     ? Component.translatable("jei.mnera.primitive_minting.fuel_only")
-                    : Component.translatable("jei.mnera.minting.eu", entry.recipe().energyEu());
+                    : Component.translatable("jei.mnera.minting.fe", entry.recipe().energyFe());
             widgets.addText(powerLine, 4, 25, TEXT_COLOR, false);
             widgets.addText(
                     Component.translatable(

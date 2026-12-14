@@ -18,6 +18,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Monetera Forge dedicated server smoke test")
     ap.add_argument("--repo", default=".", help="Repository root directory")
     ap.add_argument("--mc", default="1.20.1", choices=("1.19.2", "1.20.1"), help="Minecraft Forge target")
+    ap.add_argument("--offline", action="store_true", help="Use already cached Gradle artifacts only")
     ap.add_argument("--with-mhera", action="store_true", help="Enable Machinera modLocalRuntime integration")
     ap.add_argument("--run-rel", default=None, help="Run directory relative to src/forge/<mc>/")
     ap.add_argument("--timeout", type=int, default=240, help="Boot timeout in seconds")
@@ -36,8 +37,12 @@ def main() -> int:
     (run_dir / "server.properties").write_text(
         "\n".join([
             "online-mode=false",
+            "server-ip=127.0.0.1",
             "server-port=0",
             "level-type=minecraft\\:flat",
+            'generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},'
+            '{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],'
+            '"biome":"minecraft:plains"}',
             "spawn-protection=0",
             "max-tick-time=120000",
             "enable-command-block=false",
@@ -52,10 +57,13 @@ def main() -> int:
         str(gradlew),
         "-p", str(repo),
         "--no-daemon",
+        "--max-workers=2",
         "--console=plain",
         f":forge:{args.mc}:runServer",
         f"-Pmnera.runDir={run_rel}",
     ]
+    if args.offline:
+        cmd.append("--offline")
     if args.with_mhera:
         cmd.append("-Pmnera.withMhera=true")
 

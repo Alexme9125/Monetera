@@ -30,11 +30,11 @@ public class MintMachineScreen extends ForgeContainerScreen<MintMachineMenu> {
     protected void renderBgUi(ForgeUiGraphics g, float partialTick, int mouseX, int mouseY) {
         g.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight);
 
-        // EU gauge frame (12,20,14x48) -> fill sprite (176,32,12x46)
-        int stored = menu.getStoredEu();
-        int maxEu = menu.getMaxEu();
+        // FE gauge frame (12,20,14x48) -> fill sprite (176,32,12x46)
+        int stored = menu.getStoredFe();
+        int maxFe = menu.getMaxFe();
         if (stored > 0) {
-            int fillH = Math.min(46, Math.max(1, (stored * 46) / maxEu));
+            int fillH = Math.min(46, Math.max(1, (stored * 46) / maxFe));
             g.blit(TEXTURE, leftPos + 13, topPos + 21 + (46 - fillH), 176, 32 + (46 - fillH), 12, fillH);
             // Lit bolt sprite (190,32,10x14)
             g.blit(TEXTURE, leftPos + 14, topPos + 70, 190, 32, 10, 14);
@@ -61,10 +61,10 @@ public class MintMachineScreen extends ForgeContainerScreen<MintMachineMenu> {
         int relY = mouseY - topPos;
         if (relX >= 12 && relX <= 26 && relY >= 20 && relY <= 68) {
             List<Component> tip = new ArrayList<>();
-            int eu = menu.getStoredEu();
-            int max = menu.getMaxEu();
-            tip.add(Component.translatable("gui.mnera.energy.eu_fe", eu, max, (long) eu * TriModePowerMath.EU_TO_FE_RATIO));
-            tip.add(Component.translatable("gui.mnera.energy.tier", menu.getPowerTier(), menu.getMaxInputEuPerTick()));
+            int fe = menu.getStoredFe();
+            int max = menu.getMaxFe();
+            tip.add(Component.translatable("gui.mnera.energy.fe", fe, max));
+            tip.add(Component.translatable("gui.mnera.energy.input", menu.getMaxInputFePerTick()));
             g.renderComponentTooltip(font, tip, mouseX, mouseY);
         } else if (relX >= 59 && relX <= 73 && relY >= 57 && relY <= 71) {
             g.renderTooltip(font, Component.translatable("gui.mnera.slot.battery_discharge"), mouseX, mouseY);
@@ -73,7 +73,7 @@ public class MintMachineScreen extends ForgeContainerScreen<MintMachineMenu> {
             if (menu.getProgress() > 0) {
                 int pct = Math.min(100, (menu.getProgress() * 100) / menu.getMaxProgress());
                 msg = Component.translatable("gui.mnera.mint.minting", pct);
-            } else if (menu.getStoredEu() <= 0 && !menu.isBatteryDischarging()) {
+            } else if (menu.getStoredFe() <= 0 && !menu.isBatteryDischarging()) {
                 msg = Component.translatable("gui.mnera.mint.no_power");
             } else {
                 msg = Component.translatable("gui.mnera.mint.idle");

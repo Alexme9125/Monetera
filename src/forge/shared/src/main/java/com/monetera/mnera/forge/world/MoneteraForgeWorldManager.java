@@ -1405,7 +1405,7 @@ public final class MoneteraForgeWorldManager {
 
     /**
      * Executes a player purchasing from a {@link OrderSide#VILLAGE_SELLS} order, validating
-     * Outbound capacity and player balance BEFORE deducting {@code terminalStack} 50 EU.
+     * Outbound capacity and player balance BEFORE deducting {@code terminalStack} 200 FE.
      */
     public static ActionFeedback executeSellOrder(
             ServerPlayer player,
@@ -1456,7 +1456,7 @@ public final class MoneteraForgeWorldManager {
         if (terminalStack != null
                 && !player.isCreative()
                 && !TriModePowerMath.canAffordTerminalAction(
-                        CommTerminalItem.getStoredEu(terminalStack), TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
+                        CommTerminalItem.getStoredFe(terminalStack), TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
             return new ActionFeedback(false, "status.mnera.terminal.low_power");
         }
 
@@ -1524,7 +1524,7 @@ public final class MoneteraForgeWorldManager {
     /**
      * Executes a player fulfilling a {@link OrderSide#VILLAGE_BUYS} order using tag-aware matching,
      * checking village treasury affordability and Inbound stock BEFORE pulling from player inventory
-     * or deducting {@code terminalStack} 50 EU.
+     * or deducting {@code terminalStack} 200 FE.
      */
     public static ActionFeedback executeBuyOrder(
             ServerPlayer player,
@@ -1555,7 +1555,7 @@ public final class MoneteraForgeWorldManager {
             return new ActionFeedback(false, "gui.mnera.hub.no_orders");
         }
 
-        // 1. Check village funds affordability FIRST (before pulling player items or deducting Terminal EU)
+        // 1. Check village funds affordability FIRST (before pulling player items or deducting Terminal FE)
         int affordableQty = (int) Math.min(Integer.MAX_VALUE, village.getVillageBalance() / Math.max(1L, order.unitPrice()));
         if (affordableQty <= 0) {
             return new ActionFeedback(
@@ -1579,7 +1579,7 @@ public final class MoneteraForgeWorldManager {
             currentMatchingInbound = village.getStorage().countInInbound(slotMatcher);
         }
 
-        // 4. Verify matching Inbound stock > 0 BEFORE deducting Terminal 50 EU (never falsely report low funds!)
+        // 4. Verify matching Inbound stock > 0 BEFORE deducting Terminal 200 FE (never falsely report low funds!)
         if (currentMatchingInbound <= 0) {
             return new ActionFeedback(
                     false,
@@ -1587,11 +1587,11 @@ public final class MoneteraForgeWorldManager {
             );
         }
 
-        // 5. Verify Terminal EU before settling (free in Creative mode)
+        // 5. Verify Terminal FE before settling (free in Creative mode)
         if (terminalStack != null
                 && !player.isCreative()
                 && !TriModePowerMath.canAffordTerminalAction(
-                        CommTerminalItem.getStoredEu(terminalStack), TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
+                        CommTerminalItem.getStoredFe(terminalStack), TriModePowerMath.TerminalAction.REMOTE_TRADE)) {
             return new ActionFeedback(false, "status.mnera.terminal.low_power");
         }
 
@@ -1665,7 +1665,7 @@ public final class MoneteraForgeWorldManager {
         return upgradeVillage(player, villageId, null);
     }
 
-    /** Attempts to upgrade a partnered village, validating eligibility BEFORE deducting {@code terminalStack} 100 EU. */
+    /** Attempts to upgrade a partnered village, validating eligibility BEFORE deducting {@code terminalStack} 400 FE. */
     public static ActionFeedback upgradeVillage(
             ServerPlayer player,
             UUID villageId,
@@ -1683,7 +1683,7 @@ public final class MoneteraForgeWorldManager {
         if (terminalStack != null
                 && !player.isCreative()
                 && !TriModePowerMath.canAffordTerminalAction(
-                        CommTerminalItem.getStoredEu(terminalStack),
+                        CommTerminalItem.getStoredFe(terminalStack),
                         TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
             return new ActionFeedback(false, "status.mnera.terminal.low_power");
         }
@@ -1758,7 +1758,7 @@ public final class MoneteraForgeWorldManager {
             );
         }
 
-        // Guard Comm Terminal 100 EU when no remaining expansion materials exist in Hub Inbound
+        // Guard Comm Terminal 400 FE when no remaining expansion materials exist in Hub Inbound
         if (terminalStack != null && !exp.allMaterialsDelivered()) {
             boolean hasAnyInbound = false;
             for (String reqItemId : exp.remainingMaterials().keySet()) {
@@ -1921,9 +1921,9 @@ public final class MoneteraForgeWorldManager {
 
     /**
      * Player-funded Aid Construction commissioning action shared by Cooperation Hub (bank or cash)
-     * and Commerce Comm Terminal (bank + 100 EU). Validates village eligibility, queue capacity,
+     * and Commerce Comm Terminal (bank + 400 FE). Validates village eligibility, queue capacity,
      * workplace spec, level unlock, live CPI funds, and loaded-chunk site availability BEFORE
-     * deducting Terminal EU or charging currency.
+     * deducting Terminal FE or charging currency.
      */
     public static ActionFeedback startAidConstruction(
             ServerPlayer player,
@@ -1969,7 +1969,7 @@ public final class MoneteraForgeWorldManager {
         long costIc = WorkplaceCatalog.quoteCostUc(spec, effectiveSize, data.economy().computeCpi(), cfg, priorBuilds);
         boolean payBank = terminalStack != null || useBank;
 
-        // Validate player funds BEFORE site preview or Terminal 100 EU deduction
+        // Validate player funds BEFORE site preview or Terminal 400 FE deduction
         if (payBank) {
             data.bank().getOrCreatePersonal(player.getUUID(), player.getGameProfile().getName());
             if (data.bank().getActiveBalance(player.getUUID()) < costIc) {
@@ -1997,7 +1997,7 @@ public final class MoneteraForgeWorldManager {
             preReservedZone = preview.reservedZone();
         }
 
-        // Deduct Terminal 100 EU ONLY after all eligibility, funds, and site checks pass (free in Creative mode)
+        // Deduct Terminal 400 FE ONLY after all eligibility, funds, and site checks pass (free in Creative mode)
         if (terminalStack != null
                 && !CommTerminalItem.consumeAction(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
             return new ActionFeedback(false, "status.mnera.terminal.low_power");

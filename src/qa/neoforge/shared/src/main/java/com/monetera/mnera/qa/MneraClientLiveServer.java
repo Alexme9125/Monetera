@@ -132,7 +132,7 @@ public final class MneraClientLiveServer {
             primMint.setItem(PrimitiveMintMachineBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 16));
         }
 
-        // 1. Pure-Electric Industrial Minting Machine (facing SOUTH, NO solid fuel — FE in standalone, IC2 EU+battery in enhanced!)
+        // 1. Pure-Electric Industrial Minting Machine (facing SOUTH, NO solid fuel — FE in standalone, IC2 FE+battery in enhanced!)
         level.setBlockAndUpdate(mintPos, MneraRegistries.MINT_MACHINE_BLOCK.get().defaultBlockState()
                 .setValue(MintMachineBlock.FACING, Direction.SOUTH));
         MintMachineBlockEntity mint = (MintMachineBlockEntity) level.getBlockEntity(mintPos);
@@ -291,7 +291,7 @@ public final class MneraClientLiveServer {
         player.setGameMode(GameType.SURVIVAL);
         player.getInventory().clearContent();
         ItemStack terminal = new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get());
-        CommTerminalItem.setEnergyEu(terminal, 18_500);
+        CommTerminalItem.setEnergyFe(terminal, 18_500);
         CommTerminalItem.toggleBindVillage(terminal, partneredVillageId, "MetroHaven");
         CommTerminalItem.setSelectedVillage(terminal, partneredVillageId);
         player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
@@ -466,11 +466,11 @@ public final class MneraClientLiveServer {
             obj.addProperty("payrollReserve", data.bank().payrollReserve(
                     com.monetera.mnera.api.ledger.AccountId.personal(player.getUUID())).amount());
             if (player.getMainHandItem().getItem() instanceof CommTerminalItem) {
-                obj.addProperty("terminalEu", CommTerminalItem.getEnergyEu(player.getMainHandItem()));
+                obj.addProperty("terminalEu", CommTerminalItem.getEnergyFe(player.getMainHandItem()));
             }
         }
         if (level.getBlockEntity(mintPos) instanceof MintMachineBlockEntity mint) {
-            obj.addProperty("mintStoredEu", mint.storedEu());
+            obj.addProperty("mintStoredEu", mint.storedFe());
         }
         if (level.getBlockEntity(hubPos) instanceof CooperationHubBlockEntity hub) {
             obj.addProperty("hubChunkLoaderActive", hub.isChunkLoaderActive());

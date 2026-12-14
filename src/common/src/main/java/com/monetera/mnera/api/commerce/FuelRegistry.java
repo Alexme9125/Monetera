@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Open, layered registry for ATM auxiliary solid fuels (EU yield) and Primitive Minting Machine
+ * Open, layered registry for ATM auxiliary solid fuels (FE yield) and Primitive Minting Machine
  * burnable fuels (burn ticks), freeing {@link com.monetera.mnera.core.TriModePowerMath} from
  * private hardcoded fuel tables.
  */
@@ -30,8 +30,8 @@ public final class FuelRegistry {
 
     /** Machine fuel table target. */
     public enum FuelTarget {
-        /** Industrial ATM standalone auxiliary fuel slot (value in EU). */
-        ATM_AUXILIARY_EU,
+        /** Industrial ATM standalone auxiliary fuel slot (value in FE). */
+        ATM_AUXILIARY_FE,
         /** Primitive Minting Machine furnace burn slot (value in ticks). */
         PRIMITIVE_MINT_TICKS
     }
@@ -41,8 +41,8 @@ public final class FuelRegistry {
      *
      * @param spec exact item ID or {@code #tag} specification
      * @param isTag {@code true} when matched via item tags
-     * @param target ATM EU yield or Primitive Mint burn ticks
-     * @param value positive EU yield or burn-time ticks ({@code >= 1})
+     * @param target ATM FE yield or Primitive Mint burn ticks
+     * @param value positive FE yield or burn-time ticks ({@code >= 1})
      */
     public record FuelSpec(String spec, boolean isTag, FuelTarget target, int value) {
         public FuelSpec {
@@ -83,16 +83,16 @@ public final class FuelRegistry {
 
     /** Populates all built-in ATM auxiliary fuels and Primitive Mint burnable fuels. */
     public synchronized void registerBuiltInDefaults() {
-        // ATM auxiliary EU fuels (exact + common tags)
-        putBuiltIn(new FuelSpec("minecraft:coal", false, FuelTarget.ATM_AUXILIARY_EU, 1_600));
-        putBuiltIn(new FuelSpec("minecraft:charcoal", false, FuelTarget.ATM_AUXILIARY_EU, 1_600));
-        putBuiltIn(new FuelSpec("minecraft:redstone", false, FuelTarget.ATM_AUXILIARY_EU, 800));
-        putBuiltIn(new FuelSpec("minecraft:coal_block", false, FuelTarget.ATM_AUXILIARY_EU, 14_400));
-        putBuiltIn(new FuelSpec("minecraft:blaze_rod", false, FuelTarget.ATM_AUXILIARY_EU, 2_400));
-        putBuiltIn(new FuelSpec("#storage_blocks/coal", true, FuelTarget.ATM_AUXILIARY_EU, 14_400));
-        putBuiltIn(new FuelSpec("#rods/blaze", true, FuelTarget.ATM_AUXILIARY_EU, 2_400));
-        putBuiltIn(new FuelSpec("#minecraft:coals", true, FuelTarget.ATM_AUXILIARY_EU, 1_600));
-        putBuiltIn(new FuelSpec("#dusts/redstone", true, FuelTarget.ATM_AUXILIARY_EU, 800));
+        // ATM auxiliary FE fuels (exact + common tags)
+        putBuiltIn(new FuelSpec("minecraft:coal", false, FuelTarget.ATM_AUXILIARY_FE, 6_400));
+        putBuiltIn(new FuelSpec("minecraft:charcoal", false, FuelTarget.ATM_AUXILIARY_FE, 6_400));
+        putBuiltIn(new FuelSpec("minecraft:redstone", false, FuelTarget.ATM_AUXILIARY_FE, 3200));
+        putBuiltIn(new FuelSpec("minecraft:coal_block", false, FuelTarget.ATM_AUXILIARY_FE, 57_600));
+        putBuiltIn(new FuelSpec("minecraft:blaze_rod", false, FuelTarget.ATM_AUXILIARY_FE, 9_600));
+        putBuiltIn(new FuelSpec("#storage_blocks/coal", true, FuelTarget.ATM_AUXILIARY_FE, 57_600));
+        putBuiltIn(new FuelSpec("#rods/blaze", true, FuelTarget.ATM_AUXILIARY_FE, 9_600));
+        putBuiltIn(new FuelSpec("#minecraft:coals", true, FuelTarget.ATM_AUXILIARY_FE, 6_400));
+        putBuiltIn(new FuelSpec("#dusts/redstone", true, FuelTarget.ATM_AUXILIARY_FE, 3200));
 
         // Primitive Mint burn-time fuels (ticks)
         putBuiltIn(new FuelSpec("minecraft:coal", false, FuelTarget.PRIMITIVE_MINT_TICKS, 1_600));
@@ -123,10 +123,10 @@ public final class FuelRegistry {
         spiAndApi.put(spec.key(), spec);
     }
 
-    /** Convenience method registering an ATM auxiliary fuel EU yield. */
-    public void registerAtmFuel(String itemOrTagSpec, int energyEu) {
+    /** Convenience method registering an ATM auxiliary fuel FE yield. */
+    public void registerAtmFuel(String itemOrTagSpec, int energyFe) {
         register(new FuelSpec(itemOrTagSpec, itemOrTagSpec != null && itemOrTagSpec.trim().startsWith("#"),
-                FuelTarget.ATM_AUXILIARY_EU, energyEu));
+                FuelTarget.ATM_AUXILIARY_FE, energyFe));
     }
 
     /** Convenience method registering a Primitive Mint fuel burn duration in ticks. */
@@ -175,11 +175,11 @@ public final class FuelRegistry {
     }
 
     /**
-     * Resolves the ATM auxiliary fuel yield in EU for {@code itemId}, checking exact item entries
+     * Resolves the ATM auxiliary fuel yield in FE for {@code itemId}, checking exact item entries
      * first and tag entries second.
      */
-    public synchronized int getAtmFuelEnergyEu(String itemId, MintIngredient.TagMatcher tagMatcher) {
-        return resolveValue(FuelTarget.ATM_AUXILIARY_EU, itemId, tagMatcher);
+    public synchronized int getAtmFuelEnergyFe(String itemId, MintIngredient.TagMatcher tagMatcher) {
+        return resolveValue(FuelTarget.ATM_AUXILIARY_FE, itemId, tagMatcher);
     }
 
     /**
@@ -291,12 +291,15 @@ public final class FuelRegistry {
         if (specStr == null || specStr.isBlank()) {
             return false;
         }
-        String targetStr = JsonLite.getString(map, "target", FuelTarget.ATM_AUXILIARY_EU.name());
+        if (map.containsKey("energyEu")) {
+            throw new IllegalArgumentException("Legacy energyEu for fuel " + specStr);
+        }
+        String targetStr = JsonLite.getString(map, "target", FuelTarget.ATM_AUXILIARY_FE.name());
         FuelTarget target;
         try {
             target = FuelTarget.valueOf(targetStr.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            target = FuelTarget.ATM_AUXILIARY_EU;
+            throw new IllegalArgumentException("Unknown fuel target: " + targetStr, ex);
         }
         String normSpec = isTag
                 ? CommonTagAliases.normalizeTagSpec(specStr)
@@ -306,7 +309,7 @@ public final class FuelRegistry {
             disabledKeys.add(key);
             return true;
         }
-        int val = Math.max(1, JsonLite.getInt(map, "value", JsonLite.getInt(map, "energyEu", JsonLite.getInt(map, "burnTicks", 100))));
+        int val = Math.max(1, JsonLite.getInt(map, "value", JsonLite.getInt(map, "energyFe", JsonLite.getInt(map, "burnTicks", 100))));
         FuelSpec spec = new FuelSpec(specStr, isTag, target, val);
         disabledKeys.remove(spec.key());
         if (configLayer) {

@@ -1,3 +1,5 @@
+> Legacy 历史记录。以下结果仅对应报告注明的旧构建，不代表 4.x 验收结果。
+
 # Monetera (`mnera`) — Full Build, Live Dedicated Server & Client–Server Field Test Report (`v1.0.0-pre.4`)
 
 **Date**: 2026-11-24  

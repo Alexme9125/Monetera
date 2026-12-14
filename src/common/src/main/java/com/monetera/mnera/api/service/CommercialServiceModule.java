@@ -51,14 +51,14 @@ public interface CommercialServiceModule {
     Set<ServiceTarget> supportedTargets();
 
     /**
-     * EU cost deducted from a handheld Communication Terminal when invoking {@code actionId}
-     * remotely (defaults to {@link TriModePowerMath#TERMINAL_COST_TRADE_EU}).
+     * FE cost deducted from a handheld Communication Terminal when invoking {@code actionId}
+     * remotely (defaults to {@link TriModePowerMath#TERMINAL_COST_TRADE_FE}).
      *
      * @param actionId clicked action ID
-     * @return non-negative EU cost
+     * @return non-negative FE cost
      */
-    default int terminalActionCostEu(String actionId) {
-        return TriModePowerMath.TERMINAL_COST_TRADE_EU;
+    default int terminalActionCostFe(String actionId) {
+        return TriModePowerMath.TERMINAL_COST_TRADE_FE;
     }
 
     /**

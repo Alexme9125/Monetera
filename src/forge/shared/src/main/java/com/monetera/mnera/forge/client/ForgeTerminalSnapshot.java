@@ -13,8 +13,8 @@ final class ForgeTerminalSnapshot {
     static Map<String, Object> view(S2CTerminalSyncPacket packet) {
         if (packet == null) return Map.of();
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put("energyEu", packet.batteryEu);
-        root.put("maxEu", packet.maxBatteryEu);
+        root.put("energyFe", packet.batteryFe);
+        root.put("maxFe", packet.maxBatteryFe);
         root.put("boundVillages", packet.boundVillages.stream().map(v -> Map.of(
                 "id", v.villageId().toString(), "name", v.name(), "level", v.level(),
                 "biome", v.biomeStyleId(), "partnered", v.partnered(), "depopulated", v.depopulated())).toList());

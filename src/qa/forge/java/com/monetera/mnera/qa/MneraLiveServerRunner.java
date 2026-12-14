@@ -259,7 +259,7 @@ final class MneraLiveServerRunner {
                         prim.setItem(PrimitiveMintMachineBlockEntity.SLOT_INPUT_0, new ItemStack(Items.COPPER_INGOT, 16));
                     }
                     if (level.getBlockEntity(mintPos) instanceof MintMachineBlockEntity mint) {
-                        mint.setStoredEu(8000.0);
+                        MneraQaEnergy.seed(mint, 32_000);
                         mint.setItem(MintMachineBlockEntity.SLOT_INPUT_0, new ItemStack(Items.IRON_INGOT, 8));
                     }
                     tester.teleportTo(level, 0.0, surfaceY + 1.4, 5.4, 180.0F, 14.0F);
@@ -387,7 +387,7 @@ final class MneraLiveServerRunner {
             case STEP_MINT_GUI -> {
                 if (waitingStepId < 0) {
                     if (level.getBlockEntity(mintPos) instanceof MintMachineBlockEntity mint) {
-                        mint.setStoredEu(8000.0);
+                        MneraQaEnergy.seed(mint, 32_000);
                         mint.setItem(MintMachineBlockEntity.SLOT_OUTPUT, ItemStack.EMPTY);
                         mint.setItem(MintMachineBlockEntity.SLOT_INPUT_0, new ItemStack(Items.NETHERITE_INGOT, 2));
                         mint.setItem(MintMachineBlockEntity.SLOT_INPUT_1, new ItemStack(Items.DIAMOND, 2));
@@ -414,7 +414,7 @@ final class MneraLiveServerRunner {
             case STEP_ATM_GUI -> {
                 if (waitingStepId < 0) {
                     if (level.getBlockEntity(atmPos) instanceof AtmMachineBlockEntity atm) {
-                        atm.receiveEu(6400.0);
+                        MneraQaEnergy.seed(atm, 25_600);
                         atm.setItem(AtmMachineBlockEntity.SLOT_DEPOSIT, new ItemStack(MneraForgeRegistries.COIN_100.get(), 5));
                     }
                     tester.teleportTo(level, atmPos.getX() + 0.5, surfaceY, atmPos.getZ() + 2.2, 180.0F, 12.0F);
@@ -456,7 +456,7 @@ final class MneraLiveServerRunner {
                 if (waitingStepId < 0) {
                     // Place charged comm_terminal in hotbar slot 0 and ensure selected!
                     ItemStack term = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-                    CommTerminalItem.setStoredEu(term, 18_500);
+                    CommTerminalItem.setStoredFe(term, 18_500);
                     tester.getInventory().setItem(0, term);
                     tester.getInventory().selected = 0;
                     tester.inventoryMenu.broadcastChanges();
@@ -577,7 +577,7 @@ final class MneraLiveServerRunner {
                     !ModList.get().isLoaded("mhera") && !ModList.get().isLoaded("trera"),
                     "standalone pure vanilla");
             if (level.getBlockEntity(mintPos) instanceof MintMachineBlockEntity mint) {
-                mint.setStoredEu(8000.0);
+                MneraQaEnergy.seed(mint, 32_000);
                 mint.setItem(MintMachineBlockEntity.SLOT_BATTERY, MneraQaMod.createQaFeBattery(40_000));
             }
         }
@@ -617,7 +617,7 @@ final class MneraLiveServerRunner {
         player.getInventory().clearContent();
         // Hotbar: Comm Terminal + representative denominations (1x, 5x, 10x, 20x, 50x, 100x, 500x, 1000x)
         ItemStack term = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-        CommTerminalItem.setStoredEu(term, 18_500);
+        CommTerminalItem.setStoredFe(term, 18_500);
         player.getInventory().setItem(0, term);
         player.getInventory().setItem(1, new ItemStack(MneraForgeRegistries.COIN_1.get(), 16));
         player.getInventory().setItem(2, new ItemStack(MneraForgeRegistries.COIN_5.get(), 8));

@@ -42,12 +42,12 @@ public final class MneraForgeClient {
             ItemProperties.register(
                     MneraForgeRegistries.COMM_TERMINAL.get(),
                     MneraIds.id("empty"),
-                    (stack, level, entity, seed) -> CommTerminalItem.getStoredEu(stack) <= 0 ? 1.0F : 0.0F
+                    (stack, level, entity, seed) -> CommTerminalItem.getStoredFe(stack) <= 0 ? 1.0F : 0.0F
             );
             ItemProperties.register(
                     MneraForgeRegistries.COMM_TERMINAL.get(),
                     MneraIds.id("charged"),
-                    (stack, level, entity, seed) -> CommTerminalItem.getStoredEu(stack) > 0 ? 1.0F : 0.0F
+                    (stack, level, entity, seed) -> CommTerminalItem.getStoredFe(stack) > 0 ? 1.0F : 0.0F
             );
         });
     }

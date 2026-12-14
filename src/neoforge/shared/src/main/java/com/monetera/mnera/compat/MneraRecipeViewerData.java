@@ -225,7 +225,7 @@ public final class MneraRecipeViewerData {
     /** Returns a fully charged Commercial Communication Terminal stack for viewer info pages. */
     public static ItemStack chargedTerminalStack() {
         ItemStack stack = new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get());
-        CommTerminalItem.setEnergyEu(stack, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        CommTerminalItem.setEnergyFe(stack, TriModePowerMath.TERMINAL_MAX_CAPACITY_FE);
         return stack;
     }
 

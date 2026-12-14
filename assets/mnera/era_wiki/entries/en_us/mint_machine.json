@@ -3,7 +3,7 @@
   "category": "machines",
   "order": 20,
   "title": "Industrial Minting Machine",
-  "summary": "Pure-electric coin press powered by EU, FE, or batteries that unlocks all 9 denominations, modded alloys, terminal charging, and machine upgrades.",
+  "summary": "Pure-electric coin press powered by FE or batteries that unlocks all 9 denominations, modded alloys, terminal charging, and machine upgrades.",
   "icon": "mnera:mint_machine",
   "tags": [
     "mnera",
@@ -24,7 +24,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "The §<item;mnera:mint_machine> upgrades a §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> into a pure-electric press capable of minting all 9 Universal Currency denominations (1x to 1000x) from both Vanilla metals and modded alloys. It accepts Machinera EU cables, Forge or NeoForge FE cables (1 EU = 4 FE), and electric batteries in slot 3, and does not burn solid fuel. Its crafting recipe adapts automatically: Iron Plates, an Electric Motor, Basic Circuits, and a Basic Machine Casing when Machinera is loaded, or Iron Blocks, a Diamond, Redstone Blocks, Gold Ingots, and a Piston in standalone Vanilla."
+          "text": "The §<item;mnera:mint_machine> upgrades a §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> into a pure-electric press capable of minting all 9 Universal Currency denominations (1x to 1000x) from both Vanilla metals and modded alloys. It accepts FE cables, and electric batteries in slot 3, and does not burn solid fuel. Its crafting recipe adapts automatically: Iron Plates, an Electric Motor, Basic Circuits, and a Basic Machine Casing when Machinera is loaded, or Iron Blocks, a Diamond, Redstone Blocks, Gold Ingots, and a Piston in standalone Vanilla."
         },
         {
           "type": "table",
@@ -35,7 +35,7 @@
           "rows": [
             [
               "Base power input and buffer",
-              "Voltage tier 1, max voltage 32 EU/p, input up to 128 FE/t, capacity 16,000 EU (64,000 FE)"
+              "Input up to 128 FE/t, capacity 64,000 FE"
             ],
             [
               "Inventory layout (9 slots)",
@@ -43,11 +43,11 @@
             ],
             [
               "Terminal charging priority",
-              "Slot 4 charges a Commerce Comm Terminal at up to 128 EU/t using only surplus EU above active minting demand"
+              "Slot 4 charges a Commerce Comm Terminal at up to 512 FE/t using only surplus FE above active minting demand"
             ],
             [
               "Supported upgrades",
-              "Machinera Overclocker, Transformer, Energy Storage, Ejector, Advanced Ejector, Pulling, and Advanced Pulling Upgrades"
+              "Machinera Overclocker, I/O, Energy Storage, Ejector, Advanced Ejector, Pulling, and Advanced Pulling Upgrades"
             ],
             [
               "Sided hopper & comparator I/O",
@@ -75,15 +75,15 @@
           "rows": [
             [
               "Overclocker Upgrade (mhera:overclocker_upgrade)",
-              "Multiplies duration by 0.70x and EU/t draw by 1.60x per upgrade (capped at 16 effective)"
+              "Multiplies duration by 0.70x and FE/t draw by 1.60x per upgrade (capped at 16 effective)"
             ],
             [
-              "Transformer Upgrade (mhera:transformer_upgrade)",
-              "Each upgrade raises the input voltage tier by 1. Four upgrades allow tier 5 input (max voltage 8192 EU/p) or up to 32,768 FE/t."
+              "I/O Upgrade (mhera:transformer_upgrade)",
+              "Each I/O Upgrade multiplies the input rate by four. Four upgrades allow up to 32,768 FE/t."
             ],
             [
               "Energy Storage Upgrade (mhera:energy_storage_upgrade)",
-              "+10,000 EU (+40,000 FE) internal buffer per upgrade (capped at 64 effective)"
+              "+40,000 FE internal buffer per upgrade (capped at 64 effective)"
             ],
             [
               "Ejector / Pulling Upgrades (standard & advanced)",

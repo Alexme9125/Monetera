@@ -105,12 +105,12 @@ public final class AtmMachineMenu extends AbstractContainerMenu {
         return pos;
     }
 
-    public int storedEu() {
-        return data.get(0);
+    public int storedFe() {
+        return (data.get(0) & 0xFFFF);
     }
 
-    public int maxEu() {
-        return Math.max(1, data.get(1));
+    public int maxFe() {
+        return Math.max(1, (data.get(1) & 0xFFFF));
     }
 
     public Map<String, Object> snapshot() {

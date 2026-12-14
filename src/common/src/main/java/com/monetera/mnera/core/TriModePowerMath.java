@@ -9,42 +9,39 @@ import java.util.Objects;
 
 /**
  * Pure-Java energy and fuel math for the Primitive Minting Machine (burnable fuel only),
- * the pure-electric Industrial Minting Machine (IC2 EU + FE + battery discharge only),
- * the Industrial ATM (Tri-Mode EU + FE + solid fuel fallback), and the Communication Terminal.
+ * the pure-electric Industrial Minting Machine (FE + battery discharge only),
+ * the Industrial ATM (FE + solid fuel fallback), and the Communication Terminal.
  */
 public final class TriModePowerMath {
-
-    /** Canonical conversion ratio: 1 EU = 4 FE. */
-    public static final int EU_TO_FE_RATIO = 4;
 
     /** Primitive Minting Machine duration multiplier relative to Industrial Mint base ticks (1.5x slower). */
     public static final double PRIMITIVE_MINT_TIME_MULTIPLIER = 1.5;
 
     /**
      * The electric Industrial Minting Machine ({@code mnera:mint_machine}) is pure electric
-     * (IC2 EU, Forge/NeoForge FE, and electric battery discharge only) and does NOT burn solid coal/fuel.
+     * (Forge/NeoForge FE, and electric battery discharge only) and does NOT burn solid coal/fuel.
      */
     public static final boolean MINT_ACCEPTS_SOLID_FUEL = false;
 
-    /** Base Industrial Minting Machine energy buffer in EU (64,000 FE). */
-    public static final int MINT_BASE_CAPACITY_EU = 16_000;
+    /** Base Industrial Minting Machine energy buffer in FE (64,000 FE). */
+    public static final int MINT_BASE_CAPACITY_FE = 64_000;
 
-    /** Base Industrial Minting Machine LV input limit in EU/t (128 FE/t). */
-    public static final int MINT_BASE_MAX_INPUT_EU_PER_TICK = 32;
+    /** Base Industrial Minting Machine input limit in FE/t (128 FE/t). */
+    public static final int MINT_BASE_MAX_INPUT_FE_PER_TICK = 128;
 
-    /** Vanilla solid fuel burn rate in EU/t for the Industrial ATM standalone fuel fallback. */
-    public static final int FUEL_BURN_RATE_EU_PER_TICK = 16;
+    /** Vanilla solid fuel burn rate in FE/t for the Industrial ATM standalone fuel fallback. */
+    public static final int FUEL_BURN_RATE_FE_PER_TICK = 64;
 
-    /** Capacity bonus per IC2 Energy Storage Upgrade in EU. */
-    public static final int ENERGY_STORAGE_UPGRADE_BONUS_EU = 10_000;
+    /** Capacity bonus per Energy Storage Upgrade in FE. */
+    public static final int ENERGY_STORAGE_UPGRADE_BONUS_FE = 40_000;
 
-    /** Duration multiplier per IC2 Overclocker Upgrade (0.70x per upgrade). */
+    /** Duration multiplier per Overclocker Upgrade (0.70x per upgrade). */
     public static final double OVERCLOCKER_TIME_MULTIPLIER = 0.70;
 
-    /** Energy-per-tick multiplier per IC2 Overclocker Upgrade (1.60x per upgrade). */
+    /** Energy-per-tick multiplier per Overclocker Upgrade (1.60x per upgrade). */
     public static final double OVERCLOCKER_POWER_MULTIPLIER = 1.60;
 
-    /** Maximum number of transformer tier steps supported (LV -> MV -> HV -> EV -> IV). */
+    /** Maximum number of effective I/O upgrades. */
     public static final int MAX_TRANSFORMER_UPGRADES = 4;
 
     /** Maximum effective overclocker upgrades applied in duration/energy scaling (prevents exponential int overflow). */
@@ -53,64 +50,53 @@ public final class TriModePowerMath {
     /** Maximum effective energy storage upgrades applied in capacity calculation (prevents int overflow). */
     public static final int MAX_ENERGY_STORAGE_UPGRADES = 64;
 
-    /** Base ATM energy buffer in EU (64,000 FE). */
-    public static final int ATM_BASE_CAPACITY_EU = 16_000;
+    /** Base ATM energy buffer in FE (64,000 FE). */
+    public static final int ATM_BASE_CAPACITY_FE = 64_000;
 
-    /** Base ATM LV input limit in EU/t. */
-    public static final int ATM_BASE_MAX_INPUT_EU_PER_TICK = 32;
+    /** Base ATM input limit in FE/t. */
+    public static final int ATM_BASE_MAX_INPUT_FE_PER_TICK = 128;
 
-    /** Communication Terminal maximum internal charge in EU (80,000 FE). */
-    public static final int TERMINAL_MAX_CAPACITY_EU = 20_000;
+    /** Communication Terminal maximum internal charge in FE (80,000 FE). */
+    public static final int TERMINAL_MAX_CAPACITY_FE = 80_000;
 
-    /** Lowest storage tier that can accept and charge the communication terminal (LV). */
-    public static final int TERMINAL_MIN_CHARGE_TIER = 1;
-
-    /** Communication Terminal maximum charge transfer rate in EU/t (LV/MV). */
-    public static final int TERMINAL_CHARGE_RATE_EU_PER_TICK = 128;
+    /** Communication Terminal maximum charge transfer rate in FE/t. */
+    public static final int TERMINAL_CHARGE_RATE_FE_PER_TICK = 512;
 
     /** Energy cost to open the remote village terminal screen. */
-    public static final int TERMINAL_COST_OPEN_EU = 20;
+    public static final int TERMINAL_COST_OPEN_FE = 80;
 
     /** Energy cost to execute a remote buy/sell trade. */
-    public static final int TERMINAL_COST_TRADE_EU = 50;
+    public static final int TERMINAL_COST_TRADE_FE = 200;
 
     /** Energy cost to trigger a remote village upgrade or expansion. */
-    public static final int TERMINAL_COST_UPGRADE_OR_EXPANSION_EU = 100;
+    public static final int TERMINAL_COST_UPGRADE_OR_EXPANSION_FE = 400;
 
     private TriModePowerMath() {
     }
 
     /**
-     * Actions performed on a {@code mnera:comm_terminal} with fixed EU costs.
+     * Actions performed on a {@code mnera:comm_terminal} with fixed FE costs.
      */
     public enum TerminalAction {
-        OPEN_REMOTE_UI(TERMINAL_COST_OPEN_EU),
-        REMOTE_TRADE(TERMINAL_COST_TRADE_EU),
-        REMOTE_UPGRADE_OR_EXPANSION(TERMINAL_COST_UPGRADE_OR_EXPANSION_EU);
+        OPEN_REMOTE_UI(TERMINAL_COST_OPEN_FE),
+        REMOTE_TRADE(TERMINAL_COST_TRADE_FE),
+        REMOTE_UPGRADE_OR_EXPANSION(TERMINAL_COST_UPGRADE_OR_EXPANSION_FE);
 
-        private final int costEu;
+        private final int costFe;
 
-        TerminalAction(int costEu) {
-            this.costEu = costEu;
+        TerminalAction(int costFe) {
+            this.costFe = costFe;
         }
 
         /**
-         * Returns the EU cost of executing this action.
-         *
-         * @return cost in EU
-         */
-        public int costEu() {
-            return costEu;
-        }
-
-        /**
-         * Returns the equivalent FE cost of executing this action.
+         * Returns the FE cost of executing this action.
          *
          * @return cost in FE
          */
         public int costFe() {
-            return costEu * EU_TO_FE_RATIO;
+            return costFe;
         }
+
     }
 
     /**
@@ -119,72 +105,20 @@ public final class TriModePowerMath {
      * @param overclockerCount number of installed overclocker upgrades
      * @param transformerCount number of installed transformer upgrades
      * @param energyStorageCount number of installed energy storage upgrades
-     * @param maxCapacityEu resulting energy buffer capacity in EU
-     * @param maxInputEuPerTick resulting max input rate in EU/t
-     * @param powerTier voltage tier index (1=LV, 2=MV, 3=HV, 4=EV, 5=IV)
+     * @param maxCapacityFe resulting energy buffer capacity in FE
+     * @param maxInputFePerTick resulting max input rate in FE/t
      */
     public record MintUpgradeStats(
             int overclockerCount,
             int transformerCount,
             int energyStorageCount,
-            int maxCapacityEu,
-            int maxInputEuPerTick,
-            int powerTier
+            int maxCapacityFe,
+            int maxInputFePerTick
     ) {
-        /**
-         * Returns the maximum energy buffer capacity in Forge/NeoForge FE.
-         *
-         * @return max capacity in FE
-         */
-        public long maxCapacityFe() {
-            return euToFe(maxCapacityEu);
-        }
-
-        /**
-         * Returns the maximum input rate in Forge/NeoForge FE/t.
-         *
-         * @return max input rate in FE/t
-         */
-        public long maxInputFePerTick() {
-            return euToFe(maxInputEuPerTick);
-        }
     }
 
     /**
-     * Converts EU to equivalent FE ({@code eu * 4}).
-     *
-     * @param eu energy in EU
-     * @return equivalent energy in FE
-     */
-    public static long euToFe(long eu) {
-        if (eu <= 0L) {
-            return 0L;
-        }
-        return eu >= Long.MAX_VALUE / EU_TO_FE_RATIO ? Long.MAX_VALUE : eu * EU_TO_FE_RATIO;
-    }
-
-    /**
-     * Converts FE to whole EU using floor division ({@code fe / 4}).
-     *
-     * @param fe energy in FE
-     * @return whole EU amount (0 if {@code fe <= 0})
-     */
-    public static long feToEuFloor(long fe) {
-        return fe <= 0L ? 0L : fe / EU_TO_FE_RATIO;
-    }
-
-    /**
-     * Converts FE to EU using ceiling division so partial energy costs never round down to zero.
-     *
-     * @param fe energy in FE
-     * @return ceiling EU amount (0 if {@code fe <= 0})
-     */
-    public static long feToEuCeil(long fe) {
-        return fe <= 0L ? 0L : (fe + EU_TO_FE_RATIO - 1L) / EU_TO_FE_RATIO;
-    }
-
-    /**
-     * Computes Minting Machine capacity and voltage tier stats from installed IC2 upgrades.
+     * Computes Minting Machine capacity and input rate from installed upgrades.
      *
      * @param overclockers count of overclocker upgrades (clamped >= 0)
      * @param transformers count of transformer upgrades (clamped >= 0)
@@ -195,11 +129,10 @@ public final class TriModePowerMath {
         int oc = Math.min(MAX_OVERCLOCKER_UPGRADES, Math.max(0, overclockers));
         int tf = Math.max(0, transformers);
         int es = Math.min(MAX_ENERGY_STORAGE_UPGRADES, Math.max(0, energyStorages));
-        int capacity = MINT_BASE_CAPACITY_EU + es * ENERGY_STORAGE_UPGRADE_BONUS_EU;
-        int clampedTierSteps = Math.min(tf, MAX_TRANSFORMER_UPGRADES);
-        int maxInput = MINT_BASE_MAX_INPUT_EU_PER_TICK * (1 << (2 * clampedTierSteps));
-        int tier = 1 + clampedTierSteps;
-        return new MintUpgradeStats(oc, tf, es, capacity, maxInput, tier);
+        int capacity = MINT_BASE_CAPACITY_FE + es * ENERGY_STORAGE_UPGRADE_BONUS_FE;
+        int ioCount = Math.min(tf, MAX_TRANSFORMER_UPGRADES);
+        int maxInput = MINT_BASE_MAX_INPUT_FE_PER_TICK * (1 << (2 * ioCount));
+        return new MintUpgradeStats(oc, ioCount, es, capacity, maxInput);
     }
 
     /**
@@ -220,45 +153,52 @@ public final class TriModePowerMath {
     }
 
     /**
-     * Computes the effective energy draw per tick (EU/t) for a mint recipe with overclockers.
+     * Computes the effective energy draw per tick (FE/t) for a mint recipe with overclockers.
      *
-     * @param baseEnergyEu base total recipe energy in EU
+     * @param baseEnergyFe base total recipe energy in FE
      * @param baseTicks base recipe duration in ticks
      * @param overclockers number of installed overclocker upgrades
-     * @return EU consumed per active tick (at least 1)
+     * @return FE consumed per active tick (at least 1)
      */
-    public static int effectiveMintEuPerTick(int baseEnergyEu, int baseTicks, int overclockers) {
-        int safeEnergy = Math.max(1, baseEnergyEu);
+    public static int effectiveMintFePerTick(int baseEnergyFe, int baseTicks, int overclockers) {
+        int safeEnergy = Math.max(1, baseEnergyFe);
         int safeTicks = Math.max(1, baseTicks);
         int oc = Math.min(MAX_OVERCLOCKER_UPGRADES, Math.max(0, overclockers));
         double basePerTick = (double) safeEnergy / safeTicks;
         double scaled = basePerTick * Math.pow(OVERCLOCKER_POWER_MULTIPLIER, oc);
         if (!Double.isFinite(scaled) || scaled >= Integer.MAX_VALUE) {
-            return Integer.MAX_VALUE;
+            throw new IllegalArgumentException("Mint draw exceeds the supported FE/t range");
         }
         return Math.max(1, (int) Math.ceil(scaled));
     }
 
+    /** Spreads the configured total over the actual minting duration, including the final remainder. */
+    public static int mintCharge(int baseEnergyFe, int baseTicks, int overclockers, int progress) {
+        int duration = effectiveMintDurationTicks(baseTicks, overclockers);
+        long total = effectiveMintTotalFe(baseEnergyFe, baseTicks, overclockers);
+        long charge = total / duration + (progress < total % duration ? 1 : 0);
+        return Math.toIntExact(charge);
+    }
+
     /**
-     * Computes the effective total EU cost of a mint recipe with overclockers.
-     * Never drops below {@code baseEnergyEu}.
+     * Computes the effective total FE cost of a mint recipe with overclockers.
+     * Never drops below {@code baseEnergyFe}.
      *
-     * @param baseEnergyEu base total recipe energy in EU
+     * @param baseEnergyFe base total recipe energy in FE
      * @param baseTicks base recipe duration in ticks
      * @param overclockers number of installed overclocker upgrades
-     * @return effective total EU required
+     * @return effective total FE required
      */
-    public static int effectiveMintTotalEu(int baseEnergyEu, int baseTicks, int overclockers) {
-        int safeEnergy = Math.max(1, baseEnergyEu);
+    public static long effectiveMintTotalFe(int baseEnergyFe, int baseTicks, int overclockers) {
+        int safeEnergy = Math.max(1, baseEnergyFe);
         int oc = Math.min(MAX_OVERCLOCKER_UPGRADES, Math.max(0, overclockers));
         if (oc == 0) {
             return safeEnergy;
         }
         int ticks = effectiveMintDurationTicks(baseTicks, oc);
-        int perTick = effectiveMintEuPerTick(safeEnergy, baseTicks, oc);
+        int perTick = effectiveMintFePerTick(safeEnergy, baseTicks, oc);
         long product = (long) ticks * (long) perTick;
-        int capped = product >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) product;
-        return Math.max(safeEnergy, capped);
+        return Math.max(safeEnergy, product);
     }
 
     /**
@@ -338,54 +278,54 @@ public final class TriModePowerMath {
     }
 
     /**
-     * Computes how many EU can be discharged in a single tick from an electric battery
-     * (IC2 battery or FE energy item) into the pure-electric Industrial Minting Machine buffer.
+     * Computes how many FE can be discharged in a single tick from an electric battery
+     * (battery or FE energy item) into the pure-electric Industrial Minting Machine buffer.
      *
-     * @param batteryAvailableEu energy currently stored in battery in EU
-     * @param machineStoredEu current EU stored in the Industrial Minting Machine
-     * @param machineCapacityEu maximum EU capacity of the Industrial Minting Machine
-     * @param maxDischargeRateEuPerTick maximum discharge rate in EU/t
-     * @return EU transferred from battery to machine this tick (>= 0)
+     * @param batteryAvailableFe energy currently stored in battery in FE
+     * @param machineStoredFe current FE stored in the Industrial Minting Machine
+     * @param machineCapacityFe maximum FE capacity of the Industrial Minting Machine
+     * @param maxDischargeRateFePerTick maximum discharge rate in FE/t
+     * @return FE transferred from battery to machine this tick (>= 0)
      */
-    public static long computeBatteryDischargeTransferEu(
-            long batteryAvailableEu,
-            long machineStoredEu,
-            long machineCapacityEu,
-            long maxDischargeRateEuPerTick
+    public static long computeBatteryDischargeTransferFe(
+            long batteryAvailableFe,
+            long machineStoredFe,
+            long machineCapacityFe,
+            long maxDischargeRateFePerTick
     ) {
-        return computeChargeTransferEu(batteryAvailableEu, machineStoredEu, machineCapacityEu, maxDischargeRateEuPerTick);
+        return computeChargeTransferFe(batteryAvailableFe, machineStoredFe, machineCapacityFe, maxDischargeRateFePerTick);
     }
 
     /**
-     * Returns the read-only standalone Vanilla fuel energy table (item ID -> EU yield)
+     * Returns the read-only standalone Vanilla fuel energy table (item ID -> FE yield)
      * used by the Industrial ATM ({@code mnera:atm_machine}) fallback fuel slot.
      *
-     * @return fuel yield table in EU
+     * @return fuel yield table in FE
      */
     public static Map<String, Integer> vanillaFuelTable() {
-        return FuelRegistry.global().exactFuelTable(FuelRegistry.FuelTarget.ATM_AUXILIARY_EU);
+        return FuelRegistry.global().exactFuelTable(FuelRegistry.FuelTarget.ATM_AUXILIARY_FE);
     }
 
     /**
-     * Returns the EU yield of a standalone ATM fuel item, or {@code 0} if not a supported fuel.
+     * Returns the FE yield of a standalone ATM fuel item, or {@code 0} if not a supported fuel.
      *
      * @param itemId item identifier
-     * @return EU yield, or {@code 0}
+     * @return FE yield, or {@code 0}
      */
-    public static int getFuelEnergyEu(String itemId) {
-        return getFuelEnergyEu(itemId, null);
+    public static int getFuelEnergyFe(String itemId) {
+        return getFuelEnergyFe(itemId, null);
     }
 
     /**
-     * Returns the EU yield of a standalone ATM fuel item from {@link FuelRegistry#global()},
+     * Returns the FE yield of a standalone ATM fuel item from {@link FuelRegistry#global()},
      * checking exact item IDs first and falling back to registered fuel tags.
      *
      * @param itemId item identifier
      * @param tagMatcher optional platform tag matcher (may be {@code null})
-     * @return EU yield, or {@code 0}
+     * @return FE yield, or {@code 0}
      */
-    public static int getFuelEnergyEu(String itemId, MintIngredient.TagMatcher tagMatcher) {
-        return FuelRegistry.global().getAtmFuelEnergyEu(itemId, tagMatcher);
+    public static int getFuelEnergyFe(String itemId, MintIngredient.TagMatcher tagMatcher) {
+        return FuelRegistry.global().getAtmFuelEnergyFe(itemId, tagMatcher);
     }
 
     /**
@@ -395,7 +335,7 @@ public final class TriModePowerMath {
      * @return {@code true} if burnable in the Industrial ATM auxiliary fuel slot
      */
     public static boolean isFuelItem(String itemId) {
-        return getFuelEnergyEu(itemId, null) > 0;
+        return getFuelEnergyFe(itemId, null) > 0;
     }
 
     /**
@@ -407,7 +347,7 @@ public final class TriModePowerMath {
      * @return {@code true} if burnable in the Industrial ATM auxiliary fuel slot
      */
     public static boolean isFuelItem(String itemId, MintIngredient.TagMatcher tagMatcher) {
-        return getFuelEnergyEu(itemId, tagMatcher) > 0;
+        return getFuelEnergyFe(itemId, tagMatcher) > 0;
     }
 
     /**
@@ -482,66 +422,66 @@ public final class TriModePowerMath {
     }
 
     /**
-     * Computes how many EU can be transferred in a single tick from a machine/charger
+     * Computes how many FE can be transferred in a single tick from a machine/charger
      * to a rechargeable item (such as {@code mnera:comm_terminal}).
      *
-     * @param sourceAvailableEu available EU in source buffer
-     * @param targetStoredEu current EU stored in target device
-     * @param targetCapacityEu max EU capacity of target device
-     * @param maxRateEuPerTick max charge rate in EU/t
-     * @return EU amount to transfer this tick (>= 0)
+     * @param sourceAvailableFe available FE in source buffer
+     * @param targetStoredFe current FE stored in target device
+     * @param targetCapacityFe max FE capacity of target device
+     * @param maxRateFePerTick max charge rate in FE/t
+     * @return FE amount to transfer this tick (>= 0)
      */
-    public static long computeChargeTransferEu(
-            long sourceAvailableEu,
-            long targetStoredEu,
-            long targetCapacityEu,
-            long maxRateEuPerTick
+    public static long computeChargeTransferFe(
+            long sourceAvailableFe,
+            long targetStoredFe,
+            long targetCapacityFe,
+            long maxRateFePerTick
     ) {
-        if (sourceAvailableEu <= 0L || maxRateEuPerTick <= 0L || targetStoredEu >= targetCapacityEu) {
+        if (sourceAvailableFe <= 0L || maxRateFePerTick <= 0L || targetStoredFe >= targetCapacityFe) {
             return 0L;
         }
-        long space = targetCapacityEu - targetStoredEu;
-        return Math.min(sourceAvailableEu, Math.min(space, maxRateEuPerTick));
+        long space = targetCapacityFe - targetStoredFe;
+        return Math.min(sourceAvailableFe, Math.min(space, maxRateFePerTick));
     }
 
     /**
-     * Checks whether a Communication Terminal with {@code storedEu} can execute {@code action}.
+     * Checks whether a Communication Terminal with {@code storedFe} can execute {@code action}.
      *
-     * @param storedEu current stored EU
+     * @param storedFe current stored FE
      * @param action terminal action
      * @return {@code true} if stored charge covers the action cost
      */
-    public static boolean canAffordTerminalAction(long storedEu, TerminalAction action) {
-        return action != null && storedEu >= action.costEu();
+    public static boolean canAffordTerminalAction(long storedFe, TerminalAction action) {
+        return action != null && storedFe >= action.costFe();
     }
 
     /**
-     * Deducts a Communication Terminal action's EU cost if sufficient energy exists.
+     * Deducts a Communication Terminal action's FE cost if sufficient energy exists.
      *
-     * @param storedEu current stored EU
+     * @param storedFe current stored FE
      * @param action terminal action
-     * @return remaining EU after deduction, or {@code -1} if insufficient energy
+     * @return remaining FE after deduction, or {@code -1} if insufficient energy
      */
-    public static long consumeTerminalAction(long storedEu, TerminalAction action) {
-        if (!canAffordTerminalAction(storedEu, action)) {
+    public static long consumeTerminalAction(long storedFe, TerminalAction action) {
+        if (!canAffordTerminalAction(storedFe, action)) {
             return -1L;
         }
-        return storedEu - action.costEu();
+        return storedFe - action.costFe();
     }
 
     /**
-     * Computes the fraction of fuel EU to generate in one tick while burning a solid fuel buffer.
+     * Computes the fraction of fuel FE to generate in one tick while burning a solid fuel buffer.
      *
-     * @param remainingFuelEu remaining EU in active fuel burn buffer
-     * @param machineStoredEu current EU stored in machine
-     * @param machineCapacityEu max EU capacity of machine
-     * @return EU generated this tick (>= 0)
+     * @param remainingFuelFe remaining FE in active fuel burn buffer
+     * @param machineStoredFe current FE stored in machine
+     * @param machineCapacityFe max FE capacity of machine
+     * @return FE generated this tick (>= 0)
      */
-    public static int computeFuelTickGenerationEu(int remainingFuelEu, int machineStoredEu, int machineCapacityEu) {
-        if (remainingFuelEu <= 0 || machineStoredEu >= machineCapacityEu) {
+    public static int computeFuelTickGenerationFe(int remainingFuelFe, int machineStoredFe, int machineCapacityFe) {
+        if (remainingFuelFe <= 0 || machineStoredFe >= machineCapacityFe) {
             return 0;
         }
-        int space = machineCapacityEu - machineStoredEu;
-        return Math.min(remainingFuelEu, Math.min(space, FUEL_BURN_RATE_EU_PER_TICK));
+        int space = machineCapacityFe - machineStoredFe;
+        return Math.min(remainingFuelFe, Math.min(space, FUEL_BURN_RATE_FE_PER_TICK));
     }
 }

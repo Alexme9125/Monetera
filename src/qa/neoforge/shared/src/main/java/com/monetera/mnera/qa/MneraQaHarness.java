@@ -512,6 +512,14 @@ public final class MneraQaHarness {
                 playerA = MneraQaPlatform.createFakePlayer(level, PLAYER_A_UUID, "TycoonAlice");
                 playerB = MneraQaPlatform.createFakePlayer(level, PLAYER_B_UUID, "TycoonBob");
 
+                var terminalProbe = new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get());
+                checks.check("terminal.shared_charge_budget",
+                        MneraQaPlatform.terminalReceive(terminalProbe, 999, true) == 512
+                                && CommTerminalItem.getEnergyFe(terminalProbe) == 0
+                                && CommTerminalItem.chargeFe(terminalProbe, 123) == 123
+                                && MneraQaPlatform.terminalReceive(terminalProbe, 999, false) == 389
+                                && CommTerminalItem.chargeFe(terminalProbe, 1) == 0
+                                && CommTerminalItem.getEnergyFe(terminalProbe) == 512);
                 // 1. Place Primitive Minting Machine (fuel-fired, NO FE capability, 1x..100x Vanilla at 1.5x)
                 level.setBlockAndUpdate(primMintPos, MneraRegistries.PRIMITIVE_MINT_MACHINE_BLOCK.get().defaultBlockState());
                 PrimitiveMintMachineBlockEntity primMint =
@@ -530,7 +538,7 @@ public final class MneraQaHarness {
                         !mint.canPlaceItem(MintMachineBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL))
                                 && !mint.canPlaceItem(MintMachineBlockEntity.SLOT_FUEL, new ItemStack(Items.REDSTONE)),
                         "coal & redstone rejected in battery slot");
-                // Briefly force coal into slot 3 for 5 ticks to prove coal burns 0 EU on pure-electric Mint
+                // Briefly force coal into slot 3 for 5 ticks to prove coal burns 0 FE on pure-electric Mint
                 mint.setItem(MintMachineBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 4));
                 mint.setItem(MintMachineBlockEntity.SLOT_INPUT_0, new ItemStack(Items.COPPER_INGOT, 1));
                 mint.setItem(MintMachineBlockEntity.SLOT_TERMINAL, new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get()));
@@ -539,7 +547,7 @@ public final class MneraQaHarness {
                 stageStartTick = ticks;
             }
             case 1 -> {
-                // Stage 1: Verify pure-electric Mint burns 0 EU from coal, then power it via FE alongside Primitive Mint!
+                // Stage 1: Verify pure-electric Mint burns 0 FE from coal, then power it via FE alongside Primitive Mint!
                 PrimitiveMintMachineBlockEntity primMint =
                         (PrimitiveMintMachineBlockEntity) level.getBlockEntity(primMintPos);
                 MintMachineBlockEntity mint = (MintMachineBlockEntity) level.getBlockEntity(mintPos);
@@ -556,8 +564,8 @@ public final class MneraQaHarness {
                 if (!mintCoalChecked) {
                     if (ticks - stageStartTick >= 5) {
                         checks.check("mint.coal_produces_zero_eu",
-                                mint.storedEu() == 0.0 && mint.progress() == 0,
-                                "eu=" + mint.storedEu() + ", prog=" + mint.progress());
+                                mint.storedFe() == 0.0 && mint.progress() == 0,
+                                "fe=" + mint.storedFe() + ", prog=" + mint.progress());
                         mint.setItem(MintMachineBlockEntity.SLOT_FUEL, ItemStack.EMPTY);
                         int feAccepted = MneraQaPlatform.injectFeIntoBlock(level, mintPos, 400);
                         checks.check("mint.fe_capability_accepts", feAccepted > 0, "acceptedFe=" + feAccepted);
@@ -566,7 +574,7 @@ public final class MneraQaHarness {
                     return;
                 }
 
-                // Feed 128 FE/t (= 32 EU/t) into pure-electric Industrial Minting Machine
+                // Feed 128 FE/t into pure-electric Industrial Minting Machine
                 MneraQaPlatform.injectFeIntoBlock(level, mintPos, 128);
 
                 ItemStack primOut = primMint.getItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT);
@@ -590,8 +598,8 @@ public final class MneraQaHarness {
                             "mintedNet=" + MneraWorldManager.getData(level).economy().totalMintedNet());
                     ItemStack term = mint.getItem(MintMachineBlockEntity.SLOT_TERMINAL);
                     checks.check("mint.terminal_charged_pure_electric",
-                            CommTerminalItem.getEnergyEu(term) > 0,
-                            "terminalEu=" + CommTerminalItem.getEnergyEu(term));
+                            CommTerminalItem.getEnergyFe(term) > 0,
+                            "terminalEu=" + CommTerminalItem.getEnergyFe(term));
 
                     // Stage 2: Primitive Mint runs Vanilla 100x (2x Gold + Emerald, 210 ticks) while
                     // Industrial Mint runs 1000x (Netherite + Diamond, 240 ticks) via FE!
@@ -607,7 +615,7 @@ public final class MneraQaHarness {
                 } else if (ticks - stageStartTick > 250) {
                     throw new AssertionError("Stage 1 minting timed out; primOut=" + primOut
                             + " primProg=" + primMint.progress() + " burn=" + primMint.burnTimeRemaining()
-                            + "; mintOut=" + out + " eu=" + mint.storedEu() + " prog=" + mint.progress());
+                            + "; mintOut=" + out + " fe=" + mint.storedFe() + " prog=" + mint.progress());
                 }
             }
             case 2 -> {
@@ -706,7 +714,7 @@ public final class MneraQaHarness {
                     stageStartTick = ticks;
                 } else if (ticks - stageStartTick > 500) {
                     throw new AssertionError("Stage 2 timed out; primOut=" + primOut + " primProg=" + primMint.progress()
-                            + "; mintOut=" + out + " eu=" + mint.storedEu() + " prog=" + mint.progress());
+                            + "; mintOut=" + out + " fe=" + mint.storedFe() + " prog=" + mint.progress());
                 }
             }
             case 3 -> {
@@ -723,8 +731,8 @@ public final class MneraQaHarness {
                         "blocked=" + primMint.isBlockedByIndustrialTier() + ", prog=" + primMint.progress());
                 AtmMachineBlockEntity atm = (AtmMachineBlockEntity) level.getBlockEntity(atmPos);
                 checks.check("atm.terminal_charged_vanilla_fuel",
-                        CommTerminalItem.getEnergyEu(atm.getItem(AtmMachineBlockEntity.SLOT_TERMINAL)) > 0,
-                        "eu=" + CommTerminalItem.getEnergyEu(atm.getItem(AtmMachineBlockEntity.SLOT_TERMINAL)));
+                        CommTerminalItem.getEnergyFe(atm.getItem(AtmMachineBlockEntity.SLOT_TERMINAL)) > 0,
+                        "fe=" + CommTerminalItem.getEnergyFe(atm.getItem(AtmMachineBlockEntity.SLOT_TERMINAL)));
 
                 // Place Bell at ODD coordinate (21, surfaceY, 21) relative to player at (20, surfaceY, 20)
                 level.setBlockAndUpdate(bellPos, Blocks.BELL.defaultBlockState());
@@ -937,7 +945,7 @@ public final class MneraQaHarness {
 
                 // G. Real ServerPlayerGameMode.useItemOn Sneak+Right-Click binds & unbinds CommTerminal (even with offhand item!)
                 ItemStack qaTerm = new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get());
-                CommTerminalItem.setEnergyEu(qaTerm, 5_000);
+                CommTerminalItem.setEnergyFe(qaTerm, 5_000);
                 playerA.setItemInHand(InteractionHand.MAIN_HAND, qaTerm);
                 playerA.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.BREAD, 1));
                 playerA.setShiftKeyDown(true);
@@ -950,10 +958,10 @@ public final class MneraQaHarness {
                 boolean boundOk = bindRes != InteractionResult.PASS
                         && bindRes != InteractionResult.FAIL
                         && CommTerminalItem.getBoundVillages(qaTerm).containsKey(villageId)
-                        && CommTerminalItem.getEnergyEu(qaTerm) == 5_000;
+                        && CommTerminalItem.getEnergyFe(qaTerm) == 5_000;
                 checks.check("partnership.terminal_sneak_bind_via_useItemOn", boundOk,
                         "res=" + bindRes + ", bound=" + CommTerminalItem.getBoundVillages(qaTerm).size()
-                                + ", eu=" + CommTerminalItem.getEnergyEu(qaTerm));
+                                + ", fe=" + CommTerminalItem.getEnergyFe(qaTerm));
                 InteractionResult unbindRes = playerA.gameMode.useItemOn(
                         playerA, level, qaTerm, InteractionHand.MAIN_HAND, hubHit
                 );
@@ -1005,7 +1013,7 @@ public final class MneraQaHarness {
 
                 // Test Buy-Order Delivery & Accurate Village-Funds / Missing-Goods Error Messages!
                 ItemStack signingTerminal = new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get());
-                CommTerminalItem.setEnergyEu(signingTerminal, 5_000);
+                CommTerminalItem.setEnergyFe(signingTerminal, 5_000);
                 CommTerminalItem.toggleBindVillage(signingTerminal, villageId, village.getVillageName());
                 playerA.setItemInHand(InteractionHand.MAIN_HAND, signingTerminal);
                 playerA.containerMenu = new CommTerminalMenu(25, playerA.getInventory(), false);
@@ -1018,7 +1026,7 @@ public final class MneraQaHarness {
                 MneraWorldManager.handleActionPayload(playerA, level, new MneraActionPayload(
                         "TERMINAL", BlockPos.ZERO, "SELECT_PROJECT", JsonLite.toJson(Map.of("request", remoteSign))));
                 checks.check("projects.terminal_signed", village.getActiveOrders().size() == 7
-                        && CommTerminalItem.getEnergyEu(signingTerminal) == 5_000);
+                        && CommTerminalItem.getEnergyFe(signingTerminal) == 5_000);
                 VillageTradeOrder buyOrder = village.getActiveOrders().stream()
                         .filter(o -> VillageProjects.isLongTerm(o.orderId()))
                         .filter(o -> o.side() == OrderSide.VILLAGE_BUYS && !o.isCompleted())
@@ -1027,13 +1035,13 @@ public final class MneraQaHarness {
                 village.adjustVillageBalance(500L); // Ensure village has ample liquidity
 
                 // (a) Comm Terminal SELL_ORDER with 0 matching Inbound items while village has plenty of funds ->
-                //     MUST fail with status.mnera.terminal.insufficient_goods (NOT village_low_funds) & NOT deduct 50 EU!
+                //     MUST fail with status.mnera.terminal.insufficient_goods (NOT village_low_funds) & NOT deduct 50 FE!
                 int existingIn = village.getStorage().countInInbound(buyOrder.itemId());
                 if (existingIn > 0) {
                     village.getStorage().consumeFromInbound(buyOrder.itemId(), existingIn);
                 }
                 ItemStack errTerm = new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get());
-                CommTerminalItem.setEnergyEu(errTerm, 5_000);
+                CommTerminalItem.setEnergyFe(errTerm, 5_000);
                 CommTerminalItem.toggleBindVillage(errTerm, villageId, village.getVillageName());
                 playerA.setItemInHand(InteractionHand.MAIN_HAND, errTerm);
                 playerA.containerMenu = new CommTerminalMenu(21, playerA.getInventory(), false);
@@ -1045,8 +1053,8 @@ public final class MneraQaHarness {
                         "status.mnera.terminal.insufficient_goods".equals(MneraQaPlatform.lastActionBarKey(playerA)),
                         "key=" + MneraQaPlatform.lastActionBarKey(playerA));
                 checks.check("order.terminal_missing_goods_no_eu_drain",
-                        CommTerminalItem.getEnergyEu(errTerm) == 5_000,
-                        "eu=" + CommTerminalItem.getEnergyEu(errTerm));
+                        CommTerminalItem.getEnergyFe(errTerm) == 5_000,
+                        "fe=" + CommTerminalItem.getEnergyFe(errTerm));
                 playerA.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 
                 // (b) Hub SELL_ORDER when villageBalance < order.unitPrice() ->
@@ -1213,9 +1221,9 @@ public final class MneraQaHarness {
                             "key=" + MneraQaPlatform.lastActionBarKey(playerA));
 
                     // (b) Comm Terminal DELIVER_EXPANSION while Inbound has 0 white_wool ->
-                    //     MUST fail with status.mnera.expansion.missing_materials AND deduct 0 EU!
+                    //     MUST fail with status.mnera.expansion.missing_materials AND deduct 0 FE!
                     ItemStack expTerm = new ItemStack(MneraRegistries.COMM_TERMINAL_ITEM.get());
-                    CommTerminalItem.setEnergyEu(expTerm, 5_000);
+                    CommTerminalItem.setEnergyFe(expTerm, 5_000);
                     CommTerminalItem.toggleBindVillage(expTerm, villageId, village.getVillageName());
                     playerA.setItemInHand(InteractionHand.MAIN_HAND, expTerm);
                     playerA.containerMenu = new CommTerminalMenu(23, playerA.getInventory(), false);
@@ -1227,8 +1235,8 @@ public final class MneraQaHarness {
                             "status.mnera.expansion.missing_materials".equals(MneraQaPlatform.lastActionBarKey(playerA)),
                             "key=" + MneraQaPlatform.lastActionBarKey(playerA));
                     checks.check("expansion.terminal_missing_materials_no_eu_drain",
-                            CommTerminalItem.getEnergyEu(expTerm) == 5_000,
-                            "eu=" + CommTerminalItem.getEnergyEu(expTerm));
+                            CommTerminalItem.getEnergyFe(expTerm) == 5_000,
+                            "fe=" + CommTerminalItem.getEnergyFe(expTerm));
                     playerA.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 
                     // (c) Deliver the 5th material (minecraft:white_wool x3) while village balance < budget ->
@@ -1254,7 +1262,7 @@ public final class MneraQaHarness {
                                     + ", autoFulfill=" + (afterAllDelivered != null && afterAllDelivered.autoFulfill()));
 
                     // Comm Terminal DELIVER_EXPANSION while allMaterialsDelivered() && villageBalance < budget ->
-                    //     MUST fail with status.mnera.expansion.low_funds AND deduct 0 EU!
+                    //     MUST fail with status.mnera.expansion.low_funds AND deduct 0 FE!
                     playerA.setItemInHand(InteractionHand.MAIN_HAND, expTerm);
                     playerA.containerMenu = new CommTerminalMenu(25, playerA.getInventory(), false);
                     MneraQaPlatform.clearActionBarKey(playerA);
@@ -1263,9 +1271,9 @@ public final class MneraQaHarness {
                                     "{\"villageId\":\"" + villageId + "\"}"));
                     checks.check("expansion.terminal_low_funds_no_eu_drain",
                             "status.mnera.expansion.low_funds".equals(MneraQaPlatform.lastActionBarKey(playerA))
-                                    && CommTerminalItem.getEnergyEu(expTerm) == 5_000,
+                                    && CommTerminalItem.getEnergyFe(expTerm) == 5_000,
                             "key=" + MneraQaPlatform.lastActionBarKey(playerA)
-                                    + ", eu=" + CommTerminalItem.getEnergyEu(expTerm));
+                                    + ", fe=" + CommTerminalItem.getEnergyFe(expTerm));
                     playerA.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                     playerA.containerMenu = new CooperationHubMenu(
                             26, playerA.getInventory(), (CooperationHubBlockEntity) level.getBlockEntity(bellPos)
@@ -1915,7 +1923,7 @@ public final class MneraQaHarness {
                     checks.check("catalog.ic2_good_active." + ic2Good, availableIds.contains(ic2Good));
                 }
 
-                // 3. Test MheraCableBlockMixin + Real IC2 EU delivery: Generator -> Cable -> MintMachine
+                // 3. Test MheraCableBlockMixin + Real IC2 FE delivery: Generator -> Cable -> MintMachine
                 MneraQaChecks.survivalPlace(level, playerA, "mhera:generator", ic2GenMintPos);
                 level.setBlockAndUpdate(ic2MintPos, MneraRegistries.MINT_MACHINE_BLOCK.get().defaultBlockState());
                 MneraQaChecks.survivalPlace(level, playerA, "mhera:insulated_copper_cable", ic2CableMintPos);
@@ -1925,7 +1933,7 @@ public final class MneraQaHarness {
                                 && cableState.getValue(BlockStateProperties.EAST),
                         "cableState=" + cableState);
 
-                // Prime Generator with coal & insert copper_ingot (NO battery in Mint!) -> must run strictly on IC2 EU!
+                // Prime Generator with coal & insert copper_ingot (NO battery in Mint!) -> must run strictly on IC2 FE!
                 Container genMint = (Container) level.getBlockEntity(ic2GenMintPos);
                 checks.check("ic2.generator_for_mint_present", genMint != null);
                 genMint.setItem(0, new ItemStack(Items.COAL, 8));
@@ -2051,12 +2059,12 @@ public final class MneraQaHarness {
                 ItemStack primOut = enhPrim.getItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT);
                 ItemStack battOut = battMint.getItem(MintMachineBlockEntity.SLOT_OUTPUT);
                 ItemStack iridOut = iridMint.getItem(MintMachineBlockEntity.SLOT_OUTPUT);
-                int termEu = CommTerminalItem.getEnergyEu(batBox.getItem(batBoxChargeSlot));
+                int termEu = CommTerminalItem.getEnergyFe(batBox.getItem(batBoxChargeSlot));
                 boolean chunkActive = hub.isChunkLoaderActive();
 
                 if (!mintedOut.isEmpty() && !primOut.isEmpty() && !battOut.isEmpty() && !iridOut.isEmpty()
                         && termEu > 0 && chunkActive) {
-                    checks.check("ic2.mint_received_eu_over_cable", true, "storedEu=" + mint.storedEu());
+                    checks.check("ic2.mint_received_eu_over_cable", true, "storedFe=" + mint.storedFe());
                     checks.check("ic2.mint_outputs_canonical_ic2_coin",
                             "mhera:coin".equals(MneraNative.itemId(mintedOut)) && mintedOut.getCount() == 2,
                             "out=" + MneraNative.itemId(mintedOut) + " x" + mintedOut.getCount());
@@ -2072,7 +2080,7 @@ public final class MneraQaHarness {
                     checks.check("ic2.mint_battery_discharge_and_tin_recipe",
                             "mhera:coin".equals(MneraNative.itemId(battOut)) && battOut.getCount() == 2,
                             "out=" + MneraNative.itemId(battOut) + " x" + battOut.getCount()
-                                    + ", storedEu=" + battMint.storedEu());
+                                    + ", storedFe=" + battMint.storedFe());
                     checks.check("ic2.mint_iridium_alloy_1000x",
                             "mnera:coin_1000".equals(MneraNative.itemId(iridOut)) && iridOut.getCount() == 1,
                             "out=" + MneraNative.itemId(iridOut) + " x" + iridOut.getCount());
@@ -2087,11 +2095,11 @@ public final class MneraQaHarness {
                     checks.check("enhanced.write.world_saved", server.saveEverything(false, true, true));
                     complete(server, null);
                 } else if (ticks - stageStartTick > 450) {
-                    throw new AssertionError("Enhanced stage 1 timed out: mintEu=" + mint.storedEu()
+                    throw new AssertionError("Enhanced stage 1 timed out: mintEu=" + mint.storedFe()
                             + ", mintedOut=" + mintedOut
                             + ", primOut=" + primOut
-                            + ", battOut=" + battOut + " (battEu=" + battMint.storedEu() + ")"
-                            + ", iridOut=" + iridOut + " (iridEu=" + iridMint.storedEu() + ")"
+                            + ", battOut=" + battOut + " (battEu=" + battMint.storedFe() + ")"
+                            + ", iridOut=" + iridOut + " (iridEu=" + iridMint.storedFe() + ")"
                             + ", termEu=" + termEu
                             + ", hubChunkActive=" + chunkActive);
                 }

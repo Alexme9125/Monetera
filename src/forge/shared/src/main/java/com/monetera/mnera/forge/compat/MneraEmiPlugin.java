@@ -169,7 +169,7 @@ public final class MneraEmiPlugin implements EmiPlugin {
                 MneraIds.id("/info/cooperation_hub")
         ));
         ItemStack chargedTerminal = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-        CommTerminalItem.setStoredEu(chargedTerminal, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        CommTerminalItem.setStoredFe(chargedTerminal, TriModePowerMath.TERMINAL_MAX_CAPACITY_FE);
         registry.addRecipe(new EmiInfoRecipe(
                 List.of(
                         EmiStack.of(MneraForgeRegistries.COMM_TERMINAL.get()),
@@ -344,7 +344,7 @@ public final class MneraEmiPlugin implements EmiPlugin {
 
             Component powerLine = primitive
                     ? Component.translatable("jei.mnera.primitive_minting.fuel_only")
-                    : Component.translatable("jei.mnera.minting.eu", recipe.energyEu());
+                    : Component.translatable("jei.mnera.minting.fe", recipe.energyFe());
             widgets.addText(powerLine, 4, 25, TEXT_COLOR, false);
             widgets.addText(
                     Component.translatable("jei.mnera.minting.ticks", effectiveTicks, formatSeconds(effectiveTicks)),

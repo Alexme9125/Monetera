@@ -95,7 +95,7 @@ class MintAndBankingTest {
                       "ingredients": [ { "item": "mekanism:ingot_osmium", "count": 2 } ],
                       "outputDenomination": "X20",
                       "outputCount": 1,
-                      "energyEu": 750,
+                      "energyFe": 750,
                       "durationTicks": 90
                     },
                     {
@@ -201,7 +201,7 @@ class MintAndBankingTest {
                   "ingredients": [ { "item": "ic2:tin_ingot", "count": 1 } ],
                   "outputDenomination": "X1",
                   "outputCount": 1,
-                  "energyEu": 250,
+                  "energyFe": 250,
                   "durationTicks": 50,
                   "primitive_allowed": true
                 }

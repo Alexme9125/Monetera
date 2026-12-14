@@ -40,18 +40,22 @@ import net.minecraftforge.network.NetworkHooks;
 
 /**
  * Rechargeable Commerce Communication Terminal ({@code mnera:comm_terminal}):
- * stores up to 20,000 EU (80,000 FE), binds up to 16 Cooperation Hub villages,
+ * stores up to 80,000 FE, binds up to 16 Cooperation Hub villages,
  * exposes {@link ForgeCapabilities#ENERGY} for FE chargers, charges in ATM/Mint/Machinera chargers,
  * and opens remote trade/banking/macro-economy management even across unloaded chunks.
  */
 public class CommTerminalItem extends Item {
+    // Carried on the stack so ItemAccess exchanges roll the budget back with the FE balance.
+    private static final String INPUT_TICK = "mnera_input_tick";
+    private static final String INPUT_USED = "mnera_input_fe";
+    private static final long SESSION = java.util.concurrent.ThreadLocalRandom.current().nextLong();
 
-    public static final String TAG_ENERGY_EU = "mnera_energy_eu";
+
+    public static final String TAG_ENERGY_FE = "mnera_fe";
     public static final String TAG_BOUND_VILLAGES = "mnera_bound_villages";
     public static final String TAG_ACTIVE_INDEX = "mnera_active_village_idx";
 
     // Cross-loader / modern NBT aliases compatible with NeoForge CustomData keys
-    public static final String ALT_TAG_ENERGY_EU = "energy_eu";
     public static final String ALT_TAG_BOUND_VILLAGES = "bound_villages";
     public static final String ALT_TAG_SELECTED_VILLAGE = "selected_village";
     private static final String ALT_ENTRY_ID = "id";
@@ -61,8 +65,8 @@ public class CommTerminalItem extends Item {
         super(properties);
     }
 
-    /** Returns stored energy in EU ({@code 0..20000}), reading both legacy and modern NBT keys. */
-    public static int getStoredEu(ItemStack stack) {
+    /** Returns stored energy in FE ({@code 0..80000}), using the Forge stack tag. */
+    public static int getStoredFe(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !stack.hasTag()) {
             return 0;
         }
@@ -70,56 +74,61 @@ public class CommTerminalItem extends Item {
         if (tag == null) {
             return 0;
         }
-        int raw = tag.contains(TAG_ENERGY_EU)
-                ? tag.getInt(TAG_ENERGY_EU)
-                : tag.getInt(ALT_TAG_ENERGY_EU);
-        return Mth.clamp(raw, 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        long raw = tag.getLong(TAG_ENERGY_FE);
+        return (int) Math.max(0L, Math.min(raw, TriModePowerMath.TERMINAL_MAX_CAPACITY_FE));
     }
 
-    /** Sets stored energy in EU clamped to {@code [0, 20000]} and mirrors modern NBT alias. */
-    public static void setStoredEu(ItemStack stack, int eu) {
+    /** Sets stored energy in FE clamped to {@code [0, 80000]}. */
+    public static void setStoredFe(ItemStack stack, int fe) {
         if (stack == null || stack.isEmpty()) {
             return;
         }
-        int clamped = Mth.clamp(eu, 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        int clamped = Mth.clamp(fe, 0, TriModePowerMath.TERMINAL_MAX_CAPACITY_FE);
         CompoundTag tag = stack.getOrCreateTag();
-        tag.putInt(TAG_ENERGY_EU, clamped);
-        tag.putInt(ALT_TAG_ENERGY_EU, clamped);
+        tag.putLong(TAG_ENERGY_FE, clamped);
     }
 
     /**
-     * Charges the terminal by up to {@code availableEu} respecting the 128 EU/t rate limit.
+     * Charges the terminal by up to {@code offeredFe} respecting the 512 FE/t rate limit.
      *
-     * @return actual EU accepted
+     * @return actual FE accepted
      */
-    public static double chargeEu(ItemStack stack, double availableEu, int tier) {
-        if (stack == null || stack.isEmpty() || stack.getCount() != 1 || availableEu <= 0.0
-                || tier < TriModePowerMath.TERMINAL_MIN_CHARGE_TIER) {
-            return 0.0;
+    public static int chargeFe(ItemStack stack, long offeredFe) {
+        return receiveFe(stack, offeredFe, false);
+    }
+
+    /** Shares this stack's tick limit between machine charging and the platform capability. */
+    public static int receiveFe(ItemStack stack, long offeredFe, boolean simulate) {
+        if (stack == null || stack.getCount() != 1 || !(stack.getItem() instanceof CommTerminalItem) || offeredFe <= 0) {
+            return 0;
         }
-        int stored = getStoredEu(stack);
-        int space = TriModePowerMath.TERMINAL_MAX_CAPACITY_EU - stored;
-        if (space <= 0) {
-            return 0.0;
+        var server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null && !simulate) {
+            return 0;
         }
-        int maxTransfer = Math.min(space, TriModePowerMath.TERMINAL_CHARGE_RATE_EU_PER_TICK);
-        int accepted = (int) Math.min(maxTransfer, Math.floor(availableEu));
-        if (accepted <= 0 && availableEu >= 1.0) {
-            accepted = 1;
-        }
-        if (accepted > 0) {
-            setStoredEu(stack, stored + accepted);
+        long now = server == null ? 0L : SESSION + server.getTickCount();
+        int stored = getStoredFe(stack);
+        int rate = TriModePowerMath.TERMINAL_CHARGE_RATE_FE_PER_TICK;
+        CompoundTag tag = stack.getTag();
+        int used = tag != null && tag.getLong(INPUT_TICK) == now
+                ? Math.max(0, tag.getInt(INPUT_USED)) : 0;
+        int accepted = (int) Math.min(offeredFe, Math.min(Math.max(0, rate - used), TriModePowerMath.TERMINAL_MAX_CAPACITY_FE - stored));
+        if (accepted > 0 && !simulate) {
+            setStoredFe(stack, stored + accepted);
+            var data = stack.getOrCreateTag();
+            data.putLong(INPUT_TICK, now);
+            data.putInt(INPUT_USED, used + accepted);
         }
         return accepted;
     }
 
-    /** Attempts to deduct the EU cost of {@code action}, returning {@code true} on success. */
+    /** Attempts to deduct the FE cost of {@code action}, returning {@code true} on success. */
     public static boolean consumeAction(ItemStack stack, TriModePowerMath.TerminalAction action) {
         return consumeAction(stack, null, action);
     }
 
     /**
-     * Attempts to deduct the EU cost of {@code action}, returning {@code true} on success
+     * Attempts to deduct the FE cost of {@code action}, returning {@code true} on success
      * (free in Creative mode).
      */
     public static boolean consumeAction(
@@ -128,28 +137,28 @@ public class CommTerminalItem extends Item {
         if (player != null && player.isCreative()) {
             return true;
         }
-        int stored = getStoredEu(stack);
+        int stored = getStoredFe(stack);
         long next = TriModePowerMath.consumeTerminalAction(stored, action);
         if (next < 0L) {
             return false;
         }
-        setStoredEu(stack, (int) next);
+        setStoredFe(stack, (int) next);
         return true;
     }
 
     /**
-     * Attempts to deduct an arbitrary positive EU cost (e.g. for addon commercial services),
+     * Attempts to deduct an arbitrary positive FE cost (e.g. for addon commercial services),
      * free in Creative mode.
      */
-    public static boolean consumeEnergy(ItemStack stack, @Nullable Player player, int euCost) {
-        if (euCost <= 0 || (player != null && player.isCreative())) {
+    public static boolean consumeEnergy(ItemStack stack, @Nullable Player player, int feCost) {
+        if (feCost <= 0 || (player != null && player.isCreative())) {
             return true;
         }
-        int stored = getStoredEu(stack);
-        if (stored < euCost) {
+        int stored = getStoredFe(stack);
+        if (stored < feCost) {
             return false;
         }
-        setStoredEu(stack, stored - euCost);
+        setStoredFe(stack, stored - feCost);
         return true;
     }
 
@@ -402,12 +411,12 @@ public class CommTerminalItem extends Item {
 
     @Override
     public int getBarWidth(ItemStack stack) {
-        return Math.round(13.0F * getStoredEu(stack) / (float) TriModePowerMath.TERMINAL_MAX_CAPACITY_EU);
+        return Math.round(13.0F * getStoredFe(stack) / (float) TriModePowerMath.TERMINAL_MAX_CAPACITY_FE);
     }
 
     @Override
     public int getBarColor(ItemStack stack) {
-        float ratio = getStoredEu(stack) / (float) TriModePowerMath.TERMINAL_MAX_CAPACITY_EU;
+        float ratio = getStoredFe(stack) / (float) TriModePowerMath.TERMINAL_MAX_CAPACITY_FE;
         if (ratio <= 0.05F) {
             return 0xFF4444;
         }
@@ -416,11 +425,11 @@ public class CommTerminalItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        int stored = getStoredEu(stack);
+        int stored = getStoredFe(stack);
         tooltip.add(Component.translatable(
                 "tooltip.mnera.comm_terminal.energy",
                 stored,
-                TriModePowerMath.TERMINAL_MAX_CAPACITY_EU
+                TriModePowerMath.TERMINAL_MAX_CAPACITY_FE
         ).withStyle(stored > 0 ? ChatFormatting.AQUA : ChatFormatting.RED));
         tooltip.add(Component.translatable(
                 "tooltip.mnera.comm_terminal.bound",
@@ -453,23 +462,7 @@ public class CommTerminalItem extends Item {
 
         @Override
         public int receiveEnergy(int maxReceive, boolean simulate) {
-            if (maxReceive <= 0 || stack.getCount() != 1) {
-                return 0;
-            }
-            int storedEu = getStoredEu(stack);
-            int spaceEu = TriModePowerMath.TERMINAL_MAX_CAPACITY_EU - storedEu;
-            if (spaceEu <= 0) {
-                return 0;
-            }
-            int maxEu = Math.min(spaceEu, TriModePowerMath.TERMINAL_CHARGE_RATE_EU_PER_TICK);
-            int acceptEu = (int) Math.min(maxEu, TriModePowerMath.feToEuFloor(maxReceive));
-            if (acceptEu <= 0) {
-                return 0;
-            }
-            if (!simulate) {
-                setStoredEu(stack, storedEu + acceptEu);
-            }
-            return acceptEu * TriModePowerMath.EU_TO_FE_RATIO;
+            return receiveFe(stack, maxReceive, simulate);
         }
 
         @Override
@@ -479,12 +472,12 @@ public class CommTerminalItem extends Item {
 
         @Override
         public int getEnergyStored() {
-            return getStoredEu(stack) * TriModePowerMath.EU_TO_FE_RATIO;
+            return getStoredFe(stack);
         }
 
         @Override
         public int getMaxEnergyStored() {
-            return TriModePowerMath.TERMINAL_MAX_CAPACITY_EU * TriModePowerMath.EU_TO_FE_RATIO;
+            return TriModePowerMath.TERMINAL_MAX_CAPACITY_FE;
         }
 
         @Override

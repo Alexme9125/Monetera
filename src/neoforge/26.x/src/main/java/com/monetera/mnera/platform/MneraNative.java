@@ -2,7 +2,7 @@ package com.monetera.mnera.platform;
 
 import com.monetera.mnera.MneraConstants;
 import com.monetera.mnera.MneraRegistries;
-import com.monetera.mnera.blockentity.MneraFeSink;
+import com.monetera.mnera.core.FeInput;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.item.CommTerminalItem;
@@ -157,7 +157,7 @@ public final class MneraNative {
     /**
      * Syncs the CommTerminal charged visual flag on 26.x so {@code items/comm_terminal.json}
      * switches cleanly between {@code item/comm_terminal} (charged) and
-     * {@code item/comm_terminal_empty} (0 EU).
+     * {@code item/comm_terminal_empty} (0 FE).
      */
     public static void syncTerminalChargeVisual(ItemStack stack, boolean charged) {
         if (stack == null || stack.isEmpty()) {
@@ -497,7 +497,7 @@ public final class MneraNative {
             event.registerBlockEntity(
                     Capabilities.Energy.BLOCK,
                     MneraRegistries.MINT_MACHINE_BE.get(),
-                    (be, side) -> wrapFeSink(be)
+                    (be, side) -> side == null ? null : be.fePort
             );
 
             event.registerBlockEntity(
@@ -508,7 +508,7 @@ public final class MneraNative {
             event.registerBlockEntity(
                     Capabilities.Energy.BLOCK,
                     MneraRegistries.ATM_MACHINE_BE.get(),
-                    (be, side) -> wrapFeSink(be)
+                    (be, side) -> side == null ? null : be.fePort
             );
 
             event.registerBlockEntity(
@@ -557,23 +557,23 @@ public final class MneraNative {
         }
     }
 
-    /** Discharges up to {@code maxEu} (converted at 4 FE = 1 EU) from an FE item in {@code container[slot]}. */
-    public static double dischargeFeItem(Container container, int slot, double maxEu) {
-        if (container == null || maxEu <= 0.0) {
-            return 0.0;
+    /** Discharges up to the requested FE from the battery slot. */
+    public static int dischargeFeItem(Container container, int slot, int maxFe) {
+        if (container == null || maxFe <= 0) {
+            return 0;
         }
         ItemStack stack = container.getItem(slot);
         if (stack.isEmpty()) {
-            return 0.0;
+            return 0;
         }
-        int requestFe = (int) Math.min(Integer.MAX_VALUE, Math.floor(maxEu * TriModePowerMath.EU_TO_FE_RATIO));
+        int requestFe = maxFe;
         if (requestFe <= 0) {
-            return 0.0;
+            return 0;
         }
         ItemAccess access = ItemAccess.forStack(stack);
         EnergyHandler handler = access.getCapability(Capabilities.Energy.ITEM);
         if (handler == null || handler.getAmountAsLong() <= 0L) {
-            return 0.0;
+            return 0;
         }
         int extractedFe;
         try (Transaction tx = Transaction.openRoot()) {
@@ -583,55 +583,44 @@ public final class MneraNative {
             }
         }
         if (extractedFe <= 0) {
-            return 0.0;
+            return 0;
         }
         ItemResource updated = access.getResource();
         int amt = access.getAmount();
         container.setItem(slot, (updated.isEmpty() || amt <= 0) ? ItemStack.EMPTY : updated.toStack(amt));
-        return extractedFe / (double) TriModePowerMath.EU_TO_FE_RATIO;
+        return extractedFe;
     }
 
-    private static EnergyHandler wrapFeSink(MneraFeSink sink) {
-        SnapshotJournal<Integer> journal = new SnapshotJournal<>() {
-            @Override
-            protected Integer createSnapshot() {
-                return sink.getStoredFe();
-            }
+    /** A single port and journal shared across all faces of a machine. */
+    public static final class FePort extends SnapshotJournal<FeInput.State> implements EnergyHandler {
+        private final FeInput ledger;
+        private final net.minecraft.world.level.block.entity.BlockEntity owner;
 
-            @Override
-            protected void revertToSnapshot(Integer snapshot) {
-                sink.setStoredFeForRollback(snapshot);
-            }
-        };
-        return new EnergyHandler() {
-            @Override
-            public long getAmountAsLong() {
-                return sink.getStoredFe();
-            }
+        /** Binds this adapter to the machine and its private ledger. */
+        public FePort(FeInput ledger, net.minecraft.world.level.block.entity.BlockEntity owner) {
+            this.ledger = ledger;
+            this.owner = owner;
+        }
 
-            @Override
-            public long getCapacityAsLong() {
-                return sink.getMaxFe();
-            }
+        @Override protected FeInput.State createSnapshot() { return ledger.snapshot(); }
+        @Override protected void revertToSnapshot(FeInput.State state) { ledger.restore(state); }
+        @Override protected void onRootCommit(FeInput.State before) { owner.setChanged(); }
+        @Override public long getAmountAsLong() { return ledger.stored(); }
+        @Override public long getCapacityAsLong() { return ledger.capacity(); }
+        @Override public int extract(int amount, TransactionContext transaction) { return 0; }
 
-            @Override
-            public int insert(int amount, TransactionContext transaction) {
-                if (amount <= 0) {
-                    return 0;
-                }
-                int accepted = sink.receiveFe(amount, true);
-                if (accepted <= 0) {
-                    return 0;
-                }
-                journal.updateSnapshots(transaction);
-                return sink.receiveFe(accepted, false);
-            }
-
-            @Override
-            public int extract(int amount, TransactionContext transaction) {
+        @Override
+        public int insert(int amount, TransactionContext transaction) {
+            if (owner.isRemoved() || !(owner.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) {
                 return 0;
             }
-        };
+            long now = level.getGameTime();
+            if (ledger.receive(now, amount, true) == 0) {
+                return 0;
+            }
+            updateSnapshots(transaction);
+            return ledger.receive(now, amount, false);
+        }
     }
 
     private static EnergyHandler wrapTerminalItemEnergy(ItemAccess access) {
@@ -642,12 +631,12 @@ public final class MneraNative {
                 if (res.isEmpty()) {
                     return 0L;
                 }
-                return (long) CommTerminalItem.getEnergyEu(res.toStack(1)) * TriModePowerMath.EU_TO_FE_RATIO;
+                return (long) CommTerminalItem.getEnergyFe(res.toStack(1));
             }
 
             @Override
             public long getCapacityAsLong() {
-                return (long) TriModePowerMath.TERMINAL_MAX_CAPACITY_EU * TriModePowerMath.EU_TO_FE_RATIO;
+                return (long) TriModePowerMath.TERMINAL_MAX_CAPACITY_FE;
             }
 
             @Override
@@ -660,21 +649,13 @@ public final class MneraNative {
                     return 0;
                 }
                 ItemStack copy = current.toStack(1);
-                int maxRateFe = TriModePowerMath.TERMINAL_CHARGE_RATE_EU_PER_TICK * TriModePowerMath.EU_TO_FE_RATIO;
-                int offeredEu = (int) TriModePowerMath.feToEuFloor(Math.min(amount, maxRateFe));
-                if (offeredEu <= 0) {
+                int acceptedFe = CommTerminalItem.chargeFe(copy, amount);
+                if (acceptedFe <= 0) {
                     return 0;
                 }
-                int currentEu = CommTerminalItem.getEnergyEu(copy);
-                int spaceEu = Math.max(0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU - currentEu);
-                int acceptedEu = Math.min(offeredEu, spaceEu);
-                if (acceptedEu <= 0) {
-                    return 0;
-                }
-                CommTerminalItem.setEnergyEu(copy, currentEu + acceptedEu);
                 ItemResource updated = ItemResource.of(copy);
                 int exchanged = access.exchange(updated, 1, transaction);
-                return exchanged == 1 ? acceptedEu * TriModePowerMath.EU_TO_FE_RATIO : 0;
+                return exchanged == 1 ? acceptedFe : 0;
             }
 
             @Override

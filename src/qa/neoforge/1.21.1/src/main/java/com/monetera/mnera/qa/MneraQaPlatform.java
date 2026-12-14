@@ -214,6 +214,12 @@ public final class MneraQaPlatform {
         return server.getCommands().getDispatcher().execute(commandNoSlash, server.createCommandSourceStack());
     }
 
+    /** Queries the item capability instead of calling its terminal implementation directly. */
+    public static int terminalReceive(ItemStack stack, int amount, boolean simulate) {
+        var energy = stack.getCapability(Capabilities.EnergyStorage.ITEM);
+        return energy == null ? -1 : energy.receiveEnergy(amount, simulate);
+    }
+
     public static int injectFeIntoBlock(ServerLevel level, BlockPos pos, int feAmount) {
         IEnergyStorage energy = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, Direction.UP);
         if (energy == null) {

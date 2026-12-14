@@ -73,13 +73,13 @@
               "Industrial Minting Machine",
               "1x Iron Ingot (#ingots/iron)",
               "1 coin (5 UC)",
-              "400 EU (5 EU/t), 80 ticks (4.0s)"
+              "1,600 FE (20 FE/t), 80 ticks (4.0s)"
             ],
             [
               "Industrial Minting Machine",
               "1x Copper Ingot + 1x Tin Ingot (#ingots/tin)",
               "2 coins (10 UC)",
-              "500 EU (7 EU/t), 80 ticks (4.0s)"
+              "2,000 FE, 80 ticks (4.0s)"
             ]
           ]
         },

@@ -42,8 +42,8 @@ public final class S2CTerminalSyncPacket {
     public record StockEntry(String itemId, int count) {
     }
 
-    public final int batteryEu;
-    public final int maxBatteryEu;
+    public final int batteryFe;
+    public final int maxBatteryFe;
     public final int activeIndex;
     public final List<BoundVillageDto> boundVillages;
     @Nullable
@@ -54,8 +54,8 @@ public final class S2CTerminalSyncPacket {
     public final String feedback;
 
     public S2CTerminalSyncPacket(
-            int batteryEu,
-            int maxBatteryEu,
+            int batteryFe,
+            int maxBatteryFe,
             int activeIndex,
             List<BoundVillageDto> boundVillages,
             @Nullable S2CHubSyncPacket selectedVillage,
@@ -63,8 +63,8 @@ public final class S2CTerminalSyncPacket {
             List<StockEntry> outboundSummary,
             Component feedbackComponent
     ) {
-        this.batteryEu = batteryEu;
-        this.maxBatteryEu = maxBatteryEu;
+        this.batteryFe = batteryFe;
+        this.maxBatteryFe = maxBatteryFe;
         this.activeIndex = activeIndex;
         this.boundVillages = boundVillages;
         this.selectedVillage = selectedVillage;
@@ -77,7 +77,7 @@ public final class S2CTerminalSyncPacket {
     /** Builds a live remote terminal snapshot with translatable feedback. */
     public static S2CTerminalSyncPacket buildFor(ServerPlayer player, ItemStack terminalStack, Component feedback) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        int eu = CommTerminalItem.getStoredEu(terminalStack);
+        int fe = CommTerminalItem.getStoredFe(terminalStack);
         List<UUID> ids = CommTerminalItem.getBoundVillages(terminalStack);
         int activeIdx = CommTerminalItem.getActiveIndex(terminalStack);
         if (activeIdx >= ids.size()) {
@@ -121,8 +121,8 @@ public final class S2CTerminalSyncPacket {
         }
 
         return new S2CTerminalSyncPacket(
-                eu,
-                TriModePowerMath.TERMINAL_MAX_CAPACITY_EU,
+                fe,
+                TriModePowerMath.TERMINAL_MAX_CAPACITY_FE,
                 activeIdx,
                 briefs,
                 selected,
@@ -133,8 +133,8 @@ public final class S2CTerminalSyncPacket {
     }
 
     public static void encode(S2CTerminalSyncPacket pkt, FriendlyByteBuf buf) {
-        buf.writeVarInt(pkt.batteryEu);
-        buf.writeVarInt(pkt.maxBatteryEu);
+        buf.writeVarInt(pkt.batteryFe);
+        buf.writeVarInt(pkt.maxBatteryFe);
         buf.writeVarInt(pkt.activeIndex);
         buf.writeVarInt(pkt.boundVillages.size());
         for (BoundVillageDto v : pkt.boundVillages) {
@@ -164,8 +164,8 @@ public final class S2CTerminalSyncPacket {
     }
 
     public static S2CTerminalSyncPacket decode(FriendlyByteBuf buf) {
-        int eu = buf.readVarInt();
-        int maxEu = buf.readVarInt();
+        int fe = buf.readVarInt();
+        int maxFe = buf.readVarInt();
         int activeIdx = buf.readVarInt();
         int vCount = Math.min(32, buf.readVarInt());
         List<BoundVillageDto> villages = new ArrayList<>(vCount);
@@ -198,7 +198,7 @@ public final class S2CTerminalSyncPacket {
             outSum.add(new StockEntry(buf.readUtf(96), buf.readVarInt()));
         }
         Component fb = buf.readComponent();
-        return new S2CTerminalSyncPacket(eu, maxEu, activeIdx, villages, sel, inSum, outSum, fb);
+        return new S2CTerminalSyncPacket(fe, maxFe, activeIdx, villages, sel, inSum, outSum, fb);
     }
 
     public static void handle(S2CTerminalSyncPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {

@@ -1,12 +1,9 @@
 package com.monetera.mnera.qa;
 
 import com.machinera.mhera.content.ProcessingMachine;
-import com.machinera.mhera.forge.equipment.ForgeGear;
 import com.machinera.mhera.industrial.WorkshopOutput;
 import com.machinera.mhera.industrial.WorkshopRecipe;
 import com.machinera.mhera.industrial.WorkshopRecipeRegistry;
-import com.machinera.mhera.power.EuBuffer;
-import com.machinera.mhera.power.WorldPowerPort;
 import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
@@ -36,7 +33,7 @@ import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /**
- * Isolated IC2 runtime assertions for Forge 1.19.2 Enhanced Mode QA.
+ * Isolated Machinera runtime assertions for Forge 1.19.2 Enhanced Mode QA.
  *
  * <p>NEVER referenced or classloaded in Standalone Mode (gated behind {@code ModList.get().isLoaded("mhera")}).
  */
@@ -45,33 +42,25 @@ final class MneraQaMheraChecks {
     private MneraQaMheraChecks() {
     }
 
-    static void checkPowerPortSubclasses(MintMachineBlockEntity mint, AtmMachineBlockEntity atm, MneraQaAssert qa) {
-        qa.check("ic2.mint_implements_world_power_port",
-                mint instanceof WorldPowerPort && mint instanceof EuBuffer,
-                "class=" + mint.getClass().getName());
-        qa.check("ic2.atm_implements_world_power_port",
-                atm instanceof WorldPowerPort && atm instanceof EuBuffer,
-                "class=" + atm.getClass().getName());
+    static void checkPowerPorts(MintMachineBlockEntity mint, AtmMachineBlockEntity atm, MneraQaAssert qa) {
+        for (Direction face : Direction.values()) {
+            qa.check("mint.fe_port." + face, mint.getCapability(ForgeCapabilities.ENERGY, face)
+                    .map(port -> port.canReceive() && !port.canExtract()).orElse(false), face.toString());
+            qa.check("atm.fe_port." + face, atm.getCapability(ForgeCapabilities.ENERGY, face)
+                    .map(port -> port.canReceive() && !port.canExtract()).orElse(false), face.toString());
+        }
     }
 
-    static void checkPortableGearMixinDirect(MneraQaAssert qa) {
+    static void checkTerminalFe(MneraQaAssert qa) {
         ItemStack term = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-        CommTerminalItem.setStoredEu(term, 0);
-
-        qa.check("ic2.mixin_forge_gear.electrical_item", ForgeGear.electricalItem(term),
-                "electricalItem=" + ForgeGear.electricalItem(term));
-        qa.check("ic2.mixin_forge_gear.accepts_charge_lv", ForgeGear.acceptsCharge(term, 1),
-                "acceptsCharge(LV)=" + ForgeGear.acceptsCharge(term, 1));
-        qa.check("ic2.mixin_forge_gear.capacity_20000",
-                Math.abs(ForgeGear.capacity(term) - TriModePowerMath.TERMINAL_MAX_CAPACITY_EU) < 1e-6,
-                "capacity=" + ForgeGear.capacity(term));
-        double accepted = ForgeGear.charge(term, 100.0, 1);
-        qa.check("ic2.mixin_forge_gear.charge_returns_eu",
-                accepted > 0.0 && CommTerminalItem.getStoredEu(term) == (int) Math.round(accepted),
-                "accepted=" + accepted + ", stored=" + CommTerminalItem.getStoredEu(term));
-        qa.check("ic2.mixin_forge_gear.stored_matches",
-                Math.abs(ForgeGear.stored(term) - CommTerminalItem.getStoredEu(term)) < 1e-6,
-                "ForgeGear.stored=" + ForgeGear.stored(term));
+        var port = term.getCapability(ForgeCapabilities.ENERGY).orElseThrow(AssertionError::new);
+        qa.check("terminal.receives_only", port.canReceive() && !port.canExtract(), term.toString());
+        qa.checkEquals("terminal.capacity", TriModePowerMath.TERMINAL_MAX_CAPACITY_FE, port.getMaxEnergyStored());
+        qa.checkEquals("terminal.simulate", 512, port.receiveEnergy(1_000, true));
+        qa.checkEquals("terminal.simulate_unchanged", 0, CommTerminalItem.getStoredFe(term));
+        qa.checkEquals("terminal.receive", 512, port.receiveEnergy(1_000, false));
+        qa.checkEquals("terminal.tick_exhausted", 0, CommTerminalItem.chargeFe(term, 20));
+        qa.checkEquals("terminal.balance", 512, CommTerminalItem.getStoredFe(term));
     }
 
     static void checkMetalFormerCoinRecipesDisabled(MneraQaAssert qa) {
@@ -119,7 +108,7 @@ final class MneraQaMheraChecks {
         Block genBlock = requireBlock("mhera:generator");
 
         // Place cables with ALL 6 arm properties explicitly FALSE first so ONLY real CableBlock.connects
-        // (patched by MheraCableBlockMixin) flips arms facing Mnera machines to TRUE!
+        // (via the adjacent FE capability) flips arms facing Mnera machines to TRUE!
         BlockState bareCable = withAllCableArmsFalse(cableBlock.defaultBlockState());
         level.setBlock(cableMintPos, bareCable, Block.UPDATE_ALL);
         level.setBlock(cableAtmPos, bareCable, Block.UPDATE_ALL);
@@ -143,14 +132,14 @@ final class MneraQaMheraChecks {
                 Boolean.TRUE.equals(atmArm) && Boolean.FALSE.equals(atmAirArm),
                 "cable@atm arm(" + towardAtm + ")=" + atmArm + ", up=" + atmAirArm);
 
-        // Fuel the IC2 Generator with coal (NO coal in Mint or ATM!)
+        // Fuel the Machinera Generator with coal (NO coal in Mint or ATM!)
         boolean fueled = insertIntoBlock(level, genPos, new ItemStack(Items.COAL, 16));
         qa.check("ic2.generator_fueled", fueled, "inserted 16 coal into mhera:generator at " + genPos);
     }
 
     /**
-     * Verifies that IC2 copper cables do NOT visually connect to {@code mnera:primitive_mint_machine},
-     * and that its BlockEntity does NOT implement IC2 power interfaces.
+     * Verifies that Machinera copper cables do NOT visually connect to {@code mnera:primitive_mint_machine},
+     * and that its BlockEntity does NOT implement Machinera power interfaces.
      */
     static void checkCableDoesNotConnectToPrimitiveMint(
             ServerLevel level,
@@ -173,18 +162,18 @@ final class MneraQaMheraChecks {
         BlockEntity primBe = level.getBlockEntity(primPos);
         qa.check("ic2.primitive_mint_not_ic2_power_port",
                 primBe instanceof PrimitiveMintMachineBlockEntity
-                        && !(primBe instanceof WorldPowerPort)
-                        && !(primBe instanceof EuBuffer),
+                        && !primBe.getCapability(ForgeCapabilities.ENERGY, towardPrim.getOpposite()).isPresent(),
                 "class=" + (primBe == null ? "null" : primBe.getClass().getName()));
     }
 
-    /** Creates a charged {@code ic2:re_battery} for verifying real IC2 battery discharge in Industrial Minting Machine. */
-    static ItemStack createChargedMheraBattery(double targetEu) {
+    /** Creates a charged {@code mhera:re_battery} for verifying real Machinera battery discharge in Industrial Minting Machine. */
+    static ItemStack createChargedMheraBattery(int targetFe) {
         Item reBat = requireItem("mhera:re_battery");
         ItemStack stack = new ItemStack(reBat, 1);
-        double remaining = targetEu;
+        int remaining = targetFe;
+        var port = stack.getCapability(ForgeCapabilities.ENERGY).orElseThrow(AssertionError::new);
         for (int i = 0; i < 400 && remaining > 0.0; i++) {
-            double added = ForgeGear.charge(stack, remaining, 1);
+            int added = port.receiveEnergy(remaining, false);
             if (added <= 0.0) {
                 break;
             }
@@ -213,7 +202,7 @@ final class MneraQaMheraChecks {
 
         // Place empty mnera:comm_terminal into BatBox's charging slot (Container, IItemHandler, or MenuProvider GUI slot)
         ItemStack emptyTerm = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-        CommTerminalItem.setStoredEu(emptyTerm, 0);
+        CommTerminalItem.setStoredFe(emptyTerm, 0);
         BlockEntity batBe = level.getBlockEntity(batBoxPos);
         qa.check("ic2.batbox_be_present", batBe != null, "batBe=" + batBe);
         boolean placed = false;
@@ -264,13 +253,13 @@ final class MneraQaMheraChecks {
         qa.check("ic2.batbox_terminal_inserted", placed, "method=" + method);
     }
 
-    static int readBatBoxTerminalEu(ServerLevel level, BlockPos batBoxPos, net.minecraft.world.entity.player.Player player) {
+    static int readBatBoxTerminalFe(ServerLevel level, BlockPos batBoxPos, net.minecraft.world.entity.player.Player player) {
         BlockEntity batBe = level.getBlockEntity(batBoxPos);
         if (batBe instanceof Container c) {
             for (int i = 0; i < c.getContainerSize(); i++) {
                 ItemStack st = c.getItem(i);
                 if (st.getItem() instanceof CommTerminalItem) {
-                    return CommTerminalItem.getStoredEu(st);
+                    return CommTerminalItem.getStoredFe(st);
                 }
             }
         }
@@ -281,7 +270,7 @@ final class MneraQaMheraChecks {
                     for (int i = 0; i < h.getSlots(); i++) {
                         ItemStack st = h.getStackInSlot(i);
                         if (st.getItem() instanceof CommTerminalItem) {
-                            return CommTerminalItem.getStoredEu(st);
+                            return CommTerminalItem.getStoredFe(st);
                         }
                     }
                 }
@@ -291,7 +280,7 @@ final class MneraQaMheraChecks {
                 if (menu != null) {
                     for (var slot : menu.slots) {
                         if (slot.container != player.getInventory() && slot.getItem().getItem() instanceof CommTerminalItem) {
-                            return CommTerminalItem.getStoredEu(slot.getItem());
+                            return CommTerminalItem.getStoredFe(slot.getItem());
                         }
                     }
                 }
@@ -316,7 +305,7 @@ final class MneraQaMheraChecks {
         ResourceLocation rl = ResourceLocation.tryParse(id);
         Block b = rl == null ? null : ForgeRegistries.BLOCKS.getValue(rl);
         if (b == null || b == Blocks.AIR) {
-            throw new AssertionError("Missing required IC2 block: " + id);
+            throw new AssertionError("Missing required Machinera block: " + id);
         }
         return b;
     }
@@ -325,7 +314,7 @@ final class MneraQaMheraChecks {
         ResourceLocation rl = ResourceLocation.tryParse(id);
         Item i = rl == null ? null : ForgeRegistries.ITEMS.getValue(rl);
         if (i == null || i == Items.AIR) {
-            throw new AssertionError("Missing required IC2 item: " + id);
+            throw new AssertionError("Missing required Machinera item: " + id);
         }
         return i;
     }

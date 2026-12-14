@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static production JAR auditor for all 5 Monetera (mnera) 3.0.0 targets.
+"""Static production JAR auditor for all 5 Monetera (mnera) 4.0.0 targets.
 
 Enforces:
   - Zero Mixin JSON / zero refmap / zero MixinConfigs / zero [[mixins]] / zero /mixin/ classes
@@ -7,7 +7,7 @@ Enforces:
   - Strict /compat/ bytecode isolation for ALL optional mods (mhera, jei, jade, emi, wthit, top, wikiera)
   - Clean resource/data namespace isolation (allowing data/mhera/tags/* ONLY for #mhera:cable_connectable)
   - Cross-version tag/recipe/loot/pack.mcmeta schema compliance (Forge 1.19.2/1.20.1 plural vs NeoForge 1.21+/26.x singular)
-  - Bilingual lang symmetry, placeholder parity, and presence of 3.0.0 Services/Ledger/Logistics keys
+  - Bilingual lang symmetry, placeholder parity, and presence of 4.0.0 Services/Ledger/Logistics keys
   - Presence of JEI, Jade, EMI, WTHIT, and optional Wikiera SPI providers
 """
 
@@ -156,7 +156,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             if lic_file not in entries:
                 issues.append(f"[{name}] Missing {lic_file} in JAR")
 
-        # 3. Check mods.toml / neoforge.mods.toml (0 [[mixins]], optional deps, mhera >= 3.0.0)
+        # 3. Check mods.toml / neoforge.mods.toml (0 [[mixins]], optional deps, mhera >= 4.0.0)
         if mods_toml_path not in entries:
             issues.append(f"[{name}] Missing {mods_toml_path}")
         else:
@@ -183,15 +183,15 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                 issues.append(f"[{name}] Optional mod 'ecera' missing from {mods_toml_path}")
             if 'modId="cvera"' not in toml_text and 'modId = "cvera"' not in toml_text:
                 issues.append(f"[{name}] Optional mod 'cvera' missing from {mods_toml_path}")
-            # Verify mhera optional dependency specifies >= 3.0.0
+            # Verify mhera optional dependency specifies >= 4.0.0
             mhera_dep_blocks = [
                 block for block in toml_text.split("[[dependencies")
                 if re.search(r'modId\s*=\s*"mhera"', block)
             ]
             if not mhera_dep_blocks:
                 issues.append(f"[{name}] Optional mod 'mhera' missing from {mods_toml_path}")
-            elif not any(re.search(r"\[3\.\d+\.\d+,", blk) for blk in mhera_dep_blocks):
-                issues.append(f"[{name}] Optional 'mhera' dependency must require versionRange [3.x.y,) in {mods_toml_path}")
+            elif not any(re.search(r"\[4\.0\.0,5\.0\.0\)", blk) for blk in mhera_dep_blocks):
+                issues.append(f"[{name}] Optional 'mhera' dependency must require versionRange [4.0.0,5.0.0) in {mods_toml_path}")
             if name == "forge-1.20.1":
                 if 'loaderVersion="[47,)"' not in toml_text:
                     issues.append(f"[{name}] Expected loaderVersion=\"[47,)\" in {mods_toml_path}")
@@ -214,10 +214,10 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
         # 4. ZERO Mixin / ZERO Refmap / ZERO MixinConfigs / ZERO /mixin/ classes hard gate
         mixin_jsons = [e for e in entries if e.endswith(".mixins.json") or e.endswith("refmap.json")]
         if mixin_jsons:
-            issues.append(f"[{name}] Forbidden Mixin/Refmap files found in 3.0.0 JAR: {mixin_jsons}")
+            issues.append(f"[{name}] Forbidden Mixin/Refmap files found in 4.0.0 JAR: {mixin_jsons}")
         mixin_classes = [e for e in class_entries if "/mixin/" in e]
         if mixin_classes:
-            issues.append(f"[{name}] Forbidden /mixin/ classes found in 3.0.0 JAR: {mixin_classes}")
+            issues.append(f"[{name}] Forbidden /mixin/ classes found in 4.0.0 JAR: {mixin_classes}")
         if "META-INF/MANIFEST.MF" in entries:
             manifest = zf.read("META-INF/MANIFEST.MF").decode("utf-8")
             if "MixinConfigs" in manifest:
@@ -483,7 +483,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             except Exception as exc:
                 issues.append(f"[{name}] Failed parsing vanilla_workplaces.json: {exc}")
 
-        # 12. Verify core Aid Construction, 7-biome, HUD, and 3.0.0 Services/Ledger/Logistics keys
+        # 12. Verify core Aid Construction, 7-biome, HUD, and 4.0.0 Services/Ledger/Logistics keys
         if "assets/mnera/lang/en_us.json" in entries:
             en_keys = set(json.loads(zf.read("assets/mnera/lang/en_us.json").decode("utf-8")).keys())
             for req_key in (
@@ -573,7 +573,7 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Static production JAR auditor for Monetera (mnera) 3.0.0.")
+    parser = argparse.ArgumentParser(description="Static production JAR auditor for Monetera (mnera) 4.0.0.")
     parser.add_argument(
         "--target",
         action="append",

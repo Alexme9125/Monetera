@@ -31,7 +31,7 @@ import net.minecraft.world.phys.BlockHitResult;
 /**
  * Industrial Minting Machine ({@code mnera:mint_machine}):
  * pure-electric press minting all 9 denominations (1x-1000x) and all Vanilla/IC2/modded alloys
- * powered strictly by IC2 EU, NeoForge FE, or Slot 3 electric battery discharge.
+ * powered strictly by NeoForge FE, or Slot 3 electric battery discharge.
  */
 public final class MintMachineBlock extends MneraBlockBase implements MneraPowerBlock {
 

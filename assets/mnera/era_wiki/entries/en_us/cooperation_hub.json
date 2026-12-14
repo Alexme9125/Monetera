@@ -106,7 +106,7 @@
           "type": "bullets",
           "items": [
             "External hoppers, pipes, Machinera §<link;mhera:pulling_upgrade#overview;Pulling Upgrades>, and Transitera stations can insert items only into the 500 Inbound slots (consumed by village buy orders and expansion checklists). Goods bought from village sell orders go into the 500 Outbound slots, and external pipes or §<link;mhera:ejector_upgrade#overview;Ejector Upgrades> can extract only from Outbound; comparators output 0 to 15 based on Outbound slot occupancy.",
-            "Installing a Transitera §<link;trera:chunk_loading_upgrade#overview;Chunk Loading Upgrade> in either upgrade slot force-loads a 3x3 chunk area around the Hub with no EU cost so physical pipes, §<link;trera:smart_port#overview;Smart Ports>, and §<link;trera:cargo_station#overview;Cargo Stations> stay active while unattended. The Settings tab also scans and lists nearby Transitera stations.",
+            "Installing a Transitera §<link;trera:chunk_loading_upgrade#overview;Chunk Loading Upgrade> in either upgrade slot force-loads a 3x3 chunk area around the Hub with no FE cost so physical pipes, §<link;trera:smart_port#overview;Smart Ports>, and §<link;trera:cargo_station#overview;Cargo Stations> stay active while unattended. The Settings tab also scans and lists nearby Transitera stations.",
             "Warehouse contents and municipal accounts live in server SavedData: packing the Hub for relocation preserves all items and levels, and if village population drops below 2, trade orders pause without losing data until at least 2 villagers are present again (terminating a partnership applies a 1-cycle re-signing cooldown)."
           ]
         }

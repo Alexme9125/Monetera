@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * Unified pure-Java entry point facade for Monetera ({@code mnera}) 3.0.0's five-layer commercial
+ * Unified pure-Java entry point facade for Monetera ({@code mnera}) 4.0.0's five-layer commercial
  * operating system.
  *
  * <p>Provides single-stop access to every Layer 1–5 registry, SPI extension discovery, datapack
@@ -40,7 +40,7 @@ public final class MoneteraApi {
     public static final String MOD_ID = "mnera";
 
     /** Commercial Operating System API contract version. */
-    public static final String API_VERSION = "3.0.0";
+    public static final String API_VERSION = "4.0.0";
 
     private MoneteraApi() {
     }

@@ -49,7 +49,7 @@ public final class ForgeCompat {
                         output.accept(MneraForgeRegistries.COOPERATION_HUB_ITEM.get());
                         output.accept(MneraForgeRegistries.COMM_TERMINAL.get());
                         ItemStack chargedTerminal = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
-                        CommTerminalItem.setStoredEu(chargedTerminal, 20_000);
+                        CommTerminalItem.setStoredFe(chargedTerminal, 20_000);
                         output.accept(chargedTerminal);
                         output.accept(MneraForgeRegistries.COIN_1.get());
                         output.accept(MneraForgeRegistries.COIN_5.get());

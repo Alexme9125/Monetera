@@ -104,22 +104,18 @@ public final class JadeSoftBridge {
                 lines.add(Component.translatable("gui.mnera.primitive_mint.requires_industrial"));
             }
         } else if (be instanceof MintMachineBlockEntity mint) {
-            if (!MheraSoftBridge.isEuBufferBlockEntity(be)) {
-                int eu = (int) Math.floor(mint.storedEu());
-                int maxEu = (int) mint.maxCapacityEu();
-                lines.add(Component.translatable("hud.mnera.mint.power", eu, maxEu, TriModePowerMath.euToFe(eu)));
-            }
+            int fe = (int) Math.floor(mint.storedFe());
+            int maxFe = (int) mint.maxCapacityFe();
+            lines.add(Component.translatable("hud.mnera.mint.power", fe, maxFe));
             int pct = mint.maxProgress() > 0
                     ? Math.min(100, (int) Math.round(100.0 * mint.progress() / mint.maxProgress()))
                     : 0;
             lines.add(Component.translatable("hud.mnera.mint.progress", pct));
         } else if (be instanceof AtmMachineBlockEntity atm) {
             lines.add(Component.translatable("hud.mnera.atm.ready"));
-            if (!MheraSoftBridge.isEuBufferBlockEntity(be)) {
-                int eu = (int) Math.floor(atm.storedEu());
-                int maxEu = (int) atm.maxCapacityEu();
-                lines.add(Component.translatable("hud.mnera.atm.power", eu, maxEu));
-            }
+            int fe = (int) Math.floor(atm.storedFe());
+            int maxFe = (int) atm.maxCapacityFe();
+            lines.add(Component.translatable("hud.mnera.atm.power", fe, maxFe));
         }
         lines.addAll(MneraTelemetryProvider.Registry.collectBlockLines(level, pos, be));
         return lines;

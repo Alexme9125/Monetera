@@ -3,6 +3,7 @@ package com.monetera.mnera.forge.block;
 import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.core.CurrencyDenomination;
+import com.monetera.mnera.core.FeInput;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.compat.MheraBridge;
@@ -40,7 +41,7 @@ import net.minecraftforge.energy.IEnergyStorage;
 /**
  * Industrial ATM {@link BlockEntity} providing Personal & Guild/Company banking, 1:1 coin
  * deposit/withdrawal/exchange, player/company transfers, and a Tri-Mode powered Comm Terminal
- * charging dock (IC2 EU via optional subclass, Forge FE, or Vanilla fuel fallback).
+ * charging dock (FE via optional subclass, Forge FE, or Vanilla fuel fallback).
  */
 public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContainer, MenuProvider {
 
@@ -52,10 +53,10 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
     private static final int[] SLOTS_NONE = new int[0];
 
     private final NonNullList<ItemStack> items = NonNullList.withSize(TOTAL_SLOTS, ItemStack.EMPTY);
-    private double storedEu = 0.0;
-    private int fuelRemainingEu = 0;
-    private long lastTickTime = Long.MIN_VALUE;
-    private boolean powerAttached = false;
+    private long storedFe;
+    private final FeInput input = new FeInput(() -> storedFe, value -> storedFe = value,
+            () -> TriModePowerMath.ATM_BASE_CAPACITY_FE, () -> TriModePowerMath.ATM_BASE_MAX_INPUT_FE_PER_TICK);
+    private int fuelRemainingFe = 0;
 
     private LazyOptional<IEnergyStorage> feHandler;
 
@@ -63,9 +64,9 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
         @Override
         public int get(int index) {
             return switch (index) {
-                case 0 -> (int) Math.round(storedEu);
-                case 1 -> TriModePowerMath.ATM_BASE_CAPACITY_EU;
-                case 2 -> fuelRemainingEu;
+                case 0 -> (int) storedFe;
+                case 1 -> TriModePowerMath.ATM_BASE_CAPACITY_FE;
+                case 2 -> fuelRemainingFe;
                 default -> 0;
             };
         }
@@ -73,8 +74,8 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
         @Override
         public void set(int index, int value) {
             switch (index) {
-                case 0 -> storedEu = value;
-                case 2 -> fuelRemainingEu = value;
+                case 0 -> storedFe = value;
+                case 2 -> fuelRemainingFe = value;
                 default -> {
                 }
             }
@@ -92,35 +93,6 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
     }
 
     @Override
-    public void onLoad() {
-        super.onLoad();
-        if (this.level instanceof ServerLevel) {
-            MheraBridge.connectPower(this);
-            this.powerAttached = true;
-        }
-    }
-
-    @Override
-    public void setRemoved() {
-        detachPower();
-        super.setRemoved();
-    }
-
-    @Override
-    public void onChunkUnloaded() {
-        detachPower();
-        super.onChunkUnloaded();
-    }
-
-    private void detachPower() {
-        if (this.powerAttached) {
-            MheraBridge.disconnectPower(this);
-            this.powerAttached = false;
-        }
-        this.lastTickTime = Long.MIN_VALUE;
-    }
-
-    @Override
     public void invalidateCaps() {
         super.invalidateCaps();
         feHandler.invalidate();
@@ -132,78 +104,54 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
         feHandler = LazyOptional.of(this::createFeAdapter);
     }
 
-    public void serverTick(ServerLevel level) {
-        this.lastTickTime = level.getGameTime();
-        if (!this.powerAttached) {
-            MheraBridge.connectPower(this);
-            this.powerAttached = true;
-        }
 
-        int maxCap = TriModePowerMath.ATM_BASE_CAPACITY_EU;
-        if (fuelRemainingEu > 0 && storedEu < maxCap) {
-            int gen = TriModePowerMath.computeFuelTickGenerationEu(fuelRemainingEu, (int) Math.floor(storedEu), maxCap);
+    private boolean pullBattery(ItemStack stack) {
+        if (level == null || stack.isEmpty() || stack.getItem() instanceof CommTerminalItem) {
+            return false;
+        }
+        if ("mhera:single_use_battery".equals(MneraIds.itemId(stack))) {
+            if (input.capacity() - storedFe < 4800) {
+                return false;
+            }
+            stack.shrink(1);
+            storedFe += 4800;
+            return true;
+        }
+        IEnergyStorage energy = stack.getCapability(ForgeCapabilities.ENERGY).orElse(null);
+        return energy != null && energy.canExtract()
+                && input.pull(level.getGameTime(), limit -> energy.extractEnergy(limit, false)) > 0;
+    }
+
+    public void serverTick(ServerLevel level) {
+        int maxCap = TriModePowerMath.ATM_BASE_CAPACITY_FE;
+        if (fuelRemainingFe > 0 && storedFe < maxCap) {
+            int gen = TriModePowerMath.computeFuelTickGenerationFe(fuelRemainingFe, (int) storedFe, maxCap);
             if (gen > 0) {
-                fuelRemainingEu -= gen;
-                storedEu = Math.min(maxCap, storedEu + gen);
+                fuelRemainingFe -= gen;
+                storedFe = Math.min(maxCap, storedFe + gen);
                 setChanged();
             }
         }
 
         ItemStack fuelStack = items.get(SLOT_FUEL);
-        if (!fuelStack.isEmpty() && storedEu < maxCap) {
-            if (MheraBridge.canDischargeBattery(fuelStack, 1)) {
-                double drawn = MheraBridge.dischargeBattery(fuelStack, maxCap - storedEu, maxCap, 1);
-                if (drawn > 0.0) {
-                    storedEu = Math.min(maxCap, storedEu + drawn);
-                    if (fuelStack.isEmpty()) {
-                        items.set(SLOT_FUEL, ItemStack.EMPTY);
-                    }
+        if (!fuelStack.isEmpty() && storedFe < maxCap) {
+            if (pullBattery(fuelStack)) {
+                setChanged();
+            } else if (fuelRemainingFe <= 0) {
+                int yield = TriModePowerMath.getFuelEnergyFe(MneraIds.itemId(fuelStack), MneraIds.ITEM_TAG_MATCHER);
+                if (yield > 0) {
+                    fuelStack.shrink(1);
+                    fuelRemainingFe = yield;
                     setChanged();
-                }
-            } else {
-                boolean dischargedFe = false;
-                if (!(fuelStack.getItem() instanceof CommTerminalItem)) {
-                    IEnergyStorage itemEnergy = fuelStack.getCapability(ForgeCapabilities.ENERGY).orElse(null);
-                    if (itemEnergy != null && itemEnergy.canExtract() && itemEnergy.getEnergyStored() > 0) {
-                        long availEu = TriModePowerMath.feToEuFloor(itemEnergy.getEnergyStored());
-                        long wantEu = TriModePowerMath.computeBatteryDischargeTransferEu(
-                                availEu,
-                                (long) Math.floor(storedEu),
-                                maxCap,
-                                TriModePowerMath.ATM_BASE_MAX_INPUT_EU_PER_TICK
-                        );
-                        if (wantEu > 0L) {
-                            int reqFe = (int) Math.min(Integer.MAX_VALUE, TriModePowerMath.euToFe(wantEu));
-                            int extractedFe = itemEnergy.extractEnergy(reqFe, false);
-                            long gainedEu = TriModePowerMath.feToEuFloor(extractedFe);
-                            if (gainedEu > 0L) {
-                                storedEu = Math.min(maxCap, storedEu + gainedEu);
-                                dischargedFe = true;
-                                setChanged();
-                            }
-                        }
-                    }
-                }
-                if (!dischargedFe && fuelRemainingEu <= 0) {
-                    int yield = TriModePowerMath.getFuelEnergyEu(MneraIds.itemId(fuelStack), MneraIds.ITEM_TAG_MATCHER);
-                    if (yield > 0) {
-                        fuelStack.shrink(1);
-                        if (fuelStack.isEmpty()) {
-                            items.set(SLOT_FUEL, ItemStack.EMPTY);
-                        }
-                        fuelRemainingEu = yield;
-                        setChanged();
-                    }
                 }
             }
         }
 
-        // Charge mnera:comm_terminal in SLOT_TERMINAL
         ItemStack term = items.get(SLOT_TERMINAL);
-        if (!term.isEmpty() && term.getItem() instanceof CommTerminalItem && storedEu >= 1.0) {
-            double charged = CommTerminalItem.chargeEu(term, storedEu, 2);
+        if (!term.isEmpty() && term.getItem() instanceof CommTerminalItem && storedFe >= 1.0) {
+            int charged = CommTerminalItem.chargeFe(term, storedFe);
             if (charged > 0.0) {
-                storedEu = Math.max(0.0, storedEu - charged);
+                storedFe = Math.max(0L, storedFe - charged);
                 setChanged();
             }
         }
@@ -364,50 +312,23 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
         return player.getGameProfile().getName();
     }
 
-    // --- Power API ---
-
-    public boolean didRunThisTick(ServerLevel level) {
-        return !isRemoved() && this.lastTickTime == level.getGameTime();
-    }
-
-    public double getStoredEu() {
-        return storedEu;
-    }
-
-    public double receiveEu(double offered) {
-        if (!Double.isFinite(offered) || offered <= 0.0) {
-            return 0.0;
-        }
-        double space = Math.max(0.0, TriModePowerMath.ATM_BASE_CAPACITY_EU - storedEu);
-        double accepted = Math.min(offered, space);
-        if (accepted > 0.0) {
-            storedEu += accepted;
-            setChanged();
-        }
-        return accepted;
+    /** Current unscaled FE balance. */
+    public long getStoredFe() {
+        return storedFe;
     }
 
     private IEnergyStorage createFeAdapter() {
         return new IEnergyStorage() {
             @Override
             public int receiveEnergy(int maxReceive, boolean simulate) {
-                if (maxReceive <= 0) {
+                if (isRemoved() || !(level instanceof ServerLevel server)) {
                     return 0;
                 }
-                int capEu = TriModePowerMath.ATM_BASE_CAPACITY_EU;
-                int spaceEu = Math.max(0, capEu - (int) Math.floor(storedEu));
-                int acceptEu = (int) Math.min(
-                        Math.min(spaceEu, TriModePowerMath.ATM_BASE_MAX_INPUT_EU_PER_TICK),
-                        TriModePowerMath.feToEuFloor(maxReceive)
-                );
-                if (acceptEu <= 0) {
-                    return 0;
-                }
-                if (!simulate) {
-                    storedEu = Math.min(capEu, storedEu + acceptEu);
+                int accepted = input.receive(server.getGameTime(), maxReceive, simulate);
+                if (!simulate && accepted > 0) {
                     setChanged();
                 }
-                return acceptEu * TriModePowerMath.EU_TO_FE_RATIO;
+                return accepted;
             }
 
             @Override
@@ -417,12 +338,12 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
 
             @Override
             public int getEnergyStored() {
-                return (int) Math.round(storedEu) * TriModePowerMath.EU_TO_FE_RATIO;
+                return Math.toIntExact(input.stored());
             }
 
             @Override
             public int getMaxEnergyStored() {
-                return TriModePowerMath.ATM_BASE_CAPACITY_EU * TriModePowerMath.EU_TO_FE_RATIO;
+                return Math.toIntExact(input.capacity());
             }
 
             @Override
@@ -439,7 +360,7 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
 
     @Override
     public <T> LazyOptional<T> getCapability(Capability<T> cap, @Nullable Direction side) {
-        if (!remove && cap == ForgeCapabilities.ENERGY) {
+        if (!remove && cap == ForgeCapabilities.ENERGY && side != null) {
             return feHandler.cast();
         }
         return super.getCapability(cap, side);
@@ -507,13 +428,13 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
         setChanged();
     }
 
-    /** Returns {@code true} if {@code stack} is a valid fuel, Machinera EU battery, or FE battery for {@link #SLOT_FUEL}. */
+    /** Returns {@code true} if {@code stack} is a valid fuel, disposable battery, or FE battery for {@link #SLOT_FUEL}. */
     public static boolean isValidFuelOrBattery(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return false;
         }
         if (TriModePowerMath.isFuelItem(MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER)
-                || MheraBridge.canDischargeBattery(stack, 1)) {
+                || "mhera:single_use_battery".equals(MneraIds.itemId(stack))) {
             return true;
         }
         if (stack.getItem() instanceof CommTerminalItem) {
@@ -559,8 +480,8 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         ContainerHelper.saveAllItems(tag, items);
-        tag.putDouble("StoredEu", storedEu);
-        tag.putInt("FuelRem", fuelRemainingEu);
+        tag.putLong("fe", storedFe);
+        tag.putInt("fuel_remaining_fe", fuelRemainingFe);
     }
 
     @Override
@@ -568,7 +489,7 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
         super.load(tag);
         items.clear();
         ContainerHelper.loadAllItems(tag, items);
-        storedEu = Math.max(0.0, tag.getDouble("StoredEu"));
-        fuelRemainingEu = Math.max(0, tag.getInt("FuelRem"));
+        storedFe = Math.max(0L, tag.getLong("fe"));
+        fuelRemainingFe = Math.max(0, tag.getInt("fuel_remaining_fe"));
     }
 }

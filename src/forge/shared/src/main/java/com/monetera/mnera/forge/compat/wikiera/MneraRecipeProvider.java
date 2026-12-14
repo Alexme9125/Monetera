@@ -115,20 +115,21 @@ public final class MneraRecipeProvider implements EraRecipeProvider {
         int ticks = primitive
                 ? TriModePowerMath.primitiveMintDurationTicks(recipe.durationTicks())
                 : recipe.durationTicks();
-        int euPerTick = primitive
-                ? 0
-                : Math.max(1, (int) Math.round(recipe.energyEu() / (double) Math.max(1, ticks)));
+        int fePerTick = primitive || recipe.energyFe() % recipe.durationTicks() != 0
+                ? 0 : recipe.energyFe() / recipe.durationTicks();
 
         return new WikiMachineRecipe(
                 primitive ? PRIMITIVE_MINT_ID : INDUSTRIAL_MINT_ID,
                 primitive ? "Primitive Minting Machine" : "Industrial Minting Machine",
                 inputs,
                 outputs,
-                euPerTick,
+                fePerTick,
                 ticks,
                 "",
                 "",
-                primitive ? WikiBlock.ProgressStyle.SMELT : WikiBlock.ProgressStyle.ARROW
+                primitive ? WikiBlock.ProgressStyle.SMELT : WikiBlock.ProgressStyle.ARROW,
+                "FE",
+                primitive ? 0L : recipe.energyFe()
         );
     }
 

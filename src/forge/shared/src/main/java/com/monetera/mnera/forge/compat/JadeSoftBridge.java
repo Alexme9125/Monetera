@@ -61,18 +61,14 @@ public final class JadeSoftBridge {
                 lines.add(Component.translatable("gui.mnera.primitive_mint.requires_industrial"));
             }
         } else if (be instanceof MintMachineBlockEntity mint) {
-            if (!(MheraBridge.isLoaded() && MheraBridge.isEuBuffer(be))) {
-                int eu = (int) Math.round(mint.getStoredEu());
-                int max = mint.getMaxCapacityEu();
-                lines.add(Component.translatable("hud.mnera.mint.power", eu, max, (long) eu * TriModePowerMath.EU_TO_FE_RATIO));
-            }
+            int fe = (int) Math.round(mint.getStoredFe());
+            int max = mint.getMaxCapacityFe();
+            lines.add(Component.translatable("hud.mnera.mint.power", fe, max));
             lines.add(Component.translatable("hud.mnera.mint.progress", mint.getProgressPercent()));
         } else if (be instanceof AtmMachineBlockEntity atm) {
             lines.add(Component.translatable("hud.mnera.atm.ready"));
-            if (!(MheraBridge.isLoaded() && MheraBridge.isEuBuffer(be))) {
-                int eu = (int) Math.round(atm.getStoredEu());
-                lines.add(Component.translatable("hud.mnera.atm.power", eu, TriModePowerMath.ATM_BASE_CAPACITY_EU));
-            }
+            int fe = (int) Math.round(atm.getStoredFe());
+            lines.add(Component.translatable("hud.mnera.atm.power", fe, TriModePowerMath.ATM_BASE_CAPACITY_FE));
         } else if (be instanceof CooperationHubBlockEntity hub && level instanceof ServerLevel sl) {
             UUID vid = hub.resolveVillageId();
             MoneteraForgeSavedData data = MoneteraForgeSavedData.get(sl);

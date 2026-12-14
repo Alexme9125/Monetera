@@ -126,16 +126,16 @@ public class AtmMachineMenu extends AbstractContainerMenu {
         return blockEntity;
     }
 
-    public int getStoredEu() {
-        return data.get(0);
+    public int getStoredFe() {
+        return (data.get(0) & 0xFFFF);
     }
 
-    public int getMaxEu() {
-        return Math.max(1, data.get(1));
+    public int getMaxFe() {
+        return Math.max(1, (data.get(1) & 0xFFFF));
     }
 
     public int getFuelRemaining() {
-        return data.get(2);
+        return (data.get(2) & 0xFFFF);
     }
 
     @Nullable

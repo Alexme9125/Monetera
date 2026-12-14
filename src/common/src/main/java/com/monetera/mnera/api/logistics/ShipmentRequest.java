@@ -6,6 +6,7 @@ import com.monetera.mnera.village.BlockPos3i;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.ToIntFunction;
 
 /**
  * Immutable request to quote or dispatch a physical/virtual freight shipment between two points
@@ -61,6 +62,33 @@ public record ShipmentRequest(
             sum += item.count();
         }
         return sum;
+    }
+
+    /**
+     * Tests one vehicle load using the registry stack limit for each manifest entry.
+     * A missing item returns a limit of zero. Separate rows can carry different components.
+     */
+    public boolean fitsSingleTrip(int slots, ToIntFunction<String> stackLimit) {
+        if (slots <= 0) {
+            return false;
+        }
+        long remaining = slots;
+        for (CargoItem item : cargo) {
+            int limit = stackLimit.applyAsInt(item.itemId());
+            if (limit <= 0) {
+                return false;
+            }
+            remaining -= (item.count() + (long) limit - 1L) / limit;
+            if (remaining < 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Tests the UC budget without debiting an account or touching a station. */
+    public boolean withinBudget(long costUc) {
+        return costUc > 0 && costUc <= maxFreightBudgetUc;
     }
 
     /**

@@ -2,7 +2,7 @@ package com.monetera.mnera.platform;
 
 import com.monetera.mnera.MneraConstants;
 import com.monetera.mnera.MneraRegistries;
-import com.monetera.mnera.blockentity.MneraFeSink;
+import com.monetera.mnera.core.FeInput;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.item.CommTerminalItem;
@@ -468,7 +468,7 @@ public final class MneraNative {
             event.registerBlockEntity(
                     Capabilities.EnergyStorage.BLOCK,
                     MneraRegistries.MINT_MACHINE_BE.get(),
-                    (be, side) -> wrapFeSink(be)
+                    (be, side) -> side == null ? null : be.fePort
             );
 
             event.registerBlockEntity(
@@ -479,7 +479,7 @@ public final class MneraNative {
             event.registerBlockEntity(
                     Capabilities.EnergyStorage.BLOCK,
                     MneraRegistries.ATM_MACHINE_BE.get(),
-                    (be, side) -> wrapFeSink(be)
+                    (be, side) -> side == null ? null : be.fePort
             );
 
             event.registerBlockEntity(
@@ -521,84 +521,65 @@ public final class MneraNative {
         return storage != null && storage.canExtract() && storage.getEnergyStored() > 0;
     }
 
-    /** Discharges up to {@code maxEu} (converted at 4 FE = 1 EU) from an FE item in {@code container[slot]}. */
-    public static double dischargeFeItem(Container container, int slot, double maxEu) {
-        if (container == null || maxEu <= 0.0) {
-            return 0.0;
+    /** Discharges up to the requested FE from the battery slot. */
+    public static int dischargeFeItem(Container container, int slot, int maxFe) {
+        if (container == null || maxFe <= 0) {
+            return 0;
         }
         ItemStack stack = container.getItem(slot);
         if (stack.isEmpty()) {
-            return 0.0;
+            return 0;
         }
         IEnergyStorage storage = stack.getCapability(Capabilities.EnergyStorage.ITEM);
         if (storage == null || !storage.canExtract() || storage.getEnergyStored() <= 0) {
-            return 0.0;
+            return 0;
         }
-        int requestFe = (int) Math.min(Integer.MAX_VALUE, Math.floor(maxEu * TriModePowerMath.EU_TO_FE_RATIO));
+        int requestFe = maxFe;
         if (requestFe <= 0) {
-            return 0.0;
+            return 0;
         }
         int extractedFe = storage.extractEnergy(requestFe, false);
         if (extractedFe <= 0) {
-            return 0.0;
+            return 0;
         }
-        return extractedFe / (double) TriModePowerMath.EU_TO_FE_RATIO;
+        return extractedFe;
     }
 
-    private static IEnergyStorage wrapFeSink(MneraFeSink sink) {
-        return new IEnergyStorage() {
-            @Override
-            public int receiveEnergy(int toReceive, boolean simulate) {
-                return sink.receiveFe(toReceive, simulate);
-            }
+    /** A single port and journal shared across all faces of a machine. */
+    public static final class FePort implements IEnergyStorage {
+        private final FeInput ledger;
+        private final net.minecraft.world.level.block.entity.BlockEntity owner;
 
-            @Override
-            public int extractEnergy(int toExtract, boolean simulate) {
+        /** Binds this adapter to the machine and its private ledger. */
+        public FePort(FeInput ledger, net.minecraft.world.level.block.entity.BlockEntity owner) {
+            this.ledger = ledger;
+            this.owner = owner;
+        }
+
+        @Override public boolean canExtract() { return false; }
+        @Override public boolean canReceive() { return !owner.isRemoved(); }
+        @Override public int getEnergyStored() { return Math.toIntExact(ledger.stored()); }
+        @Override public int getMaxEnergyStored() { return Math.toIntExact(ledger.capacity()); }
+        @Override public int extractEnergy(int amount, boolean simulate) { return 0; }
+
+        @Override
+        public int receiveEnergy(int amount, boolean simulate) {
+            if (owner.isRemoved() || !(owner.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) {
                 return 0;
             }
-
-            @Override
-            public int getEnergyStored() {
-                return sink.getStoredFe();
+            int accepted = ledger.receive(level.getGameTime(), amount, simulate);
+            if (!simulate && accepted > 0) {
+                owner.setChanged();
             }
-
-            @Override
-            public int getMaxEnergyStored() {
-                return sink.getMaxFe();
-            }
-
-            @Override
-            public boolean canExtract() {
-                return false;
-            }
-
-            @Override
-            public boolean canReceive() {
-                return true;
-            }
-        };
+            return accepted;
+        }
     }
 
     private static IEnergyStorage wrapTerminalItemEnergy(ItemStack stack) {
         return new IEnergyStorage() {
             @Override
             public int receiveEnergy(int toReceive, boolean simulate) {
-                if (toReceive <= 0) {
-                    return 0;
-                }
-                int maxRateFe = TriModePowerMath.TERMINAL_CHARGE_RATE_EU_PER_TICK * TriModePowerMath.EU_TO_FE_RATIO;
-                int offeredFe = Math.min(toReceive, maxRateFe);
-                int offeredEu = (int) TriModePowerMath.feToEuFloor(offeredFe);
-                if (offeredEu <= 0) {
-                    return 0;
-                }
-                int currentEu = CommTerminalItem.getEnergyEu(stack);
-                int spaceEu = Math.max(0, TriModePowerMath.TERMINAL_MAX_CAPACITY_EU - currentEu);
-                int acceptedEu = Math.min(offeredEu, spaceEu);
-                if (acceptedEu > 0 && !simulate) {
-                    CommTerminalItem.setEnergyEu(stack, currentEu + acceptedEu);
-                }
-                return acceptedEu * TriModePowerMath.EU_TO_FE_RATIO;
+                return CommTerminalItem.receiveFe(stack, toReceive, simulate);
             }
 
             @Override
@@ -608,12 +589,12 @@ public final class MneraNative {
 
             @Override
             public int getEnergyStored() {
-                return CommTerminalItem.getEnergyEu(stack) * TriModePowerMath.EU_TO_FE_RATIO;
+                return CommTerminalItem.getEnergyFe(stack);
             }
 
             @Override
             public int getMaxEnergyStored() {
-                return TriModePowerMath.TERMINAL_MAX_CAPACITY_EU * TriModePowerMath.EU_TO_FE_RATIO;
+                return TriModePowerMath.TERMINAL_MAX_CAPACITY_FE;
             }
 
             @Override

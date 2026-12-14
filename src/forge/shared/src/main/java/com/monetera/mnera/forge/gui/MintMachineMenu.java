@@ -70,7 +70,7 @@ public class MintMachineMenu extends AbstractContainerMenu {
         addSlot(new Slot(container, MintMachineBlockEntity.SLOT_BATTERY, 38, 56) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return MintMachineBlockEntity.isValidBatteryItem(stack, Math.max(1, getPowerTier()));
+                return MintMachineBlockEntity.isValidBatteryItem(stack);
             }
         });
 
@@ -123,11 +123,11 @@ public class MintMachineMenu extends AbstractContainerMenu {
         return machinePos;
     }
 
-    public int getStoredEu() {
+    public int getStoredFe() {
         return (data.get(0) & 0xFFFF) | ((data.get(8) & 0xFFFF) << 16);
     }
 
-    public int getMaxEu() {
+    public int getMaxFe() {
         int val = (data.get(1) & 0xFFFF) | ((data.get(9) & 0xFFFF) << 16);
         return Math.max(1, val);
     }
@@ -144,12 +144,8 @@ public class MintMachineMenu extends AbstractContainerMenu {
         return data.get(4) > 0;
     }
 
-    public int getPowerTier() {
-        return Math.max(1, data.get(6));
-    }
-
-    public int getMaxInputEuPerTick() {
-        return Math.max(32, data.get(7));
+    public int getMaxInputFePerTick() {
+        return Math.max(128, data.get(7) & 0xFFFF);
     }
 
     @Override
@@ -179,7 +175,7 @@ public class MintMachineMenu extends AbstractContainerMenu {
                 if (!moveItemStackTo(stack, MintMachineBlockEntity.SLOT_UPGRADE_START, machineSlots, false)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (MintMachineBlockEntity.isValidBatteryItem(stack, getPowerTier())) {
+            } else if (MintMachineBlockEntity.isValidBatteryItem(stack)) {
                 if (!moveItemStackTo(stack, MintMachineBlockEntity.SLOT_BATTERY, MintMachineBlockEntity.SLOT_BATTERY + 1, false)) {
                     return ItemStack.EMPTY;
                 }
