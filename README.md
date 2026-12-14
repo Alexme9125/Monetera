@@ -4,6 +4,8 @@
 
 ![经贸纪元 (Monetera) 项目封面](assets/brand/cover.jpg)
 
+> 3.9.9 是纪元系列模组 3.x 的最后一次更新。后续版本将大幅改动电力系统。
+
 经贸纪元（`mnera`）是一个面向 Minecraft 的商业经营与宏观经济模组。模组把金属铸币与银行、村庄大宗贸易、宏观物价波动以及村庄自动扩建串成一条完整的经营线，在纯原版环境中就能独立游玩，不需要任何前置模组。
 
 如果存档里同时安装了 [机电纪元（`mhera`）](https://github.com/spectrum527/Machinera) 或 [物流纪元（`trera`）](https://github.com/spectrum527/Transitera)，联动功能会自动启用：工业铸币机接入 EU 电网并支持机电纪元升级，`1x` 货币自动统一为 `mhera:coin`，村庄贸易池加入合金、铱碎片和机电纪元农林特产，合作枢纽也兼容物流纪元的区块加载升级与自动货运。
@@ -29,21 +31,21 @@
 
 按当前 Minecraft 版本和加载器挑好对应的 JAR 文件，放进游戏实例的 `mods/` 目录即可。多人联机需要客户端和服务端同时安装。
 
-[v3.2.5 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v3.2.5) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v3.2.5/SHA256SUMS.txt) · [附属扩展接入指南](docs/ADDON_INTEGRATION.md) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
+[v3.9.9 正式版发布说明](https://github.com/Alexme9125/Monetera/releases/tag/v3.9.9) · [SHA-256 校验文件](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/SHA256SUMS.txt) · [附属扩展接入指南](docs/ADDON_INTEGRATION.md) · [四端实机联测报告](docs/FIELD_TEST_REPORT.md) · [设计规格文档](docs/DESIGN.md)
 
 | Minecraft | 加载器 | Java | 下载 |
 | --- | --- | ---: | --- |
-| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.2.5/mnera-forge-1.19.2-3.2.5.jar) |
-| 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.2.5/mnera-forge-1.20.1-3.2.5.jar) |
-| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.2.5/mnera-neoforge-1.21.1-3.2.5.jar) |
-| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.2.5/mnera-neoforge-26.1.2-3.2.5.jar) |
-| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.2.5/mnera-neoforge-26.2-3.2.5.jar) |
+| 1.19.2 | Forge 43.5.0 | 17 | [Forge 1.19.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-forge-1.19.2-3.9.9.jar) |
+| 1.20.1 | Forge 47.4.28 | 17 | [Forge 1.20.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-forge-1.20.1-3.9.9.jar) |
+| 1.21.1 | NeoForge 21.1.265 | 21 | [NeoForge 1.21.1 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-neoforge-1.21.1-3.9.9.jar) |
+| 26.1.2 | NeoForge 26.1.2.128 | 25 | [NeoForge 26.1.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-neoforge-26.1.2-3.9.9.jar) |
+| 26.2 | NeoForge 26.2.0.95 | 25 | [NeoForge 26.2 JAR](https://github.com/Alexme9125/Monetera/releases/download/v3.9.9/mnera-neoforge-26.2-3.9.9.jar) |
 
-> **v3.2.5 商业可扩展架构与生态正式版**：五层零 Mixin 商业内核（守恒账本、双阶段事件总线、可组合定价管线与宏观事件、声明式 ATM/终端金融服务面板、开放物流与外设 SPI），以零 Mixin / 零私有反射方式软联动 **机电纪元（`mhera` v3.2.5+）**，保持 100% 独立运行并原生支持 JEI / Jade / EMI / WTHIT / TOP 与百科纪元 SPI。
+> **v3.9.9 商业可扩展架构与生态正式版**：五层零 Mixin 商业内核（守恒账本、双阶段事件总线、可组合定价管线与宏观事件、声明式 ATM/终端金融服务面板、开放物流与外设 SPI），以零 Mixin / 零私有反射方式软联动 **机电纪元（`mhera` v3.9.9+）**，保持 100% 独立运行并原生支持 JEI / Jade / EMI / WTHIT / TOP 与百科纪元 SPI。
 
 所有联动模组都按需安装，未安装时自动跳过，不会影响启动。
 
-- **纪元生态联动**：[机电纪元（`mhera` v3.2.5+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[农厨纪元（`cvera`）](https://github.com/spectrum527/Cultivera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
+- **纪元生态联动**：[机电纪元（`mhera` v3.9.9+）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[农厨纪元（`cvera`）](https://github.com/spectrum527/Cultivera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
 - **季节与农业**：静谧四季（Serene Seasons）、节气（Ecliptic Seasons）、农夫乐事（Farmer's Delight）、森罗物语：厨房（Kaleidoscope Cookery）
 - **界面与配方查询**：The One Probe、Jade、WTHIT、JEI、EMI
 
@@ -199,15 +201,15 @@
 
 ### 放入编译期机电纪元参考 JAR
 
-虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元 v3.2.5 的五个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) 发布页](https://github.com/spectrum527/Machinera/releases) 下载对应版本的 5 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
+虽然游戏运行时完全不需要机电纪元，但编译可选联动桥接代码时需要机电纪元 v3.9.9 的五个 JAR 作为 `compileOnly` 参考。请从 [Machinera (`mhera`) 发布页](https://github.com/spectrum527/Machinera/releases) 下载对应版本的 5 个文件，放到仓库根目录的 `.mhera-deps/` 文件夹下并保持如下文件名。
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-3.2.5.jar
-├── mhera-forge-1.20.1-3.2.5.jar
-├── mhera-neoforge-1.21.1-3.2.5.jar
-├── mhera-neoforge-26.1.2-3.2.5.jar
-└── mhera-neoforge-26.2-3.2.5.jar
+├── mhera-forge-1.19.2-3.9.9.jar
+├── mhera-forge-1.20.1-3.9.9.jar
+├── mhera-neoforge-1.21.1-3.9.9.jar
+├── mhera-neoforge-26.1.2-3.9.9.jar
+└── mhera-neoforge-26.2-3.9.9.jar
 ```
 
 ### 一键编译全部五个版本
@@ -221,11 +223,11 @@
 
 编译完成后，五个发行 JAR 分别落在各自模块的 `build/libs` 目录。
 
-- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.2.5.jar`
-- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.2.5.jar`
-- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.2.5.jar`
-- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.2.5.jar`
-- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.2.5.jar`
+- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-3.9.9.jar`
+- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-3.9.9.jar`
+- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-3.9.9.jar`
+- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-3.9.9.jar`
+- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-3.9.9.jar`
 
 ### 运行打包审计与实机测试（开发者可选）
 
