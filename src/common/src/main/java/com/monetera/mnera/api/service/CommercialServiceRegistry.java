@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.service;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -43,9 +44,9 @@ public final class CommercialServiceRegistry {
             throw new IllegalArgumentException("CommercialServiceModule serviceId must not be blank");
         }
         String norm = module.serviceId().trim().toLowerCase(Locale.ROOT);
-        modules.removeIf(existing -> existing.serviceId().trim().toLowerCase(Locale.ROOT).equals(norm));
-        modules.add(module);
-        modules.sort(ORDER);
+        modules().removeIf(existing -> existing.serviceId().trim().toLowerCase(Locale.ROOT).equals(norm));
+        modules().add(module);
+        modules().sort(ORDER);
     }
 
     /** Unregisters a service module by ID. */
@@ -54,7 +55,7 @@ public final class CommercialServiceRegistry {
             return false;
         }
         String norm = serviceId.trim().toLowerCase(Locale.ROOT);
-        return modules.removeIf(m -> m.serviceId().trim().toLowerCase(Locale.ROOT).equals(norm));
+        return modules().removeIf(m -> m.serviceId().trim().toLowerCase(Locale.ROOT).equals(norm));
     }
 
     /** Looks up a registered service module by ID. */
@@ -63,7 +64,7 @@ public final class CommercialServiceRegistry {
             return Optional.empty();
         }
         String norm = serviceId.trim().toLowerCase(Locale.ROOT);
-        for (CommercialServiceModule m : modules) {
+        for (CommercialServiceModule m : modules()) {
             if (m.serviceId().trim().toLowerCase(Locale.ROOT).equals(norm)) {
                 return Optional.of(m);
             }
@@ -82,7 +83,7 @@ public final class CommercialServiceRegistry {
             return List.of();
         }
         List<CommercialServiceModule> matched = new ArrayList<>();
-        for (CommercialServiceModule module : modules) {
+        for (CommercialServiceModule module : modules()) {
             Set<ServiceTarget> targets = module.supportedTargets();
             if (targets == null) {
                 continue;
@@ -154,12 +155,12 @@ public final class CommercialServiceRegistry {
 
     /** @return unmodifiable list of all registered service modules */
     public synchronized List<CommercialServiceModule> allServices() {
-        return Collections.unmodifiableList(new ArrayList<>(modules));
+        return Collections.unmodifiableList(new ArrayList<>(modules()));
     }
 
     /** Clears all registered service modules (for test isolation). */
     public synchronized void clear() {
-        modules.clear();
+        modules().clear();
     }
 
     private static boolean supportsTarget(CommercialServiceModule mod, ServiceTarget target) {
@@ -173,5 +174,9 @@ public final class CommercialServiceRegistry {
             }
         }
         return false;
+    }
+
+    private List<CommercialServiceModule> modules() {
+        return this == GLOBAL ? RegistrationBatch.view(this, modules) : modules;
     }
 }

@@ -26,7 +26,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "§<item;mnera:coin_100> 单枚面值 100 UC（整组 6,400 UC），是 §<link;mnera:primitive_mint_machine#overview;原始铸币机> 支持的最高面额货币，单枚即可支付与新村庄签约的默认 100 UC 启动资金，也可支付 Lv.1 升 Lv.2 的 100 UC 升级投入。"
+          "text": "§<item;mnera:coin_100> 单枚面值 100 UC（整组 6,400 UC），是 §<link;mnera:primitive_mint_machine#overview;原始铸币机> 支持的最高面额货币，单枚即可支付与新村庄签约的默认 100 UC 启动资金，也可支付 1 级升 2 级的 100 UC 升级费用。"
         },
         {
           "type": "table",
@@ -128,7 +128,7 @@
           "type": "bullets",
           "items": [
             "安装机电纪元后，使用 1 枚混合金属锭或高级合金搭配 1 枚金锭即可在 §<link;mnera:mint_machine#overview;工业铸币机> 中替代绿宝石并省下 1 枚金锭。",
-            "在 §<link;mnera:atm_machine#overview;工业ATM机> 中存入任意零钱后点击 `取 100x`，也可无需绿宝石或合金直接兑换出 100x 硬币。"
+            "在 §<link;mnera:atm_machine#overview;工业ATM机> 中存入任意零钱后点击“取 100x”，也可不用绿宝石或合金直接兑换出 100x 硬币。"
           ]
         }
       ]

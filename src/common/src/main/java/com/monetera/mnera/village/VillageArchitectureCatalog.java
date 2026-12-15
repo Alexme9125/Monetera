@@ -1,5 +1,6 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry.ProjectTypeSpec;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -56,8 +57,27 @@ public final class VillageArchitectureCatalog {
         return outer;
     }
 
+    /** Resolves custom providers or an existing template with the current village palette. */
+    public static StructureBlueprint getRegisteredBlueprint(VillageRecord village,
+            ProjectTypeSpec spec) {
+        var style = village.style().orElseThrow();
+        StructureBlueprint blueprint;
+        if (spec.blueprintProvider() != null) {
+            blueprint = Objects.requireNonNull(spec.blueprintProvider().apply(style), "Missing blueprint");
+        } else {
+            ProjectType type = Objects.requireNonNull(spec.legacyType(), "Missing project layout");
+            blueprint = style.palette().equals(style.legacyFallback().palette())
+                    ? getBlueprint(style.legacyFallback(), type)
+                    : generate(style.legacyFallback(), type, style.palette());
+        }
+        return blueprint.withPolicy(spec);
+    }
+
     private static StructureBlueprint generate(BiomeStyle style, ProjectType type) {
-        BiomePalette p = style.palette();
+        return generate(style, type, style.palette());
+    }
+
+    private static StructureBlueprint generate(BiomeStyle style, ProjectType type, BiomePalette p) {
         return switch (type) {
             case ROAD_AND_LAMPS -> buildRoadAndLamps(style, p);
             case CROP_FARM -> buildCropFarm(style, p);
@@ -67,8 +87,8 @@ public final class VillageArchitectureCatalog {
             case MULTI_STORY_TOWNHOUSE -> buildMultiStoryTownhouse(style, p);
             case TRERA_WATERFRONT_PIER -> buildTreraWaterfrontPier(style, p);
             case TRERA_HELIPAD_PLAZA -> buildTreraHelipadPlaza(style, p);
-            case AID_WORKPLACE_SMALL -> WorkplaceArchitectureCatalog.getGenericBlueprint(WorkplaceSize.SMALL, style);
-            case AID_WORKPLACE_LARGE -> WorkplaceArchitectureCatalog.getGenericBlueprint(WorkplaceSize.LARGE, style);
+            case AID_WORKPLACE_SMALL -> WorkplaceArchitectureCatalog.getGenericBlueprint(WorkplaceSize.SMALL, style, p);
+            case AID_WORKPLACE_LARGE -> WorkplaceArchitectureCatalog.getGenericBlueprint(WorkplaceSize.LARGE, style, p);
         };
     }
 

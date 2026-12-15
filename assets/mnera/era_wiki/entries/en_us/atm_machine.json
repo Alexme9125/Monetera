@@ -38,15 +38,15 @@
             ],
             [
               "Charger buffer and cable input",
-              "64,000 FE buffer, input up to 128 FE/t, terminal charging up to 512 FE/t."
+              "64,000 FE buffer, input up to 128 FE/t, terminal charging up to 512 FE/t"
             ],
             [
-              "Slot 3 battery & fuel fallback",
+              "Battery and fuel fallback",
               "Accepts FE batteries or burns solid fuel at 64 FE/t (Coal/Charcoal 6,400 FE, Redstone 3,200 FE, Blaze Rod 9,600 FE, Coal Block 57,600 FE)"
             ],
             [
               "Inventory layout (4 slots)",
-              "Slot 0 coin deposit; slot 1 coin withdrawal; slot 2 terminal charger; slot 3 fuel or battery"
+              "1 coin deposit slot, 1 coin withdrawal slot, 1 terminal charger slot, and 1 fuel or battery slot"
             ],
             [
               "Single cash withdrawal cap",
@@ -72,8 +72,8 @@
         {
           "type": "bullets",
           "items": [
-            "Opening an ATM creates a Personal Account automatically; deposit single stacks in slot 0 or click Deposit All to sweep every legal-tender coin (all 9 Monetera denominations plus §<item;mhera:coin>) from your inventory.",
-            "Withdrawals can dispense any typed UC amount using greedy high-to-low change-making or dispense an exact chosen denomination, letting players convert low-tier coins into high-tier coins without an Industrial Minting Machine.",
+            "Opening an ATM creates a Personal Account automatically. Deposit single stacks in the deposit slot or click Deposit All to sweep every legal-tender coin (all 9 Monetera denominations plus §<item;mhera:coin>) from your inventory.",
+            "Withdrawals can dispense any typed UC amount automatically starting from the largest denominations, or dispense a specific chosen denomination, letting players convert low-tier coins into high-tier coins without an Industrial Minting Machine.",
             "Players can create a shared Company Account to generate an invite code for teammates, then toggle their active settlement account between Personal and Company so Village Cooperation Hub trades and Auto-Fulfill payouts route straight into shared funds.",
             "If a company owner leaves while members remain, ownership passes to the next member; if the last member leaves, any remaining company balance refunds automatically into their Personal Account."
           ]

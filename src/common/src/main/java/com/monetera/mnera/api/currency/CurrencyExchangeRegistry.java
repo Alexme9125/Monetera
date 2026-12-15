@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.currency;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -43,9 +44,9 @@ public final class CurrencyExchangeRegistry {
         Objects.requireNonNull(provider, "provider must not be null");
         String id = normalize(provider.providerId(), "providerId");
         normalize(provider.currencyId(), "currencyId");
-        providers.removeIf(existing -> normalize(existing.providerId(), "providerId").equals(id));
-        providers.add(provider);
-        providers.sort(PROVIDER_ORDER);
+        providers().removeIf(existing -> normalize(existing.providerId(), "providerId").equals(id));
+        providers().add(provider);
+        providers().sort(PROVIDER_ORDER);
     }
 
     /**
@@ -59,7 +60,7 @@ public final class CurrencyExchangeRegistry {
             return false;
         }
         String norm = providerId.trim().toLowerCase(Locale.ROOT);
-        return providers.removeIf(p -> p.providerId().trim().toLowerCase(Locale.ROOT).equals(norm));
+        return providers().removeIf(p -> p.providerId().trim().toLowerCase(Locale.ROOT).equals(norm));
     }
 
     /**
@@ -73,7 +74,7 @@ public final class CurrencyExchangeRegistry {
             return Optional.empty();
         }
         String norm = currencyId.trim().toLowerCase(Locale.ROOT);
-        for (CurrencyExchangeProvider provider : providers) {
+        for (CurrencyExchangeProvider provider : providers()) {
             if (provider.currencyId().trim().toLowerCase(Locale.ROOT).equals(norm)) {
                 return Optional.of(provider);
             }
@@ -123,12 +124,12 @@ public final class CurrencyExchangeRegistry {
      * @return unmodifiable list of providers
      */
     public synchronized List<CurrencyExchangeProvider> allProviders() {
-        return Collections.unmodifiableList(new ArrayList<>(providers));
+        return Collections.unmodifiableList(new ArrayList<>(providers()));
     }
 
     /** Clears all registered exchange providers (for test isolation). */
     public synchronized void clear() {
-        providers.clear();
+        providers().clear();
     }
 
     private static String normalize(String raw, String field) {
@@ -136,5 +137,9 @@ public final class CurrencyExchangeRegistry {
             throw new IllegalArgumentException(field + " must not be blank");
         }
         return raw.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private List<CurrencyExchangeProvider> providers() {
+        return this == GLOBAL ? RegistrationBatch.view(this, providers) : providers;
     }
 }

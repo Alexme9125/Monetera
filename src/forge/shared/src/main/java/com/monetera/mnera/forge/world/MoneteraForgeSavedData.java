@@ -2,7 +2,6 @@ package com.monetera.mnera.forge.world;
 
 import com.monetera.mnera.api.ledger.LedgerService;
 import com.monetera.mnera.api.ledger.VillageAccountAdapter;
-import com.monetera.mnera.api.market.MacroEventRegistry;
 import com.monetera.mnera.api.peripheral.CommercialPeripheralApi;
 import com.monetera.mnera.api.peripheral.DefaultCommercialPeripheralApi;
 import com.monetera.mnera.core.BankAccountManager;
@@ -277,7 +276,7 @@ public final class MoneteraForgeSavedData extends SavedData {
         putLargeString(tag, "BankJson", bankAccounts.toJson());
         putLargeString(tag, "MacroJson", macroEconomy.toJson());
         putLargeString(tag, "TiersJson", JsonLite.toJson(tierTracker.toDataMap()));
-        putLargeString(tag, "ActiveEventsJson", JsonLite.toJson(MacroEventRegistry.global().toActiveEventsDataList()));
+        putLargeString(tag, "ActiveEventsJson", JsonLite.toJson(macroEconomy.macroEventRegistry().toActiveEventsDataList()));
         tag.put("PlayerPlaced", playerPlacedBlocks.save());
         tag.putLong("LastUpkeepDay", lastUpkeepDay);
         tag.putInt("NextVillageNum", nextVillageNumber);
@@ -320,11 +319,12 @@ public final class MoneteraForgeSavedData extends SavedData {
             String activeEventsJson = getLargeString(tag, "ActiveEventsJson");
             if (!activeEventsJson.isBlank()) {
                 Object parsed = JsonLite.parse(activeEventsJson);
-                MacroEventRegistry.global().loadActiveEventsFromDataList(JsonLite.asArray(parsed));
+                data.economy().macroEventRegistry().loadActiveEventsFromDataList(JsonLite.asArray(parsed));
             } else {
-                MacroEventRegistry.global().clearActiveEvents();
+                data.economy().macroEventRegistry().clearActiveEvents();
             }
         } catch (Exception e) {
+            data.economy().macroEventRegistry().clearActiveEvents();
             LOGGER.warn("Failed to restore Mnera active MacroMarketEvents from SavedData: {}", e.getMessage());
         }
         if (tag.contains("PlayerPlaced", Tag.TAG_COMPOUND)) {
@@ -356,6 +356,7 @@ public final class MoneteraForgeSavedData extends SavedData {
         t.putString("Name", v.getVillageName());
         t.putIntArray("HubPos", new int[]{v.getHubPos().x(), v.getHubPos().y(), v.getHubPos().z()});
         t.putString("Biome", v.getBiomeStyle().name());
+        t.putString("biomeId", v.getBiomeStyleId());
         t.putBoolean("Partnered", v.isPartnered());
         if (v.getOwnerPlayerUuid() != null) {
             t.putUUID("Owner", v.getOwnerPlayerUuid());
@@ -448,6 +449,7 @@ public final class MoneteraForgeSavedData extends SavedData {
             CompoundTag eTag = new CompoundTag();
             eTag.putString("Id", exp.desireId());
             eTag.putString("Type", exp.projectType().name());
+            eTag.putString("projectTypeId", exp.projectTypeId());
             eTag.putLong("Budget", exp.constructionBudgetCost());
             eTag.putBoolean("Completed", exp.completed());
             eTag.putBoolean("Auto", exp.autoFulfill());
@@ -488,7 +490,9 @@ public final class MoneteraForgeSavedData extends SavedData {
             CompoundTag jTag = new CompoundTag();
             jTag.putString("Id", job.getJobId());
             jTag.putString("Type", job.getProjectType().name());
+            jTag.putString("projectTypeId", job.getProjectTypeId());
             jTag.putString("Biome", job.getBiomeStyle().name());
+            jTag.putString("biomeId", job.getBiomeStyleId());
             jTag.putString("Facing", job.getFacing().name());
             jTag.putIntArray("Origin", new int[]{job.getOrigin().x(), job.getOrigin().y(), job.getOrigin().z()});
             Aabb3i bb = job.getBoundingBox();
@@ -529,6 +533,7 @@ public final class MoneteraForgeSavedData extends SavedData {
             aTag.putString("Prof", aid.professionId());
             aTag.putString("Ws", aid.workstationBlockId());
             aTag.putString("Arch", aid.archetype().name());
+            aTag.putString("archetypeId", aid.archetypeId());
             aTag.putString("Fallback", aid.displayNameFallback());
             aTag.putString("Size", aid.size().name());
             aTag.putString("Status", aid.status().name());
@@ -674,7 +679,7 @@ public final class MoneteraForgeSavedData extends SavedData {
             for (String k : delTag.getAllKeys()) {
                 del.put(k, Math.max(0, delTag.getInt(k)));
             }
-            if (!req.isEmpty()) {
+            if (!req.isEmpty() || !eTag.getString("projectTypeId").isBlank()) {
                 expansion = new ExpansionDesire(
                         eTag.getString("Id"),
                         pType,
@@ -682,7 +687,8 @@ public final class MoneteraForgeSavedData extends SavedData {
                         del,
                         Math.max(0L, eTag.getLong("Budget")),
                         eTag.getBoolean("Completed"),
-                        eTag.getBoolean("Auto")
+                        eTag.getBoolean("Auto"),
+                    eTag.getString("projectTypeId")
                 );
             }
         }
@@ -758,7 +764,7 @@ public final class MoneteraForgeSavedData extends SavedData {
                     Math.max(0, jTag.getInt("Next")),
                     Math.max(0, jTag.getInt("Acc")),
                     jTag.getBoolean("Done")
-            ));
+            ).withRegistryIds(jTag.getString("projectTypeId"), jTag.getString("biomeId")));
         }
 
         // Backwards-compatible AidProjects restore
@@ -803,7 +809,7 @@ public final class MoneteraForgeSavedData extends SavedData {
                             }
                         }
                     }
-                    if (reqMats.isEmpty()) {
+                    if (reqMats.isEmpty() && aTag.getString("archetypeId").isBlank()) {
                         WorkplaceSpec fallbackSpec = new WorkplaceSpec(
                                 profId, wsId, arch, Math.max(1L, paid), size.defaultCostMultiplier(),
                                 1, 3, List.of(), true, arch == WorkplaceArchetype.GENERIC, fallback);
@@ -825,7 +831,8 @@ public final class MoneteraForgeSavedData extends SavedData {
                     aidProjects.add(new AidConstructionProject(
                             projId, profId, wsId, arch, fallback, size, status, paid,
                             reqMats, gathered, reqTicks, reservedZone, plannedJobId,
-                            payerUuid, payerCo, paidWithCash
+                            payerUuid, payerCo, paidWithCash,
+                        aTag.getString("archetypeId")
                     ));
                 } catch (Exception e) {
                     LOGGER.warn("Skipping corrupted Mnera aid project entry #{}: {}", i, e.getMessage());
@@ -863,6 +870,7 @@ public final class MoneteraForgeSavedData extends SavedData {
                 zones, pads, expPaused, minRad, maxRad, lastDemandTick, lastExpTick, jobs,
                 aidProjects, empStats
         );
+        rec.setBiomeStyleId(t.getString("biomeId"));
         try {
             rec.finance().restore(getLargeString(t, "MunicipalFinance"), rec.getVillageBalance());
             rec.restoreSettledAid(getLargeString(t, "AidReceipts"));

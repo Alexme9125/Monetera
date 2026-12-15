@@ -4,7 +4,7 @@
 
 ![Monetera (经贸纪元) project cover](assets/brand/cover.jpg)
 
-> `main` tracks 4.x. `Legacy` retains 3.9.9. Keep the original world intact and migrate a copy offline on the same Minecraft version and loader. A 4.x world cannot be downgraded.
+> `main` tracks 4.x. `Legacy` retains 3.9.9. Keep the original world and upgrade a copy on the same Minecraft and loader versions. Machinera 4.0.0 [backs up and migrates the copy](https://github.com/spectrum527/Machinera/blob/v4.0.0/tools/migration/README.md) on first opening a 3.2.5 or 3.9.9 world. A 4.x world cannot be downgraded.
 
 Monetera (`mnera`) is a Minecraft mod built around currency minting, personal and company banking, village trade hubs, dynamic macro prices, and automated village expansion. It runs standalone in plain Vanilla Minecraft with no required dependencies.
 
@@ -154,6 +154,10 @@ Choose **Growth → Aid** to commission housing, workplaces, factories, offices 
 - Loaded villages check the site before payment. Materials can accumulate while unloaded. Orders with no safe site wait for another survey and can be cancelled.
 
 - **Low-unemployment bonus (`< 25%`)**: Keeping adult non-nitwit unemployment below `25%` (with the Mayor counted as employed) activates a smooth bonus scaling toward `0%`: `+25%` to `+50%` larger order quantities (`+10%` to `+20%` on rare enchanted books and endgame items), plus gentle trade weighting for active village professions, while preserving the full `7` in-game-day weekly refresh interval. Jade and The One Probe HUDs display unemployment, active bonus rates, and aid construction progress on both the Hub and Mayor.
+
+## Advancements
+
+Obtain a minting machine, Industrial ATM, Village Cooperation Hub or Commerce Comm Terminal to reveal 13 advancements. Buy and sell in separate transactions or settle a single basket to earn both criteria. Only trades you initiate count toward personal progress.
 
 ## Commands and customization
 

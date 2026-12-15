@@ -1,6 +1,7 @@
 java.toolchain.languageVersion = JavaLanguageVersion.of(platformJava)
 base.archivesName = "mnera-neoforge-$minecraftVersion"
 sourceSets.main.java.srcDir('../shared/src/main/java')
+sourceSets.main.java.srcDir(rootProject.file('src/minecraft/shared/src/main/java'))
 
 def mheraVersion = rootProject.property('mhera_version')
 def mheraJar = rootProject.file(".mhera-deps/mhera-neoforge-${minecraftVersion}-${mheraVersion}.jar")

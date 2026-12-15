@@ -145,7 +145,11 @@ public enum ProjectType {
      */
     public Map<String, Integer> defaultRequiredMaterials(BiomeStyle biomeStyle) {
         Objects.requireNonNull(biomeStyle, "biomeStyle");
-        BiomePalette p = biomeStyle.palette();
+        return materialsForPalette(biomeStyle.palette());
+    }
+
+    /** Generates the built-in bill from a resolved village palette. */
+    public Map<String, Integer> materialsForPalette(BiomePalette p) {
         Map<String, Integer> mats = new LinkedHashMap<>();
         switch (this) {
             case ROAD_AND_LAMPS -> {

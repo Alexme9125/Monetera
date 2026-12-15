@@ -127,7 +127,7 @@
         {
           "type": "bullets",
           "items": [
-            "两台铸币机的两个原料槽均为无序匹配，金锭与副金属锭无论放在槽位 0 还是槽位 1 均可正常合成。",
+            "两台铸币机的两个原料槽均不区分顺序，金锭与副金属锭放在左右任一输入槽都能正常合成。",
             "金锭 + 铁锭配方可在 §<link;mnera:primitive_mint_machine#overview;原始铸币机> 上直接冲压；搭配钢锭、银锭或精炼铁锭的路线仅限 §<link;mnera:mint_machine#overview;工业铸币机>，所有 50x 硬币均可在 §<link;mnera:atm_machine#overview;工业ATM机> 不收手续费存取与兑换。"
           ]
         }

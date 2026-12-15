@@ -1,6 +1,7 @@
 package com.monetera.mnera.village;
 
 import com.monetera.mnera.api.MneraRegistryApi;
+import com.monetera.mnera.api.commerce.WorkplaceArchetypeRegistry;
 import com.monetera.mnera.core.GoodsCategory;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MneraConfig;
@@ -506,9 +507,13 @@ public final class WorkplaceCatalog {
         Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(size, "size");
         Objects.requireNonNull(style, "style");
-        BiomePalette p = style.palette();
+        return requiredMaterials(spec, size, style, style.palette());
+    }
+
+    static Map<String, Integer> requiredMaterials(WorkplaceSpec spec, WorkplaceSize size,
+            BiomeStyle style, BiomePalette p) {
         CivicProject civic = CivicProject.fromId(spec.professionId());
-        if (civic != null) return civic.materials(size, style);
+        if (civic != null) return civic.materials(size, style, p);
         boolean large = size == WorkplaceSize.LARGE;
 
         Map<String, Integer> mats = new LinkedHashMap<>();
@@ -519,23 +524,9 @@ public final class WorkplaceCatalog {
         addMat(mats, p.glassPane(), large ? 12 : 6);
         addMat(mats, p.lampLight(), large ? 4 : 2);
 
-        switch (spec.archetype()) {
-            case FARMER -> addMat(mats, "minecraft:hay_block", large ? 6 : 3);
-            case FISHERMAN -> addMat(mats, p.slab(), large ? 10 : 5);
-            case SHEPHERD -> addMat(mats, "minecraft:white_wool", large ? 12 : 6);
-            case FLETCHER -> addMat(mats, "minecraft:target", large ? 2 : 1);
-            case BUTCHER -> addMat(mats, "minecraft:bricks", large ? 16 : 8);
-            case LEATHERWORKER -> addMat(mats, p.fence(), large ? 8 : 4);
-            case MASON -> addMat(mats, "minecraft:polished_andesite", large ? 16 : 8);
-            case CARTOGRAPHER -> addMat(mats, "minecraft:bookshelf", large ? 6 : 3);
-            case TOOLSMITH, WEAPONSMITH, ARMORER -> {
-                addMat(mats, "minecraft:iron_bars", large ? 8 : 4);
-                addMat(mats, "minecraft:anvil", 1);
-            }
-            case CLERIC -> addMat(mats, "minecraft:purple_stained_glass_pane", large ? 8 : 4);
-            case LIBRARIAN -> addMat(mats, "minecraft:bookshelf", large ? 14 : 6);
-            case GENERIC -> addMat(mats, "minecraft:chest", large ? 2 : 1);
-        }
+        WorkplaceArchetypeRegistry.global()
+                .extraMaterials(spec.archetypeId(), style, size, p)
+                .forEach((id, qty) -> addMat(mats, id, qty));
         return Collections.unmodifiableMap(mats);
     }
 

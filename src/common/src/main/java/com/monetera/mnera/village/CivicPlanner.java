@@ -73,13 +73,16 @@ public final class CivicPlanner {
     public static ExpansionPlanner.PlanResult planAid(
             ExpansionPlanner planner, VillageRecord village, WorkplaceSpec spec, WorkplaceSize size,
             TerrainProbe terrain, String jobId, Aabb3i reserved) {
+        if (village.style().isEmpty() || !spec.hasArchetype()) {
+            return ExpansionPlanner.PlanResult.fail("Missing workplace or biome style");
+        }
         CivicProject type = CivicProject.fromId(spec.professionId());
         if (type == null) {
-            StructureBlueprint blueprint = WorkplaceArchitectureCatalog.getBlueprint(spec, size, village.getBiomeStyle());
+            StructureBlueprint blueprint = WorkplaceArchitectureCatalog.forPalette(spec, size, village.getBiomeStyle(), village.palette());
             return planner.planBlueprintIgnoringZone(village, blueprint, terrain, jobId, true, reserved);
         }
         if (type.isBuilding()) {
-            StructureBlueprint blueprint = DistrictArchitecture.blueprint(type, size, village.getBiomeStyle());
+            StructureBlueprint blueprint = DistrictArchitecture.blueprint(type, size, village.getBiomeStyle(), village.palette());
             return planner.planBlueprintIgnoringZone(village, blueprint, terrain, jobId, true, reserved);
         }
         CivicPlanner civic = new CivicPlanner(village, terrain, type, size, jobId, reserved);
@@ -153,13 +156,13 @@ public final class CivicPlanner {
         }
         ProjectType project = large ? ProjectType.AID_WORKPLACE_LARGE : ProjectType.AID_WORKPLACE_SMALL;
         ConstructionJob job = new ConstructionJob(jobId, project, village.getBiomeStyle(), facing, origin, area,
-                blocks, List.of());
+                blocks, List.of()).withRegistryIds(null, village.getBiomeStyleId());
         return canBuild(job, terrain) ? ExpansionPlanner.PlanResult.ok(job, area, null, facing) : null;
     }
 
     private ExpansionPlanner.PlanResult lighting(BlockPos3i ground) {
         if (ground.horizontalDistanceSq(hub) < 9 || !darkSite(terrain, ground)) return null;
-        BiomePalette palette = village.getBiomeStyle().palette();
+        BiomePalette palette = village.palette();
         for (Facing2D facing : CARDINALS) {
             List<WorldBlockPlacement> blocks = new ArrayList<>();
             for (int i = 0; i < (large ? 3 : 1); i++) {
@@ -256,7 +259,7 @@ public final class CivicPlanner {
     private ExpansionPlanner.PlanResult porchAt(BlockPos3i sill, Facing2D outward, Porch porch) {
         int halfWidth = large ? 2 : 1;
         int depth = large ? 3 : 2;
-        BiomePalette palette = village.getBiomeStyle().palette();
+        BiomePalette palette = village.palette();
         List<WorldBlockPlacement> blocks = new ArrayList<>();
         for (int d = 0; d < depth; d++) {
             for (int side = -halfWidth; side <= halfWidth; side++) {

@@ -822,6 +822,66 @@ def publish(staged: Path, destination: Path):
 # Target-Aware Generation
 # =============================================================================
 
+def generate_advancements(target: str, write) -> int:
+    """Emit the native commerce tree. Separate criteria retain progress between visits."""
+    forge = target.startswith("forge-")
+    directory = "advancements" if forge else "advancement"
+    background = ("minecraft:gui/advancements/backgrounds/adventure" if target.startswith("neoforge-26.")
+                  else "minecraft:textures/gui/advancements/backgrounds/adventure.png")
+    emitted = set()
+
+    def inventory(*items):
+        predicate = {"items": [f"{MOD_ID}:{item}" for item in items]}
+        return {"trigger": "minecraft:inventory_changed", "conditions": {"items": [predicate]}}
+
+    def placed(block):
+        block_id = f"{MOD_ID}:{block}"
+        conditions = ({"block": block_id} if target == "forge-1.19.2" else
+                      {"location": [{"condition": "minecraft:block_state_property", "block": block_id}]})
+        return {"trigger": "minecraft:placed_block", "conditions": conditions}
+
+    def add(name, parent, icon, frame="task", **criteria):
+        if name in emitted or (parent is not None and parent not in emitted):
+            raise ValueError(f"Invalid advancement or parent: {name} -> {parent}")
+        emitted.add(name)
+        key = f"advancements.{MOD_ID}.commerce.{name}"
+        display = {
+            "icon": {"item" if forge else "id": f"{MOD_ID}:{icon}"},
+            "title": {"translate": key + ".title"},
+            "description": {"translate": key + ".description"},
+            "frame": frame, "show_toast": parent is not None,
+            "announce_to_chat": frame == "challenge", "hidden": False,
+        }
+        if not criteria:
+            criteria = {"acquired": inventory(icon)}
+        data = {"display": display, "criteria": criteria, "requirements": [[c] for c in criteria]}
+        if parent:
+            data["parent"] = f"{MOD_ID}:commerce/{parent}"
+            data["rewards"] = {"experience": {"task": 5, "goal": 15, "challenge": 35}[frame]}
+        else:
+            display["background"] = background
+        write(f"{directory}/commerce/{name}", data)
+
+    # The coin tag also accepts the optional one-UC coin when Machinera is present.
+    coin = {"tag": "mnera:coins"} if forge else {"items": "#mnera:coins"}
+    action = {"trigger": "minecraft:impossible"}
+    add("root", None, "primitive_mint_machine", equipment=inventory(*BLOCK_ITEMS, "comm_terminal"))
+    add("mint", "root", "primitive_mint_machine", machine=placed("primitive_mint_machine"))
+    add("cash", "mint", "coin_5",
+        coin={"trigger": "minecraft:inventory_changed", "conditions": {"items": [coin]}})
+    add("industrial", "mint", "mint_machine", "goal", machine=placed("mint_machine"))
+    add("atm", "root", "atm_machine", atm=placed("atm_machine"))
+    add("deposit", "atm", "coin_10", deposited=action)
+    add("company", "deposit", "coin_500", "goal", created=action)
+    add("partnership", "cash", "cooperation_hub", "goal", signed=action)
+    add("trade", "partnership", "coin_100", "goal", bought=action, sold=action)
+    add("basket", "trade", "coin_200", "goal", settled=action)
+    add("upgrade", "trade", "coin_1000", "challenge", upgraded=action)
+    add("terminal", "atm", "comm_terminal")
+    add("remote", "terminal", "coin_50", "goal", settled=action)
+    return len(emitted)
+
+
 def generate(target: str, destination: Path) -> int:
     forge = target in ("forge-1.19.2", "forge-1.20.1")
     newest = target in ("neoforge-26.1.2", "neoforge-26.2")
@@ -847,6 +907,8 @@ def generate(target: str, destination: Path) -> int:
 
         def mod(name: str) -> str:
             return f"{MOD_ID}:{name}"
+
+        generate_advancements(target, data)
 
         def item_definition(name: str):
             if newest:

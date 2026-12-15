@@ -1,7 +1,7 @@
 package com.monetera.mnera.forge.gui;
 
 import com.monetera.mnera.api.currency.LegalTenderRegistry;
-import com.monetera.mnera.core.TriModePowerMath;
+import com.monetera.mnera.forge.data.MneraRuntimeData;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.block.AtmMachineBlockEntity;
 import com.monetera.mnera.forge.item.CommTerminalItem;
@@ -25,6 +25,12 @@ import net.minecraft.world.item.ItemStack;
  * Container menu for {@code mnera:atm_machine} matching {@code gui/atm_machine.png} (220x214).
  */
 public class AtmMachineMenu extends AbstractContainerMenu {
+    private final boolean serverSide;
+
+    private LegalTenderRegistry tenders() {
+        return serverSide ? LegalTenderRegistry.global() : MneraRuntimeData.clientLegalTenders();
+    }
+
 
     private final Container container;
     private final ContainerData data;
@@ -53,6 +59,7 @@ public class AtmMachineMenu extends AbstractContainerMenu {
             BlockPos pos
     ) {
         super(MneraForgeRegistries.ATM_MACHINE_MENU.get(), containerId);
+        this.serverSide = playerInv.player instanceof net.minecraft.server.level.ServerPlayer;
         this.blockEntity = be;
         this.atmPos = pos;
         this.container = be != null ? be : new SimpleContainer(AtmMachineBlockEntity.TOTAL_SLOTS);
@@ -62,7 +69,7 @@ public class AtmMachineMenu extends AbstractContainerMenu {
         addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_DEPOSIT, 11, 60) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
+                return tenders().isDepositable(MneraIds.itemId(stack));
             }
         });
 
@@ -170,7 +177,7 @@ public class AtmMachineMenu extends AbstractContainerMenu {
                 if (!moveItemStackTo(stack, AtmMachineBlockEntity.SLOT_TERMINAL, AtmMachineBlockEntity.SLOT_TERMINAL + 1, false)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack))) {
+            } else if (tenders().isDepositable(MneraIds.itemId(stack))) {
                 if (!moveItemStackTo(stack, AtmMachineBlockEntity.SLOT_DEPOSIT, AtmMachineBlockEntity.SLOT_DEPOSIT + 1, false)) {
                     return ItemStack.EMPTY;
                 }

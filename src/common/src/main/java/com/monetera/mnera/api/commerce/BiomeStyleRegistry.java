@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.village.BiomePalette;
 import com.monetera.mnera.village.BiomeStyle;
 
@@ -143,7 +144,7 @@ public final class BiomeStyleRegistry {
     /** Registers or replaces a custom biome style spec (evaluated ahead of built-in styles). */
     public synchronized void register(BiomeStyleSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        custom.put(spec.id(), spec);
+        custom().put(spec.id(), spec);
     }
 
     /** Unregisters a custom biome style by ID. */
@@ -153,7 +154,7 @@ public final class BiomeStyleRegistry {
         }
         String norm = id.trim().toLowerCase(Locale.ROOT);
         norm = norm.contains(":") ? norm : ("mnera:" + norm);
-        return custom.remove(norm) != null;
+        return custom().remove(norm) != null;
     }
 
     /** Looks up a style by exact ID. */
@@ -163,7 +164,7 @@ public final class BiomeStyleRegistry {
         }
         String norm = id.trim().toLowerCase(Locale.ROOT);
         norm = norm.contains(":") ? norm : ("mnera:" + norm);
-        BiomeStyleSpec found = custom.get(norm);
+        BiomeStyleSpec found = custom().get(norm);
         return found != null ? Optional.of(found) : Optional.ofNullable(builtIn.get(norm));
     }
 
@@ -178,16 +179,18 @@ public final class BiomeStyleRegistry {
     public synchronized BiomeStyleSpec resolve(String biomeId) {
         if (biomeId != null && !biomeId.isBlank()) {
             String norm = biomeId.trim().toLowerCase(Locale.ROOT);
-            for (BiomeStyleSpec spec : custom.values()) {
+            for (BiomeStyleSpec spec : custom().values()) {
                 if (spec.exactBiomeIds().contains(norm)) {
                     return spec;
                 }
             }
-            for (BiomeStyleSpec spec : custom.values()) {
+            for (BiomeStyleSpec spec : custom().values()) {
                 if (spec.matchesBiome(norm)) {
                     return spec;
                 }
             }
+            String path = norm.substring(norm.indexOf(':') + 1);
+            if (path.equals("grove") || path.equals("jagged_peaks")) return builtIn.get("mnera:snowy");
             for (BiomeStyleSpec spec : builtIn.values()) {
                 if (spec.matchesBiome(norm)) {
                     return spec;
@@ -201,12 +204,16 @@ public final class BiomeStyleRegistry {
     /** @return unmodifiable list of all registered biome styles */
     public synchronized List<BiomeStyleSpec> allStyles() {
         Map<String, BiomeStyleSpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(custom);
+        merged.putAll(custom());
         return Collections.unmodifiableList(new ArrayList<>(merged.values()));
     }
 
     /** Clears custom biome styles (for test isolation). */
     public synchronized void resetToBuiltIn() {
-        custom.clear();
+        custom().clear();
+    }
+
+    private Map<String, BiomeStyleSpec> custom() {
+        return this == GLOBAL ? RegistrationBatch.view(this, custom) : custom;
     }
 }

@@ -1,6 +1,7 @@
 package com.monetera.mnera.menu;
 
 import com.monetera.mnera.MneraRegistries;
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.blockentity.CooperationHubBlockEntity;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.TriModePowerMath;
@@ -24,6 +25,12 @@ import net.minecraft.world.item.ItemStack;
  * aligned pixel-for-pixel with {@code gui/cooperation_hub.png} (adaptive).
  */
 public final class CooperationHubMenu extends AbstractContainerMenu {
+    private final boolean serverSide;
+
+    private LegalTenderRegistry tenders() {
+        return serverSide ? LegalTenderRegistry.global() : MneraDataLoader.clientLegalTenders();
+    }
+
 
     private final Container localContainer;
     private final SimpleContainer cashContainer = new SimpleContainer(1);
@@ -54,6 +61,7 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
             BlockPos pos
     ) {
         super(MneraRegistries.COOPERATION_HUB_MENU.get(), syncId);
+        this.serverSide = playerInventory.player instanceof net.minecraft.server.level.ServerPlayer;
         this.localContainer = localContainer;
         this.pos = pos;
 
@@ -78,7 +86,7 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
             return new Slot(cashContainer, 0, x, y) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
-                    return MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack));
+                    return tenders().isDepositable(MneraNative.itemId(stack));
                 }
             };
         }
@@ -158,7 +166,7 @@ public final class CooperationHubMenu extends AbstractContainerMenu {
             if (!moveItemStackTo(stack, localCount, slots.size(), true)) {
                 return ItemStack.EMPTY;
             }
-        } else if (MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack))) {
+        } else if (tenders().isDepositable(MneraNative.itemId(stack))) {
             if (!moveItemStackTo(stack, 0, 1, false)) {
                 return ItemStack.EMPTY;
             }

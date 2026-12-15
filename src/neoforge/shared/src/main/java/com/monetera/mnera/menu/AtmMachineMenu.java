@@ -1,6 +1,7 @@
 package com.monetera.mnera.menu;
 
 import com.monetera.mnera.MneraRegistries;
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.blockentity.AtmMachineBlockEntity;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.item.CommTerminalItem;
@@ -26,6 +27,12 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * aligned pixel-for-pixel with {@code gui/atm_machine.png} (220x214).
  */
 public final class AtmMachineMenu extends AbstractContainerMenu {
+    private final boolean serverSide;
+
+    private LegalTenderRegistry tenders() {
+        return serverSide ? LegalTenderRegistry.global() : MneraDataLoader.clientLegalTenders();
+    }
+
 
     private final Container container;
     private final ContainerData data;
@@ -46,6 +53,7 @@ public final class AtmMachineMenu extends AbstractContainerMenu {
             ContainerData data
     ) {
         super(MneraRegistries.ATM_MACHINE_MENU.get(), syncId);
+        this.serverSide = playerInventory.player instanceof net.minecraft.server.level.ServerPlayer;
         this.container = container;
         this.data = data;
         this.pos = container instanceof BlockEntity be ? be.getBlockPos() : BlockPos.ZERO;
@@ -55,7 +63,7 @@ public final class AtmMachineMenu extends AbstractContainerMenu {
         addSlot(new Slot(container, AtmMachineBlockEntity.SLOT_DEPOSIT, 11, 60) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack));
+                return tenders().isDepositable(MneraNative.itemId(stack));
             }
         });
 
@@ -150,7 +158,7 @@ public final class AtmMachineMenu extends AbstractContainerMenu {
                 return ItemStack.EMPTY;
             }
         } else {
-            if (MneraDataLoader.clientLegalTenders().isLegalTender(MneraNative.itemId(stack))) {
+            if (tenders().isDepositable(MneraNative.itemId(stack))) {
                 if (!moveItemStackTo(stack, AtmMachineBlockEntity.SLOT_DEPOSIT, AtmMachineBlockEntity.SLOT_DEPOSIT + 1, false)) {
                     return ItemStack.EMPTY;
                 }

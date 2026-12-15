@@ -105,13 +105,16 @@ public enum CivicProject {
     }
 
     Map<String, Integer> materials(WorkplaceSize size, BiomeStyle style) {
-        BiomePalette palette = style.palette();
+        return materials(size, style, style.palette());
+    }
+
+    Map<String, Integer> materials(WorkplaceSize size, BiomeStyle style, BiomePalette palette) {
         boolean large = size == WorkplaceSize.LARGE;
         Map<String, Integer> bill = new LinkedHashMap<>();
         int count = units(size);
         switch (this) {
             case TOWNHOUSE, VILLA, FACTORY, OFFICE -> {
-                for (BlockPlacement placement : DistrictArchitecture.blueprint(this, size, style).placements()) {
+                for (BlockPlacement placement : DistrictArchitecture.blueprint(this, size, style, palette).placements()) {
                     String state = placement.blockStateSpec();
                     if (state.contains("half=upper") || state.contains("part=head")) continue;
                     int bracket = state.indexOf('[');

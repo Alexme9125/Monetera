@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.currency;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.MintIngredient;
 
 import java.util.ArrayList;
@@ -52,9 +53,9 @@ public final class PrimitiveMintPolicyRegistry {
         }
         Objects.requireNonNull(policy, "policy must not be null");
         String norm = policyId.trim().toLowerCase(Locale.ROOT);
-        entries.removeIf(e -> e.id.equals(norm));
-        entries.add(new Entry(norm, priority, policy));
-        entries.sort(ORDER);
+        entries().removeIf(e -> e.id.equals(norm));
+        entries().add(new Entry(norm, priority, policy));
+        entries().sort(ORDER);
     }
 
     /**
@@ -68,7 +69,7 @@ public final class PrimitiveMintPolicyRegistry {
             return false;
         }
         String norm = policyId.trim().toLowerCase(Locale.ROOT);
-        return entries.removeIf(e -> e.id.equals(norm));
+        return entries().removeIf(e -> e.id.equals(norm));
     }
 
     /**
@@ -81,7 +82,7 @@ public final class PrimitiveMintPolicyRegistry {
      */
     public synchronized Optional<Boolean> evaluate(
             List<MintIngredient> ingredients, long unitFaceValueUc, String requiredModId) {
-        for (Entry entry : entries) {
+        for (Entry entry : entries()) {
             Optional<Boolean> decision = entry.policy.evaluate(ingredients, unitFaceValueUc, requiredModId);
             if (decision != null && decision.isPresent()) {
                 return decision;
@@ -92,8 +93,8 @@ public final class PrimitiveMintPolicyRegistry {
 
     /** @return unmodifiable list of registered policy IDs in evaluation order */
     public synchronized List<String> policyIds() {
-        List<String> out = new ArrayList<>(entries.size());
-        for (Entry e : entries) {
+        List<String> out = new ArrayList<>(entries().size());
+        for (Entry e : entries()) {
             out.add(e.id);
         }
         return Collections.unmodifiableList(out);
@@ -101,6 +102,10 @@ public final class PrimitiveMintPolicyRegistry {
 
     /** Clears all registered custom policies (for test isolation). */
     public synchronized void clear() {
-        entries.clear();
+        entries().clear();
+    }
+
+    private List<Entry> entries() {
+        return this == GLOBAL ? RegistrationBatch.view(this, entries) : entries;
     }
 }

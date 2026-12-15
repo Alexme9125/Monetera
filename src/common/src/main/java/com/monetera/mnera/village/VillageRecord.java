@@ -1,5 +1,7 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.api.commerce.BiomeStyleRegistry.BiomeStyleSpec;
+import com.monetera.mnera.api.commerce.BiomeStyleRegistry;
 import com.monetera.mnera.api.event.EconomyEventBus;
 import com.monetera.mnera.api.event.PartnershipLifecycleEvent;
 import com.monetera.mnera.api.event.TradeSettlementEvent;
@@ -8,6 +10,7 @@ import com.monetera.mnera.core.GoodsCatalog;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MneraConfig;
+import java.util.function.LongPredicate;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -146,6 +149,7 @@ public final class VillageRecord {
     private String villageName;
     private BlockPos3i hubPos;
     private BiomeStyle biomeStyle;
+    private String biomeStyleId;
     private boolean partnered;
     private UUID ownerPlayerUuid;
     private String companyAccountId;
@@ -230,6 +234,7 @@ public final class VillageRecord {
         this.villageName = requireNonBlank(villageName, "villageName");
         this.hubPos = Objects.requireNonNull(hubPos, "hubPos");
         this.biomeStyle = Objects.requireNonNull(biomeStyle, "biomeStyle");
+        this.biomeStyleId = VillageIds.key(null, biomeStyle);
         this.partnered = false;
         this.ownerPlayerUuid = null;
         this.companyAccountId = null;
@@ -405,6 +410,7 @@ public final class VillageRecord {
         this.villageName = requireNonBlank(villageName, "villageName");
         this.hubPos = Objects.requireNonNull(hubPos, "hubPos");
         this.biomeStyle = Objects.requireNonNull(biomeStyle, "biomeStyle");
+        this.biomeStyleId = VillageIds.key(null, biomeStyle);
         this.partnered = partnered;
         this.ownerPlayerUuid = ownerPlayerUuid;
         this.companyAccountId = (companyAccountId == null || companyAccountId.isBlank()) ? null : companyAccountId;
@@ -779,7 +785,7 @@ public final class VillageRecord {
      * @return trade execution outcome containing actual quantity, IC payout, and structured failure code
      */
     public TradeExecutionResult executeBuyOrderFromInbound(String orderId, int requestedQty) {
-        return executeBuyOrderInternal(orderId, requestedQty, null, null, null);
+        return executeBuyOrderInternal(orderId, requestedQty, null, null, null, amount -> true);
     }
 
     /**
@@ -795,7 +801,7 @@ public final class VillageRecord {
     public TradeExecutionResult executeBuyOrderFromInboundMatching(
             String orderId, int requestedQty, Predicate<SlotStack> itemMatcher) {
         Objects.requireNonNull(itemMatcher, "itemMatcher");
-        return executeBuyOrderInternal(orderId, requestedQty, itemMatcher, null, null);
+        return executeBuyOrderInternal(orderId, requestedQty, itemMatcher, null, null, amount -> true);
     }
 
     /**
@@ -804,12 +810,20 @@ public final class VillageRecord {
      */
     public TradeExecutionResult executeBuyOrderAndRecord(String orderId, int requestedQty,
             Predicate<SlotStack> matcher, MacroEconomyEngine economy, GoodsCatalog catalog) {
+        return executeBuyOrderAndRecord(orderId, requestedQty, matcher, economy, catalog, amount -> true);
+    }
+
+    /** Checks delivery of the final payout after price and payroll adjustments, before removing stock. */
+    public TradeExecutionResult executeBuyOrderAndRecord(String orderId, int requestedQty,
+            Predicate<SlotStack> matcher, MacroEconomyEngine economy, GoodsCatalog catalog,
+            LongPredicate canPay) {
         return executeBuyOrderInternal(orderId, requestedQty, matcher,
-                Objects.requireNonNull(economy), Objects.requireNonNull(catalog));
+                Objects.requireNonNull(economy), Objects.requireNonNull(catalog), Objects.requireNonNull(canPay));
     }
 
     private TradeExecutionResult executeBuyOrderInternal(String orderId, int requestedQty,
-            Predicate<SlotStack> overrideMatcher, MacroEconomyEngine economy, GoodsCatalog catalog) {
+            Predicate<SlotStack> overrideMatcher, MacroEconomyEngine economy, GoodsCatalog catalog,
+            LongPredicate canPay) {
         if (requestedQty < 1) {
             return new TradeExecutionResult(
                     false, 0, 0L, null, "Quantity must be >= 1", TradeFailureCode.INVALID_QTY);
@@ -877,13 +891,17 @@ public final class VillageRecord {
             return new TradeExecutionResult(false, 0, 0L, order,
                     "status.mnera.basket.payroll", TradeFailureCode.INSUFFICIENT_VILLAGE_FUNDS);
         }
+        long totalPayout = Math.multiplyExact(effectiveUnitPrice, (long) qty);
+        if (!canPay.test(totalPayout)) {
+            return new TradeExecutionResult(false, 0, 0L, order,
+                    "status.mnera.atm.invalid_amount", TradeFailureCode.INVALID_QTY);
+        }
         if (!plan.commit(this)) {
             return new TradeExecutionResult(
                     false, 0, 0L, order,
                     "Failed to consume Inbound items",
                     TradeFailureCode.INSUFFICIENT_INBOUND_ITEMS);
         }
-        long totalPayout = Math.multiplyExact(effectiveUnitPrice, (long) qty);
         this.villageBalance -= totalPayout;
         this.cumulativeTradeVolume += totalPayout;
         VillageTradeOrder updated = order.withAddedFulfillment(qty);
@@ -931,6 +949,13 @@ public final class VillageRecord {
      */
     public TradeExecutionResult executeSellOrderToOutbound(
             String orderId, int requestedQty, String nbtJson, int maxStackSize, long maxTotalBudgetUc) {
+        return executeSellOrderToOutbound(orderId, requestedQty, nbtJson, maxStackSize, maxTotalBudgetUc,
+                amount -> true);
+    }
+
+    /** Collects the final cost after all event and capacity checks, before releasing any goods. */
+    public TradeExecutionResult executeSellOrderToOutbound(String orderId, int requestedQty,
+            String nbtJson, int maxStackSize, long maxTotalBudgetUc, LongPredicate collect) {
         if (requestedQty < 1) {
             return new TradeExecutionResult(
                     false, 0, 0L, null, "Quantity must be >= 1", TradeFailureCode.INVALID_QTY);
@@ -982,6 +1007,10 @@ public final class VillageRecord {
         if (!storage.canFitInOutbound(order.itemId(), qty, nbtJson, maxStackSize)) {
             return new TradeExecutionResult(
                     false, 0, 0L, order, "Outbound zone is full", TradeFailureCode.OUTBOUND_FULL);
+        }
+        if (!collect.test(totalCost)) {
+            return new TradeExecutionResult(false, 0, 0L, order,
+                    "status.mnera.atm.invalid_amount", TradeFailureCode.INSUFFICIENT_VILLAGE_FUNDS);
         }
         int remainder = storage.depositToOutbound(order.itemId(), qty, nbtJson, maxStackSize, false);
         if (remainder != 0) {
@@ -1070,7 +1099,28 @@ public final class VillageRecord {
      * @return biome style
      */
     public BiomeStyle getBiomeStyle() {
-        return biomeStyle;
+        return style().map(s -> s.legacyFallback()).orElse(biomeStyle);
+    }
+
+    /** Registered style key. Missing addons leave this key intact for the next load. */
+    public String getBiomeStyleId() {
+        return biomeStyleId;
+    }
+
+    /** Binds an exact style after creating a village or reading its legacy fallback. */
+    public void setBiomeStyleId(String id) {
+        biomeStyleId = VillageIds.key(id, biomeStyle);
+        biomeStyle = style().map(s -> s.legacyFallback()).orElse(biomeStyle);
+    }
+
+    /** Looks up the current palette without storing addon objects in world data. */
+    public Optional<BiomeStyleSpec> style() {
+        return BiomeStyleRegistry.global().getById(biomeStyleId);
+    }
+
+    /** Palette used for materials, buildings and their foundations. */
+    public BiomePalette palette() {
+        return style().map(s -> s.palette()).orElseGet(biomeStyle::palette);
     }
 
     /**
@@ -1080,6 +1130,7 @@ public final class VillageRecord {
      */
     public void setBiomeStyle(BiomeStyle biomeStyle) {
         this.biomeStyle = Objects.requireNonNull(biomeStyle, "biomeStyle");
+        this.biomeStyleId = VillageIds.key(null, biomeStyle);
     }
 
     /**
@@ -1729,7 +1780,7 @@ public final class VillageRecord {
         if (job.isBlocked()) return "blocked";
         return findAidProjectByJobId(job.getJobId()).map(AidConstructionProject::professionId)
                 .filter(CivicProject::isCivic).map(id -> id.substring(id.indexOf(':') + 1))
-                .orElseGet(() -> job.getProjectType().name().toLowerCase(Locale.ROOT));
+                .orElseGet(() -> VillageIds.displayKey(job.getProjectTypeId()));
     }
 
     /** A site reservation remains refundable until the first successful placement. */

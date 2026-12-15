@@ -401,6 +401,11 @@ public final class MneraDataLoader {
      * macro market events into a compact JSON payload for S2C client synchronization.
      */
     public static String buildCatalogSyncJson(long currentTick) {
+        return buildCatalogSyncJson(currentTick, List.of());
+    }
+
+    /** Builds the catalog with the active events of the requesting server's overworld. */
+    public static String buildCatalogSyncJson(long currentTick, List<MacroMarketEvent> activeEvents) {
         Map<String, Object> root = new LinkedHashMap<>();
 
         List<Map<String, Object>> tenderMaps = new ArrayList<>();
@@ -428,7 +433,7 @@ public final class MneraDataLoader {
         root.put("goods", goodMaps);
 
         List<Map<String, Object>> eventMaps = new ArrayList<>();
-        for (MacroMarketEvent ev : MacroEventRegistry.global().activeEventsAt(currentTick)) {
+        for (MacroMarketEvent ev : activeEvents) {
             eventMaps.add(ev.toDataMap());
         }
         root.put("active_market_events", eventMaps);
@@ -564,7 +569,7 @@ public final class MneraDataLoader {
 
     /** Returns active macro market events received from the server (or local global events). */
     public static List<MacroMarketEvent> clientActiveMarketEvents() {
-        return hasClientSync ? syncedClientActiveEvents : MacroEventRegistry.global().activeEvents();
+        return hasClientSync ? syncedClientActiveEvents : List.of();
     }
 
     private static Path configDirectory() {

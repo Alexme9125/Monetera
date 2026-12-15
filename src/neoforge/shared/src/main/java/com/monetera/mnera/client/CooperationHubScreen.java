@@ -1,5 +1,6 @@
 package com.monetera.mnera.client;
 
+import com.monetera.mnera.village.VillageIds;
 import com.monetera.mnera.compat.TreraSoftBridge;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.menu.CooperationHubMenu;
@@ -923,7 +924,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             if (build != null || desire != null) {
                 String key = JsonLite.getString(build != null ? build : desire,
                         "projectType", "SMALL_COTTAGE").toLowerCase(Locale.ROOT);
-                Component name = Component.translatable("project.mnera." + key);
+                Component name = Component.translatable(VillageIds.projectLabel(key));
                 if (build != null) {
                     pct = Math.max(0, Math.min(100, JsonLite.getInt(build, "progressPct", 0)));
                     heading = Component.translatable("gui.mnera.expansion.building", name, pct).getString();

@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Commissioned homes and workplaces, built in a north-facing frame and rotated by the site planner. */
 public final class DistrictArchitecture {
-    private record Design(CivicProject type, WorkplaceSize size, BiomeStyle style) {}
+    private record Design(CivicProject type, WorkplaceSize size, BiomeStyle style, BiomePalette palette) {}
 
     private static final Map<Design, StructureBlueprint> DESIGNS = new ConcurrentHashMap<>();
     private static final int STOREY = 4;
@@ -26,10 +26,14 @@ public final class DistrictArchitecture {
 
     /** Returns the immutable blueprint used for both the materials estimate and the actual building. */
     public static StructureBlueprint blueprint(CivicProject type, WorkplaceSize size, BiomeStyle style) {
+        return blueprint(type, size, style, style.palette());
+    }
+
+    static StructureBlueprint blueprint(CivicProject type, WorkplaceSize size, BiomeStyle style, BiomePalette palette) {
         if (!Objects.requireNonNull(type).isBuilding()) {
             throw new IllegalArgumentException("Not a district building: " + type);
         }
-        Design key = new Design(type, Objects.requireNonNull(size), Objects.requireNonNull(style));
+        Design key = new Design(type, Objects.requireNonNull(size), Objects.requireNonNull(style), palette);
         return DESIGNS.computeIfAbsent(key, design -> new DistrictArchitecture(design).build());
     }
 
@@ -54,7 +58,7 @@ public final class DistrictArchitecture {
             case VILLA -> 3;
             default -> 2;
         };
-        p = style.palette();
+        p = design.palette();
         glass = p.glassPane().replace("_pane", "");
         frame = switch (type) {
             case FACTORY -> "minecraft:bricks";

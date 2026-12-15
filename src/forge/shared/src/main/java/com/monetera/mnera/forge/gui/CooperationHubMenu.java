@@ -1,6 +1,7 @@
 package com.monetera.mnera.forge.gui;
 
 import com.monetera.mnera.api.currency.LegalTenderRegistry;
+import com.monetera.mnera.forge.data.MneraRuntimeData;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.block.CooperationHubBlockEntity;
@@ -25,6 +26,12 @@ import net.minecraft.world.item.ItemStack;
  * The warehouse is a separate paged view backed by the server's 1,000 storage slots.
  */
 public class CooperationHubMenu extends AbstractContainerMenu {
+    private final boolean serverSide;
+
+    private LegalTenderRegistry tenders() {
+        return serverSide ? LegalTenderRegistry.global() : MneraRuntimeData.clientLegalTenders();
+    }
+
 
     public static final int CASH_SLOT_INDEX = 0;
     public static final int UPGRADE_0_INDEX = 1;
@@ -66,6 +73,7 @@ public class CooperationHubMenu extends AbstractContainerMenu {
             BlockPos pos
     ) {
         super(MneraForgeRegistries.COOPERATION_HUB_MENU.get(), containerId);
+        this.serverSide = playerInv.player instanceof net.minecraft.server.level.ServerPlayer;
         this.hubPos = pos;
         this.blockEntity = be;
         this.upgradeContainer = be != null ? be.upgradeContainer : new SimpleContainer(CooperationHubBlockEntity.UPGRADE_SLOTS);
@@ -91,7 +99,7 @@ public class CooperationHubMenu extends AbstractContainerMenu {
             return new Slot(cashContainer, 0, x, y) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
-                    return LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
+                    return tenders().isDepositable(MneraIds.itemId(stack));
                 }
             };
         }
@@ -187,7 +195,7 @@ public class CooperationHubMenu extends AbstractContainerMenu {
                 return ItemStack.EMPTY;
             }
         } else {
-            if (LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack))) {
+            if (tenders().isDepositable(MneraIds.itemId(stack))) {
                 if (!moveItemStackTo(stack, CASH_SLOT_INDEX, CASH_SLOT_INDEX + 1, false)) {
                     return ItemStack.EMPTY;
                 }

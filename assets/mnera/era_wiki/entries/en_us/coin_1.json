@@ -115,8 +115,8 @@
           "type": "bullets",
           "items": [
             "Each minting cycle adds 2 UC to global money supply M; depositing stacks at an §<link;mnera:atm_machine#overview;Industrial ATM> consolidates small change into bank balance or larger denominations at zero fee.",
-            "When Machinera (`mhera`) is installed, both Minting Machines and Industrial ATM 1x withdrawals dispense §<link;mhera:coin#overview;Industrial Coins> (`mhera:coin`), while both `mnera:coin_1` and `mhera:coin` remain 1:1 legal tender across every ATM and Cooperation Hub.",
-            "By default, Monetera disables the Machinera §<link;mhera:metal_former#overview;Metal Former> iron-casing coin cutting recipe (`disableMheraMetalFormerCoinRecipe` in `config/mnera/general.json`) so newly minted 1x currency stays tracked by the CPI engine."
+            "When Machinera (mhera) is installed, both Minting Machines and Industrial ATM 1x withdrawals dispense §<link;mhera:coin#overview;Industrial Coins> (mhera:coin), while both mnera:coin_1 and mhera:coin remain 1:1 legal tender across every ATM and Cooperation Hub.",
+            "By default, Monetera disables the Machinera §<link;mhera:metal_former#overview;Metal Former> iron-casing coin cutting recipe (disableMheraMetalFormerCoinRecipe in config/mnera/general.json) so newly minted 1x currency stays tracked by the CPI system."
           ]
         }
       ]

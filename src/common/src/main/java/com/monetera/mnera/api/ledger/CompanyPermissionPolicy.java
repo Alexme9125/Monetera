@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.ledger;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.BankAccountManager;
 
 import java.util.Objects;
@@ -106,12 +107,12 @@ public interface CompanyPermissionPolicy {
          * @param policy new policy (null resets to {@link #DEFAULT})
          */
         public static void set(CompanyPermissionPolicy policy) {
-            active = policy == null ? DEFAULT : policy;
+            RegistrationBatch.publish(() -> active = policy == null ? DEFAULT : policy);
         }
 
         /** Resets to {@link #DEFAULT} (for test isolation). */
         public static void reset() {
-            active = DEFAULT;
+            set(DEFAULT);
         }
 
         /**

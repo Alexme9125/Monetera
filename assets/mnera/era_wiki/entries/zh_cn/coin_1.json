@@ -118,8 +118,8 @@
           "type": "bullets",
           "items": [
             "每次压铸产出 2 枚硬币会使全服货币总量 M 增加 2 UC；存入 §<link;mnera:atm_machine#overview;工业ATM机> 可不收手续费合并为大面额硬币或银行存款。",
-            "安装机电纪元（`mhera`）时，两台铸币机的 1x 配方与工业ATM机的 1x 取款统一输出 §<link;mhera:coin#overview;工业币>（`mhera:coin`），而玩家已持有的 `mnera:coin_1` 与 `mhera:coin` 在所有银行槽位、现金槽和村庄签约中始终 1:1 等值通用。",
-            "为防止绕过宏观货币统计，安装机电纪元时默认禁用 §<link;mhera:metal_former#overview;金属成型机> 将铁质外壳切割为工业币的配方（可在 `config/mnera/general.json` 中调整）。"
+            "安装机电纪元（mhera）时，两台铸币机的 1x 配方与工业ATM机的 1x 取款统一输出 §<link;mhera:coin#overview;工业币>（mhera:coin），玩家已持有的 mnera:coin_1 与 mhera:coin 在所有银行槽位、现金槽和村庄签约中始终 1:1 等值通用。",
+            "为防止绕过宏观货币统计，安装机电纪元时默认禁用 §<link;mhera:metal_former#overview;金属成型机> 将铁质外壳切割为工业币的配方（可在 config/mnera/general.json 中调整）。"
           ]
         }
       ]

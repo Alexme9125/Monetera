@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.currency;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.JsonLite;
 
@@ -85,7 +86,7 @@ public final class LegalTenderRegistry {
      */
     public synchronized void register(LegalTenderSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        spiAndApi.put(spec.tenderId(), spec);
+        spiAndApi().put(spec.tenderId(), spec);
     }
 
     /**
@@ -98,7 +99,7 @@ public final class LegalTenderRegistry {
         if (tenderId == null || tenderId.isBlank()) {
             return false;
         }
-        return spiAndApi.remove(tenderId.trim().toLowerCase(Locale.ROOT)) != null;
+        return spiAndApi().remove(tenderId.trim().toLowerCase(Locale.ROOT)) != null;
     }
 
     /**
@@ -137,7 +138,7 @@ public final class LegalTenderRegistry {
      */
     public synchronized void resetToBuiltIn() {
         builtIn.clear();
-        spiAndApi.clear();
+        spiAndApi().clear();
         datapack.clear();
         config.clear();
         disabledIds.clear();
@@ -226,6 +227,19 @@ public final class LegalTenderRegistry {
         return valueOf(itemId) > 0L;
     }
 
+    /** Tests physical cash eligibility independently of the instrument's published face value. */
+    public boolean isDepositable(String itemId) {
+        return findByItemId(itemId).filter(LegalTenderSpec::depositable).isPresent();
+    }
+
+    /** Checked stack value for deposits and cash payments. Non-depositable items contribute zero. */
+    public long depositValue(String itemId, int count) {
+        if (count < 0) throw new IllegalArgumentException("Negative tender count");
+        long unit = findByItemId(itemId).filter(LegalTenderSpec::depositable)
+                .map(LegalTenderSpec::faceValueUc).orElse(0L);
+        return Math.multiplyExact(unit, count);
+    }
+
     /**
      * Returns all active legal tender specifications sorted descending by {@link LegalTenderSpec#faceValueUc()}.
      *
@@ -236,8 +250,8 @@ public final class LegalTenderRegistry {
     }
 
     /**
-     * Decomposes a non-negative UC amount into a minimum-count ordered map of dispensable
-     * {@link LegalTenderSpec} entries using greedy high-to-low change-making.
+     * Decomposes UC using dispensable tenders. A positive amount that cannot be paid
+     * exactly returns an empty map, never a partial payment.
      *
      * @param uc non-negative amount in UC
      * @return ordered map from highest to lowest tender count
@@ -260,10 +274,9 @@ public final class LegalTenderRegistry {
         Predicate<LegalTenderSpec> effectiveFilter = filter == null ? LegalTenderSpec::dispensable : filter;
         Map<LegalTenderSpec, Integer> result = new LinkedHashMap<>();
         long remaining = uc;
-        for (LegalTenderSpec spec : effectiveListDescending()) {
-            if (!effectiveFilter.test(spec)) {
-                continue;
-            }
+        var eligible = effectiveListDescending().stream()
+                .filter(effectiveFilter).filter(s -> s.faceValueUc() <= uc).toList();
+        for (LegalTenderSpec spec : eligible) {
             if (remaining >= spec.faceValueUc()) {
                 long countLong = remaining / spec.faceValueUc();
                 if (countLong > Integer.MAX_VALUE) {
@@ -276,6 +289,41 @@ public final class LegalTenderRegistry {
                 break;
             }
         }
+        if (remaining == 0) return result;
+        // Non-canonical denominations can defeat greedy change (e.g. 4 + 4 instead of 6 + 2).
+        // Only allocate a search table on a greedy miss and within the physical withdrawal bound.
+        if (eligible.isEmpty() || uc > CurrencyDenomination.MAX_SINGLE_WITHDRAWAL_UC) return Map.of();
+        // Divide out the common factor. This rejects impossible large requests without a search.
+        int step = 0;
+        for (var spec : eligible) {
+            int coin = (int) spec.faceValueUc();
+            while (coin != 0) {
+                int remainder = step % coin;
+                step = coin;
+                coin = remainder;
+            }
+            if (step == 1) break;
+        }
+        if (uc % step != 0) return Map.of();
+        int target = (int) uc / step;
+        int[] last = new int[target + 1];
+        for (int i = 0; i < eligible.size() && last[target] == 0; i++) {
+            int coin = (int) eligible.get(i).faceValueUc() / step;
+            for (int sum = coin; sum <= target; sum++) {
+                if (last[sum] == 0 && (sum == coin || last[sum - coin] != 0)) last[sum] = i + 1;
+            }
+        }
+        if (last[target] == 0) return Map.of();
+        int[] counts = new int[eligible.size()];
+        while (target > 0) {
+            int index = last[target] - 1;
+            counts[index]++;
+            target -= (int) eligible.get(index).faceValueUc() / step;
+        }
+        result.clear();
+        for (int i = 0; i < counts.length; i++) {
+            if (counts[i] != 0) result.put(eligible.get(i), counts[i]);
+        }
         return result;
     }
 
@@ -287,12 +335,35 @@ public final class LegalTenderRegistry {
      * @return ordered map of {@code itemId -> count}
      */
     public Map<String, Integer> decomposeToItemIds(long uc, Predicate<String> modLoaded) {
-        Map<LegalTenderSpec, Integer> decomposed = decompose(uc);
-        Map<String, Integer> out = new LinkedHashMap<>(decomposed.size());
-        for (Map.Entry<LegalTenderSpec, Integer> entry : decomposed.entrySet()) {
-            String itemId = entry.getKey().canonicalItemId(modLoaded);
-            out.merge(itemId, entry.getValue(), Integer::sum);
+        return decomposeToItemIds(uc, modLoaded, id -> {
+            int colon = id.indexOf(':');
+            if (colon < 0 || modLoaded == null) return true;
+            String namespace = id.substring(0, colon);
+            return namespace.equals("mnera") || namespace.equals("minecraft") || modLoaded.test(namespace);
+        });
+    }
+
+    /** Resolves the preferred or primary physical item, rejecting aliases with ambiguous values. */
+    public synchronized Optional<String> payoutItem(LegalTenderSpec spec, Predicate<String> modLoaded,
+            Predicate<String> itemPresent) {
+        if (!spec.dispensable()) return Optional.empty();
+        for (String id : List.of(spec.canonicalItemId(modLoaded), spec.primaryItemId())) {
+            if (itemPresent.test(id) && findByItemId(id).orElse(null) == spec) return Optional.of(id);
         }
+        return Optional.empty();
+    }
+
+    /** Plans an exact payout against a platform registry, excluding missing and disabled items. */
+    public synchronized Map<String, Integer> decomposeToItemIds(long uc, Predicate<String> modLoaded,
+            Predicate<String> itemPresent) {
+        Map<LegalTenderSpec, String> resolved = new LinkedHashMap<>();
+        Map<LegalTenderSpec, Integer> decomposed = decompose(uc, spec -> {
+            if (spec.faceValueUc() > uc) return false;
+            payoutItem(spec, modLoaded, itemPresent).ifPresent(id -> resolved.put(spec, id));
+            return resolved.containsKey(spec);
+        });
+        Map<String, Integer> out = new LinkedHashMap<>();
+        decomposed.forEach((spec, count) -> out.merge(resolved.get(spec), count, Math::addExact));
         return out;
     }
 
@@ -331,7 +402,7 @@ public final class LegalTenderRegistry {
 
     private Map<String, LegalTenderSpec> effectiveMap() {
         Map<String, LegalTenderSpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(spiAndApi);
+        merged.putAll(spiAndApi());
         merged.putAll(datapack);
         merged.putAll(config);
         for (String disabled : disabledIds) {
@@ -373,5 +444,9 @@ public final class LegalTenderRegistry {
             registerDatapack(spec);
         }
         return true;
+    }
+
+    private Map<String, LegalTenderSpec> spiAndApi() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiAndApi) : spiAndApi;
     }
 }

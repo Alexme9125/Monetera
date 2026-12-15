@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry;
 import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.api.ledger.LedgerReceipt;
 import com.monetera.mnera.api.ledger.LedgerTransaction;
@@ -17,9 +18,9 @@ import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.core.Season;
+import com.monetera.mnera.currency.CashTransactions;
 import com.monetera.mnera.platform.MneraNative;
 import com.monetera.mnera.village.ExpansionPlanner;
-import com.monetera.mnera.village.ProjectType;
 import com.monetera.mnera.village.VillageEmploymentStats;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.WorkplaceSize;
@@ -29,8 +30,6 @@ import com.monetera.mnera.world.MneraWorldManager;
 import com.monetera.mnera.world.MoneteraSavedData;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
@@ -40,7 +39,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
@@ -106,7 +104,7 @@ public final class MneraCommands {
                                         .requires(MneraNative::hasOpPermission)
                                         .then(Commands.argument("eventId", StringArgumentType.greedyString())
                                                 .suggests((ctx, builder) -> {
-                                                    for (MacroMarketEvent ev : MacroEventRegistry.global().activeEvents()) {
+                                                    for (MacroMarketEvent ev : MneraWorldManager.getData(ctx.getSource().getLevel()).economy().macroEventRegistry().activeEvents()) {
                                                         builder.suggest(ev.eventId());
                                                     }
                                                     return builder.buildFuture();
@@ -125,7 +123,7 @@ public final class MneraCommands {
                 .then(Commands.literal("expand")
                         .requires(MneraNative::hasOpPermission)
                         .executes(ctx -> cmdExpand(ctx.getSource(), null))
-                        .then(Commands.argument("projectType", StringArgumentType.word())
+                        .then(Commands.argument("projectType", StringArgumentType.greedyString())
                                 .executes(ctx -> cmdExpand(
                                         ctx.getSource(),
                                         StringArgumentType.getString(ctx, "projectType")
@@ -176,7 +174,7 @@ public final class MneraCommands {
         MacroEconomyEngine econ = data.economy();
         Season season = SeasonSoftBridge.currentSeason(level);
         long partnered = data.allVillages().stream().filter(VillageRecord::isPartnered).count();
-        int activeEvents = MacroEventRegistry.global().activeEventsAt(level.getGameTime()).size();
+        int activeEvents = econ.macroEventRegistry().activeEventsAt(level.getGameTime()).size();
 
         src.sendSuccess(() -> Component.literal(String.format(
                 "[Monetera] CPI: %.2f (%s) | M: %d UC | Q: %.0f | Season: %s | Events: %d | Villages: %d (%d partnered)",
@@ -327,7 +325,7 @@ public final class MneraCommands {
 
     private static int cmdMarketEventsList(CommandSourceStack src) {
         long tick = src.getLevel().getGameTime();
-        List<MacroMarketEvent> active = MacroEventRegistry.global().activeEventsAt(tick);
+        List<MacroMarketEvent> active = MneraWorldManager.getData(src.getLevel()).economy().macroEventRegistry().activeEventsAt(tick);
         List<MacroMarketEvent> templates = MacroEventRegistry.global().allTemplates();
         src.sendSuccess(() -> Component.literal(
                 "[Monetera] Active Market Events (" + active.size() + ") | Pool Templates (" + templates.size() + "):"
@@ -351,7 +349,7 @@ public final class MneraCommands {
     private static int cmdMarketEventTrigger(CommandSourceStack src, String eventId) {
         ServerLevel level = src.getLevel();
         String norm = eventId == null ? "" : eventId.trim();
-        Optional<MacroMarketEvent> activated = MacroEventRegistry.global().triggerFromPool(norm, level.getGameTime());
+        Optional<MacroMarketEvent> activated = MneraWorldManager.getData(src.getLevel()).economy().macroEventRegistry().triggerFromPool(norm, level.getGameTime());
         if (activated.isEmpty()) {
             src.sendFailure(Component.literal("[Monetera] Unknown market event template: " + norm));
             return 0;
@@ -369,7 +367,7 @@ public final class MneraCommands {
     private static int cmdMarketEventDismiss(CommandSourceStack src, String eventId) {
         ServerLevel level = src.getLevel();
         String norm = eventId == null ? "" : eventId.trim();
-        if (!MacroEventRegistry.global().dismissEvent(norm)) {
+        if (!MneraWorldManager.getData(src.getLevel()).economy().macroEventRegistry().dismissEvent(norm)) {
             src.sendFailure(Component.literal("[Monetera] No active market event matching: " + norm));
             return 0;
         }
@@ -388,19 +386,12 @@ public final class MneraCommands {
         }
         ServerLevel level = src.getLevel();
         MoneteraSavedData data = MneraWorldManager.getData(level);
-        for (Map.Entry<String, Integer> e : LegalTenderRegistry.global()
-                .decomposeToItemIds(amount, MneraNative::isModLoaded).entrySet()) {
-            int rem = e.getValue();
-            String itemId = e.getKey();
-            while (rem > 0) {
-                int batch = Math.min(64, rem);
-                ItemStack stack = MneraNative.stack(itemId, batch);
-                rem -= batch;
-                if (!stack.isEmpty() && !player.getInventory().add(stack)) {
-                    player.drop(stack, false);
-                }
-            }
+        var payout = MneraWorldManager.CASH.payout(amount);
+        if (payout.isEmpty()) {
+            src.sendFailure(Component.translatable("status.mnera.atm.invalid_amount"));
+            return 0;
         }
+        CashTransactions.give(player, payout);
         data.economy().recordMinting(amount);
         data.syncMacroAccountTotals();
         data.setDirty();
@@ -417,16 +408,16 @@ public final class MneraCommands {
             src.sendFailure(Component.literal("No Monetera village within " + VILLAGE_SEARCH_RADIUS + " blocks."));
             return 0;
         }
-        ProjectType explicit = null;
+        String explicit = null;
         if (projectTypeArg != null && !projectTypeArg.isBlank()) {
-            try {
-                explicit = ProjectType.valueOf(projectTypeArg.trim().toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException ex) {
+            var registered = ProjectTypeRegistry.global().getById(projectTypeArg);
+            if (registered.isEmpty()) {
                 src.sendFailure(Component.literal("Unknown project type: " + projectTypeArg));
                 return 0;
             }
+            explicit = registered.get().id();
         }
-        ExpansionPlanner.PlanResult res = MneraWorldManager.forcePlanAndBuild(level, nearest.get(), explicit);
+        ExpansionPlanner.PlanResult res = MneraWorldManager.forcePlanAndBuildRegistered(level, nearest.get(), explicit);
         if (!res.success()) {
             src.sendFailure(Component.literal("Expansion planning failed: " + res.failureReason()));
             return 0;

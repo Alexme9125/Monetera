@@ -1,5 +1,6 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.api.commerce.WorkplaceArchetypeRegistry;
 import com.monetera.mnera.core.GoodsCategory;
 import com.monetera.mnera.core.JsonLite;
 
@@ -25,6 +26,7 @@ import java.util.Objects;
  * @param enabled whether this profession is available for player-funded aid construction
  * @param moddedDynamic {@code true} if automatically discovered from third-party mod registries
  * @param displayNameFallback fallback display name used for dynamically discovered modded professions
+ * @param archetypeId exact registry identity, preserved when the supplying addon is missing
  */
 public record WorkplaceSpec(
         String professionId,
@@ -37,7 +39,26 @@ public record WorkplaceSpec(
         List<GoodsCategory> tradeCategories,
         boolean enabled,
         boolean moddedDynamic,
+        String displayNameFallback,
+        String archetypeId) {
+
+    /** Compatibility constructor for built-in enum callers. */
+    public WorkplaceSpec(
+        String professionId,
+        String workstationBlockId,
+        WorkplaceArchetype archetype,
+        long baseCostSmallUc,
+        double largeCostMultiplier,
+        int minVillageLevelSmall,
+        int minVillageLevelLarge,
+        List<GoodsCategory> tradeCategories,
+        boolean enabled,
+        boolean moddedDynamic,
         String displayNameFallback) {
+        this(professionId, workstationBlockId, archetype, baseCostSmallUc,
+                largeCostMultiplier, minVillageLevelSmall, minVillageLevelLarge, tradeCategories, enabled,
+                moddedDynamic, displayNameFallback, null);
+    }
 
     /**
      * Validates and normalizes all fields.
@@ -52,6 +73,8 @@ public record WorkplaceSpec(
         professionId = professionId.trim().toLowerCase(Locale.ROOT);
         workstationBlockId = workstationBlockId.trim().toLowerCase(Locale.ROOT);
         archetype = archetype == null ? WorkplaceArchetype.GENERIC : archetype;
+        archetypeId = VillageIds.key(archetypeId, archetype);
+        archetype = VillageIds.archetype(archetypeId, archetype);
         if (baseCostSmallUc < 1L) {
             throw new IllegalArgumentException("baseCostSmallUc must be >= 1, got " + baseCostSmallUc);
         }
@@ -65,6 +88,17 @@ public record WorkplaceSpec(
                 minVillageLevelSmall, Math.min(VillageLevelTable.MAX_LEVEL, minVillageLevelLarge));
         tradeCategories = tradeCategories == null ? List.of() : List.copyOf(tradeCategories);
         displayNameFallback = displayNameFallback == null ? "" : displayNameFallback.trim();
+    }
+
+    /** Re-resolves a temporarily missing extension when it becomes available again. */
+    @Override
+    public WorkplaceArchetype archetype() {
+        return VillageIds.archetype(archetypeId, archetype);
+    }
+
+    /** Returns whether this layout is currently registered. */
+    public boolean hasArchetype() {
+        return WorkplaceArchetypeRegistry.global().getById(archetypeId).isPresent();
     }
 
     /**
@@ -122,7 +156,7 @@ public record WorkplaceSpec(
                 tradeCategories,
                 value,
                 moddedDynamic,
-                displayNameFallback);
+                displayNameFallback, archetypeId);
     }
 
     /**
@@ -134,7 +168,7 @@ public record WorkplaceSpec(
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("professionId", professionId);
         map.put("workstationBlockId", workstationBlockId);
-        map.put("archetype", archetype.name());
+        map.put("archetype", archetypeId.equals(VillageIds.key(null, archetype)) ? archetype.name() : archetypeId);
         map.put("baseCostSmallUc", baseCostSmallUc);
         map.put("largeCostMultiplier", largeCostMultiplier);
         map.put("minVillageLevelSmall", minVillageLevelSmall);
@@ -204,6 +238,6 @@ public record WorkplaceSpec(
                 categories,
                 enabled,
                 moddedDynamic,
-                displayFallback);
+                displayFallback, JsonLite.getString(map, "archetype", null));
     }
 }

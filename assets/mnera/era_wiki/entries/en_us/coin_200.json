@@ -23,7 +23,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "§<item;mnera:coin_200> has a face value of 200 UC (12,800 UC per stack of 64) and marks the first Industrial-Mint-exclusive denomination, obtainable via an §<link;mnera:mint_machine#overview;Industrial Minting Machine> or §<link;mnera:atm_machine#overview;Industrial ATM> withdrawal."
+          "text": "§<item;mnera:coin_200> has a face value of 200 UC (12,800 UC per stack of 64) and is the first denomination exclusive to the §<link;mnera:mint_machine#overview;Industrial Minting Machine>, also obtainable through §<link;mnera:atm_machine#overview;Industrial ATM> withdrawal."
         },
         {
           "type": "table",
@@ -118,7 +118,7 @@
         {
           "type": "bullets",
           "items": [
-            "Before building an Industrial Minting Machine, players can still obtain 200x coins by depositing smaller coins or village trade payouts into an §<link;mnera:atm_machine#overview;Industrial ATM> and clicking `Withdraw 200x`.",
+            "Before building an Industrial Minting Machine, players can still obtain 200x coins by depositing smaller coins or village trade payouts into an §<link;mnera:atm_machine#overview;Industrial ATM> and clicking Withdraw 200x.",
             "Convenient for cash-mode settlement of enchanted book sell orders and Small Workplace aid fees (250 to 600 UC base)."
           ]
         }

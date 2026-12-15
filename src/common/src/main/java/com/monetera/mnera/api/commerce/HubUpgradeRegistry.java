@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MintIngredient;
@@ -179,7 +180,7 @@ public final class HubUpgradeRegistry {
     /** Registers an upgrade in the SPI/API layer (survives datapack reload). */
     public synchronized void register(MachineUpgradeSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        spiAndApi.put(spec.id(), spec);
+        spiAndApi().put(spec.id(), spec);
     }
 
     /** Unregisters an upgrade from the SPI/API layer. */
@@ -187,7 +188,7 @@ public final class HubUpgradeRegistry {
         if (id == null || id.isBlank()) {
             return false;
         }
-        return spiAndApi.remove(id.trim().toLowerCase(Locale.ROOT)) != null;
+        return spiAndApi().remove(id.trim().toLowerCase(Locale.ROOT)) != null;
     }
 
     /**
@@ -271,7 +272,7 @@ public final class HubUpgradeRegistry {
     /** Resets all layers back to built-in defaults (for test isolation). */
     public synchronized void resetToBuiltIn() {
         builtIn.clear();
-        spiAndApi.clear();
+        spiAndApi().clear();
         datapack.clear();
         config.clear();
         disabledIds.clear();
@@ -280,7 +281,7 @@ public final class HubUpgradeRegistry {
 
     private Map<String, MachineUpgradeSpec> effectiveMap() {
         Map<String, MachineUpgradeSpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(spiAndApi);
+        merged.putAll(spiAndApi());
         merged.putAll(datapack);
         merged.putAll(config);
         for (String disabled : disabledIds) {
@@ -317,5 +318,9 @@ public final class HubUpgradeRegistry {
             datapack.put(spec.id(), spec);
         }
         return true;
+    }
+
+    private Map<String, MachineUpgradeSpec> spiAndApi() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiAndApi) : spiAndApi;
     }
 }

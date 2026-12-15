@@ -50,9 +50,13 @@ public final class WorkplaceArchitectureCatalog {
         Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(size, "size");
         Objects.requireNonNull(style, "style");
+        return forPalette(spec, size, style, style.palette());
+    }
+
+    static StructureBlueprint forPalette(WorkplaceSpec spec, WorkplaceSize size, BiomeStyle style, BiomePalette palette) {
         return size == WorkplaceSize.LARGE
-                ? buildLargeWorkplace(spec, style)
-                : buildSmallWorkplace(spec, style);
+                ? buildLargeWorkplace(spec, style, palette)
+                : buildSmallWorkplace(spec, style, palette);
     }
 
     /**
@@ -79,14 +83,17 @@ public final class WorkplaceArchitectureCatalog {
      * @return generic workshop blueprint
      */
     public static StructureBlueprint getGenericBlueprint(WorkplaceSize size, BiomeStyle style) {
-        return getBlueprint(GENERIC_FALLBACK_SPEC, size, style);
+        return getGenericBlueprint(size, style, style.palette());
+    }
+
+    static StructureBlueprint getGenericBlueprint(WorkplaceSize size, BiomeStyle style, BiomePalette palette) {
+        return forPalette(GENERIC_FALLBACK_SPEC, size, style, palette);
     }
 
     /**
      * 7x6x7 single-workstation aided workplace with archetype-specific architecture and 0 beds.
      */
-    private static StructureBlueprint buildSmallWorkplace(WorkplaceSpec spec, BiomeStyle style) {
-        BiomePalette p = style.palette();
+    private static StructureBlueprint buildSmallWorkplace(WorkplaceSpec spec, BiomeStyle style, BiomePalette p) {
         WorkplaceArchetype arch = spec.archetype();
         StructureBlueprint.Builder b = StructureBlueprint.builder(
                 ProjectType.AID_WORKPLACE_SMALL, style, 7, 6, 7);
@@ -163,8 +170,7 @@ public final class WorkplaceArchitectureCatalog {
     /**
      * 9x7x9 three-workstation aided workshop with front porch, distinctive archetype features, and 0 beds.
      */
-    private static StructureBlueprint buildLargeWorkplace(WorkplaceSpec spec, BiomeStyle style) {
-        BiomePalette p = style.palette();
+    private static StructureBlueprint buildLargeWorkplace(WorkplaceSpec spec, BiomeStyle style, BiomePalette p) {
         WorkplaceArchetype arch = spec.archetype();
         StructureBlueprint.Builder b = StructureBlueprint.builder(
                 ProjectType.AID_WORKPLACE_LARGE, style, 9, 7, 9);

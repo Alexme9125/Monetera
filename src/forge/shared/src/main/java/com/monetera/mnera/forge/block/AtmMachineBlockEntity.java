@@ -3,16 +3,16 @@ package com.monetera.mnera.forge.block;
 import com.monetera.mnera.api.currency.LegalTenderRegistry;
 import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.core.CurrencyDenomination;
+import com.monetera.mnera.currency.CashTransactions;
 import com.monetera.mnera.core.FeInput;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
-import com.monetera.mnera.forge.compat.MheraBridge;
 import com.monetera.mnera.forge.gui.AtmMachineMenu;
 import com.monetera.mnera.forge.item.CommTerminalItem;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.forge.world.MoneteraForgeSavedData;
+import com.monetera.mnera.progress.CommerceProgress;
 import java.util.List;
-import java.util.Optional;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,7 +29,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -161,127 +160,58 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
 
     /** Deposits coins currently placed in {@link #SLOT_DEPOSIT} into the player's active account. */
     public Component handleDepositSlot(ServerPlayer player) {
-        ItemStack stack = items.get(SLOT_DEPOSIT);
-        long value = MneraIds.coinStackValue(stack);
-        if (value <= 0L) {
-            return Component.translatable("status.mnera.atm.invalid_amount");
-        }
-        MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        data.bank().getOrCreatePersonal(player.getUUID(), player.getGameProfile().getName());
-        long tick = player.getServer().overworld().getGameTime();
-        BankAccountManager.BankResult res = data.bank().deposit(player.getUUID(), value, tick, "ATM Deposit");
-        if (!res.success()) {
-            return Component.translatable(res.errorKey());
-        }
-        items.set(SLOT_DEPOSIT, ItemStack.EMPTY);
-        data.economy().recordCashDepositedToBank(value);
-        data.syncMacroAccountTotals();
-        data.setDirty();
-        setChanged();
-        return Component.translatable("status.mnera.atm.deposited", value, describeActiveAccount(data, player));
+        return deposit(player, false);
     }
 
-    /** Deposits all legal-tender coins from {@link #SLOT_DEPOSIT} AND {@code player}'s inventory. */
+    /** Deposits all eligible notes from the ATM and the player's inventory. */
     public Component handleDepositAll(ServerPlayer player) {
-        long total = 0L;
-        ItemStack dep = items.get(SLOT_DEPOSIT);
-        long depVal = MneraIds.coinStackValue(dep);
-        if (depVal > 0L) {
-            total += depVal;
-        }
-        Inventory inv = player.getInventory();
-        List<Integer> coinSlots = new java.util.ArrayList<>();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack st = inv.getItem(i);
-            long v = MneraIds.coinStackValue(st);
-            if (v > 0L) {
-                total += v;
-                coinSlots.add(i);
-            }
-        }
-        if (total <= 0L) {
-            return Component.translatable("status.mnera.atm.invalid_amount");
-        }
-        MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
+        return deposit(player, true);
+    }
+
+    private Component deposit(ServerPlayer player, boolean all) {
+        var data = MoneteraForgeSavedData.get(player.getServer());
         data.bank().getOrCreatePersonal(player.getUUID(), player.getGameProfile().getName());
-        long tick = player.getServer().overworld().getGameTime();
-        BankAccountManager.BankResult res = data.bank().deposit(player.getUUID(), total, tick, "ATM Deposit All");
-        if (!res.success()) {
-            return Component.translatable(res.errorKey());
-        }
-        if (depVal > 0L) {
-            items.set(SLOT_DEPOSIT, ItemStack.EMPTY);
-        }
-        for (int idx : coinSlots) {
-            inv.setItem(idx, ItemStack.EMPTY);
-        }
-        data.economy().recordCashDepositedToBank(total);
+        var result = MneraIds.CASH.deposit(player, this, SLOT_DEPOSIT, all, data.bank(),
+                player.getServer().overworld().getGameTime());
+        if (result.amount() == 0) return Component.translatable(result.error());
+        data.economy().recordCashDepositedToBank(result.amount());
         data.syncMacroAccountTotals();
         data.setDirty();
         setChanged();
-        return Component.translatable("status.mnera.atm.deposited", total, describeActiveAccount(data, player));
+        CommerceProgress.deposit(player);
+        return Component.translatable("status.mnera.atm.deposited", result.amount(), describeActiveAccount(data, player));
     }
 
-    /** Withdraws an arbitrary IC amount in optimal high-to-low denominations into withdraw slot / player inventory. */
+    /** Withdraws only after resolving an exact physical payout. */
     public Component handleWithdrawAmount(ServerPlayer player, long amount) {
-        if (amount <= 0L) {
-            return Component.translatable("status.mnera.atm.invalid_amount");
-        }
         if (!CurrencyDenomination.isWithinSingleWithdrawalLimit(amount)) {
-            return Component.translatable(
-                    "status.mnera.atm.withdraw_limit", CurrencyDenomination.MAX_SINGLE_WITHDRAWAL_UC
-            );
+            return amount <= 0 ? Component.translatable("status.mnera.atm.invalid_amount")
+                    : Component.translatable("status.mnera.atm.withdraw_limit", CurrencyDenomination.MAX_SINGLE_WITHDRAWAL_UC);
         }
-        MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
+        return withdraw(player, amount, MneraIds.CASH.payout(amount));
+    }
+
+    /** The built-in button selects a live denomination, including datapack overrides. */
+    public Component handleWithdrawDenom(ServerPlayer player, CurrencyDenomination denom, int count) {
+        var spec = denom == null ? null : LegalTenderRegistry.global().getById(denom.mneraItemId()).orElse(null);
+        if (spec == null || count < 1 || count > 64) return Component.translatable("status.mnera.atm.invalid_amount");
+        var coins = MneraIds.CASH.payout(spec, count);
+        if (coins.isEmpty()) return Component.translatable("status.mnera.atm.invalid_amount");
+        return withdraw(player, spec.faceValueUc() * count, coins);
+    }
+
+    private Component withdraw(ServerPlayer player, long amount, List<ItemStack> coins) {
+        if (coins.isEmpty()) return Component.translatable("status.mnera.atm.invalid_amount");
+        var data = MoneteraForgeSavedData.get(player.getServer());
         data.bank().getOrCreatePersonal(player.getUUID(), player.getGameProfile().getName());
-        long tick = player.getServer().overworld().getGameTime();
-        BankAccountManager.BankResult res = data.bank().withdraw(player.getUUID(), amount, tick, "ATM Withdraw");
-        if (!res.success()) {
-            return Component.translatable(res.errorKey());
-        }
-        dispenseCoins(player, MneraIds.createCoinStacks(amount, MheraBridge.isLoaded()));
+        var result = data.bank().withdraw(player.getUUID(), amount, player.getServer().overworld().getGameTime(), "ATM Withdraw");
+        if (!result.success()) return Component.translatable(result.errorKey());
+        dispenseCoins(player, coins);
         data.economy().recordCashWithdrawnFromBank(amount);
         data.syncMacroAccountTotals();
         data.setDirty();
         setChanged();
         return Component.translatable("status.mnera.atm.withdrawn", amount);
-    }
-
-    /** Withdraws an exact quantity of a chosen {@link CurrencyDenomination}. */
-    public Component handleWithdrawDenom(ServerPlayer player, CurrencyDenomination denom, int count) {
-        if (denom == null || count <= 0) {
-            return Component.translatable("status.mnera.atm.invalid_amount");
-        }
-        MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        data.bank().getOrCreatePersonal(player.getUUID(), player.getGameProfile().getName());
-        long tick = player.getServer().overworld().getGameTime();
-        BankAccountManager.BankResult res = data.bank().withdrawDenominated(
-                player.getUUID(), denom, count, tick, "Withdraw " + count + "x " + denom.value() + "x"
-        );
-        if (!res.success()) {
-            return Component.translatable(res.errorKey());
-        }
-        String cid = denom.canonicalItemId(MheraBridge.isLoaded());
-        Item item = MneraIds.getItem(cid);
-        if (item == null) {
-            item = MneraIds.getItem(denom.mneraItemId());
-        }
-        if (item != null) {
-            int rem = count;
-            List<ItemStack> stacks = new java.util.ArrayList<>();
-            while (rem > 0) {
-                int take = Math.min(rem, item.getMaxStackSize());
-                stacks.add(new ItemStack(item, take));
-                rem -= take;
-            }
-            dispenseCoins(player, stacks);
-        }
-        long total = denom.value() * count;
-        data.economy().recordCashWithdrawnFromBank(total);
-        data.syncMacroAccountTotals();
-        data.setDirty();
-        setChanged();
-        return Component.translatable("status.mnera.atm.withdrawn", total);
     }
 
     private void dispenseCoins(ServerPlayer player, List<ItemStack> stacks) {
@@ -296,9 +226,7 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
                 curWithdraw.grow(coin.getCount());
                 continue;
             }
-            if (!player.getInventory().add(coin)) {
-                player.drop(coin, false);
-            }
+            CashTransactions.give(player, coin);
         }
     }
 
@@ -447,7 +375,7 @@ public class AtmMachineBlockEntity extends BlockEntity implements WorldlyContain
     @Override
     public boolean canPlaceItem(int slot, ItemStack stack) {
         return switch (slot) {
-            case SLOT_DEPOSIT -> LegalTenderRegistry.global().isLegalTender(MneraIds.itemId(stack));
+            case SLOT_DEPOSIT -> LegalTenderRegistry.global().isDepositable(MneraIds.itemId(stack));
             case SLOT_WITHDRAW -> false;
             case SLOT_TERMINAL -> stack.getItem() instanceof CommTerminalItem;
             case SLOT_FUEL -> isValidFuelOrBattery(stack);

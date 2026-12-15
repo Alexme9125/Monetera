@@ -83,7 +83,8 @@ final class RoadWorks {
         // across a biome boundary. This does not change the village or its architecture.
         BiomeStyle roadStyle = survey.desert ? BiomeStyle.DESERT : village.getBiomeStyle();
         ConstructionJob job = new ConstructionJob(jobId, project, roadStyle, Facing2D.NORTH,
-                work.get(0), box, blocks, List.of());
+                work.get(0), box, blocks, List.of()).withRegistryIds(null,
+                        roadStyle == village.getBiomeStyle() ? village.getBiomeStyleId() : null);
         return canBuild(job, type, probe) ? ExpansionPlanner.PlanResult.ok(job, box, null, job.getFacing())
                 : ExpansionPlanner.PlanResult.fail("Road section changed during planning");
     }

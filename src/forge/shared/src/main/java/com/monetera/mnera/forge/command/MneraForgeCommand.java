@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry;
 import com.monetera.mnera.api.market.MacroEventRegistry;
 import com.monetera.mnera.api.market.MacroMarketEvent;
 import com.monetera.mnera.core.BankAccountManager;
@@ -12,6 +13,7 @@ import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.core.Season;
+import com.monetera.mnera.currency.CashTransactions;
 import com.monetera.mnera.forge.compat.MheraBridge;
 import com.monetera.mnera.forge.compat.SeasonSoftBridge;
 import com.monetera.mnera.forge.compat.TreraSoftBridge;
@@ -21,7 +23,6 @@ import com.monetera.mnera.forge.util.ForgeCompat;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.forge.world.MoneteraForgeSavedData;
 import com.monetera.mnera.forge.world.MoneteraForgeWorldManager;
-import com.monetera.mnera.village.ProjectType;
 import com.monetera.mnera.village.VillageEmploymentStats;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.WorkplaceSize;
@@ -119,7 +120,7 @@ public final class MneraForgeCommand {
                                         .requires(src -> src.hasPermission(2))
                                         .then(Commands.argument("eventId", StringArgumentType.greedyString())
                                                 .suggests((ctx, builder) -> {
-                                                    for (MacroMarketEvent ev : MacroEventRegistry.global().activeEvents()) {
+                                                    for (MacroMarketEvent ev : MoneteraForgeSavedData.get(ctx.getSource().getServer()).economy().macroEventRegistry().activeEvents()) {
                                                         builder.suggest(ev.eventId());
                                                     }
                                                     return builder.buildFuture();
@@ -140,7 +141,7 @@ public final class MneraForgeCommand {
                 .then(Commands.literal("expand")
                         .requires(src -> src.hasPermission(2))
                         .executes(ctx -> forceExpand(ctx.getSource(), null))
-                        .then(Commands.argument("project", StringArgumentType.word())
+                        .then(Commands.argument("project", StringArgumentType.greedyString())
                                 .executes(ctx -> forceExpand(
                                         ctx.getSource(), StringArgumentType.getString(ctx, "project")
                                 ))))
@@ -205,7 +206,7 @@ public final class MneraForgeCommand {
             }
         }
         int workplaces = MneraRuntimeData.workplaceCatalog().getAvailableWorkplaces(MneraIds::blockExists).size();
-        int activeEvents = MacroEventRegistry.global().activeEventsAt(src.getServer().overworld().getGameTime()).size();
+        int activeEvents = econ.macroEventRegistry().activeEventsAt(src.getServer().overworld().getGameTime()).size();
         ForgeCompat.sendSuccess(src, Component.literal(String.format(
                 Locale.ROOT,
                 "[MNERA] Machinera=%s Transitera=%s Season=%s | CPI=%.2f (%s) M=%d Q=%.0f Events=%d | Villages=%d (%d partnered, %d bonus, %d aid) | Recipes=%d Goods=%d Workplaces=%d",
@@ -332,7 +333,12 @@ public final class MneraForgeCommand {
                 return 0;
             }
         }
-        MneraIds.giveCoinsToPlayer(target, amount, MheraBridge.isLoaded());
+        var payout = MneraIds.CASH.payout(amount);
+        if (payout.isEmpty()) {
+            src.sendFailure(Component.translatable("status.mnera.atm.invalid_amount"));
+            return 0;
+        }
+        CashTransactions.give(target, payout);
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(src.getServer());
         data.economy().recordMinting(amount);
         data.syncMacroAccountTotals();
@@ -393,7 +399,7 @@ public final class MneraForgeCommand {
 
     private static int listMarketEvents(CommandSourceStack src) {
         long gameTime = src.getServer().overworld().getGameTime();
-        MacroEventRegistry registry = MacroEventRegistry.global();
+        MacroEventRegistry registry = MoneteraForgeSavedData.get(src.getServer()).economy().macroEventRegistry();
         registry.pruneExpired(gameTime);
         List<MacroMarketEvent> active = registry.activeEventsAt(gameTime);
         List<MacroMarketEvent> templates = registry.allTemplates();
@@ -429,7 +435,7 @@ public final class MneraForgeCommand {
     private static int triggerMarketEvent(CommandSourceStack src, String rawId) {
         String id = rawId == null ? "" : rawId.trim().replace("\"", "").replace("'", "");
         long gameTime = src.getServer().overworld().getGameTime();
-        MacroEventRegistry registry = MacroEventRegistry.global();
+        MacroEventRegistry registry = MoneteraForgeSavedData.get(src.getServer()).economy().macroEventRegistry();
         Optional<MacroMarketEvent> activated = "random".equalsIgnoreCase(id)
                 ? registry.triggerRandomFromPool(gameTime, EVENT_RNG)
                 : registry.triggerFromPool(id, gameTime);
@@ -451,7 +457,7 @@ public final class MneraForgeCommand {
 
     private static int dismissMarketEvent(CommandSourceStack src, String rawId) {
         String id = rawId == null ? "" : rawId.trim().replace("\"", "").replace("'", "");
-        boolean removed = MacroEventRegistry.global().dismissEvent(id);
+        boolean removed = MoneteraForgeSavedData.get(src.getServer()).economy().macroEventRegistry().dismissEvent(id);
         if (!removed) {
             src.sendFailure(Component.literal("[MNERA] No active market event with ID: " + id));
             return 0;
@@ -542,16 +548,16 @@ public final class MneraForgeCommand {
             src.sendFailure(Component.literal("[MNERA] No tracked village within " + VILLAGE_SEARCH_RADIUS + " blocks."));
             return 0;
         }
-        ProjectType type = null;
+        String type = null;
         if (projectArg != null && !projectArg.isBlank()) {
-            try {
-                type = ProjectType.valueOf(projectArg.trim().toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException ex) {
+            var registered = ProjectTypeRegistry.global().getById(projectArg);
+            if (registered.isEmpty()) {
                 src.sendFailure(Component.literal("[MNERA] Unknown project type: " + projectArg));
                 return 0;
             }
+            type = registered.get().id();
         }
-        var res = MoneteraForgeWorldManager.forcePlanExpansion(level, data, vOpt.get(), type);
+        var res = MoneteraForgeWorldManager.forcePlanRegisteredExpansion(level, data, vOpt.get(), type);
         if (res.success()) {
             ForgeCompat.sendSuccess(src, res.toComponent(), true);
             return 1;

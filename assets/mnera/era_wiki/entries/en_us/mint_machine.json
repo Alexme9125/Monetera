@@ -24,7 +24,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "The §<item;mnera:mint_machine> upgrades a §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> into a pure-electric press capable of minting all 9 Universal Currency denominations (1x to 1000x) from both Vanilla metals and modded alloys. It accepts FE cables, and electric batteries in slot 3, and does not burn solid fuel. Its crafting recipe adapts automatically: Iron Plates, an Electric Motor, Basic Circuits, and a Basic Machine Casing when Machinera is loaded, or Iron Blocks, a Diamond, Redstone Blocks, Gold Ingots, and a Piston in standalone Vanilla."
+          "text": "The §<item;mnera:mint_machine> upgrades a §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> into a pure-electric press capable of minting all 9 Universal Currency denominations (1x to 1000x) from both Vanilla metals and modded alloys. It accepts FE cables or electric batteries in its battery slot and does not burn solid fuel. Its crafting recipe adapts automatically, using Iron Plates, an Electric Motor, Basic Circuits, and a Basic Machine Casing when Machinera is loaded, or Iron Blocks, a Diamond, Redstone Blocks, Gold Ingots, and a Piston in standalone Vanilla."
         },
         {
           "type": "table",
@@ -39,11 +39,11 @@
             ],
             [
               "Inventory layout (9 slots)",
-              "Slots 0 to 1 order-independent inputs; slot 2 coin output; slot 3 battery discharge; slot 4 terminal charger; slots 5 to 8 upgrades"
+              "2 order-independent metal input slots, 1 coin output slot, 1 battery discharge slot, 1 terminal charger slot, and 4 upgrade slots"
             ],
             [
               "Terminal charging priority",
-              "Slot 4 charges a Commerce Comm Terminal at up to 512 FE/t using only surplus FE above active minting demand"
+              "The terminal charger slot charges a Commerce Comm Terminal at up to 512 FE/t using only surplus FE above active minting demand"
             ],
             [
               "Supported upgrades",
@@ -79,7 +79,7 @@
             ],
             [
               "I/O Upgrade (mhera:transformer_upgrade)",
-              "Each I/O Upgrade multiplies the input rate by four. Four upgrades allow up to 32,768 FE/t."
+              "Multiplies the input rate by four per upgrade, up to 4 upgrades (32,768 FE/t max)"
             ],
             [
               "Energy Storage Upgrade (mhera:energy_storage_upgrade)",
@@ -87,7 +87,7 @@
             ],
             [
               "Ejector / Pulling Upgrades (standard & advanced)",
-              "Push minted coins to adjacent inventories or pull valid minting metals into slots 0 and 1"
+              "Push minted coins to adjacent inventories or pull valid minting metals into the input slots"
             ]
           ]
         },
@@ -96,7 +96,7 @@
           "items": [
             "Beyond the 6 Vanilla recipes, the Industrial Minting Machine unlocks 200x (Diamond + Gold, or Advanced Alloy + Diamond), 500x (Netherite Scrap + Gold, or Netherite Ingot), and 1000x (Netherite + Diamond, or Iridium + Advanced Alloy), plus Tin, Bronze, Silver, Steel, Refined Iron, and Mixed Metal Ingot routes detailed on each coin page.",
             "Every minted coin adds its face value to the money supply. Sustained minting can raise §<link;mnera:economy_overview#overview;Market CPI> at the weekly close.",
-            "When Machinera is installed, 1x recipes output §<item;mhera:coin> and the Metal Former iron-casing coin cutting recipe is disabled by default (`disableMheraMetalFormerCoinRecipe` in `config/mnera/general.json`)."
+            "When Machinera is installed, 1x recipes output §<item;mhera:coin> and the Metal Former iron-casing coin cutting recipe is disabled by default (disableMheraMetalFormerCoinRecipe in config/mnera/general.json)."
           ]
         }
       ]

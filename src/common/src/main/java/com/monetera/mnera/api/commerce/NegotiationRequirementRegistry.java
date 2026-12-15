@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MneraConfig;
@@ -134,7 +135,7 @@ public final class NegotiationRequirementRegistry {
     /** Registers a requirement in the SPI/API layer (survives datapack reload). */
     public synchronized void register(NegotiationRequirement req) {
         Objects.requireNonNull(req, "req must not be null");
-        spiAndApi.put(req.id(), req);
+        spiAndApi().put(req.id(), req);
     }
 
     /** Unregisters a requirement from the SPI/API layer. */
@@ -142,7 +143,7 @@ public final class NegotiationRequirementRegistry {
         if (id == null || id.isBlank()) {
             return false;
         }
-        return spiAndApi.remove(id.trim().toLowerCase(Locale.ROOT)) != null;
+        return spiAndApi().remove(id.trim().toLowerCase(Locale.ROOT)) != null;
     }
 
     /**
@@ -208,7 +209,7 @@ public final class NegotiationRequirementRegistry {
 
     /** Resets all layers back to built-in defaults (for test isolation). */
     public synchronized void resetToBuiltIn() {
-        spiAndApi.clear();
+        spiAndApi().clear();
         datapack.clear();
         config.clear();
         disabledIds.clear();
@@ -217,7 +218,7 @@ public final class NegotiationRequirementRegistry {
 
     private Map<String, NegotiationRequirement> effectiveMap() {
         Map<String, NegotiationRequirement> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(spiAndApi);
+        merged.putAll(spiAndApi());
         merged.putAll(datapack);
         merged.putAll(config);
         for (String disabled : disabledIds) {
@@ -254,5 +255,9 @@ public final class NegotiationRequirementRegistry {
             datapack.put(req.id(), req);
         }
         return true;
+    }
+
+    private Map<String, NegotiationRequirement> spiAndApi() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiAndApi) : spiAndApi;
     }
 }

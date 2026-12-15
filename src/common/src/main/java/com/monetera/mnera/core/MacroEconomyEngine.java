@@ -58,6 +58,7 @@ public final class MacroEconomyEngine {
     private GoodsCatalog instanceGoodsCatalog;
     private MintArbitrageRegistry instanceMintArbitrageRegistry;
     private PricingPipeline instancePricingPipeline;
+    private final MacroEventRegistry worldEvents = MacroEventRegistry.forWorld();
     private MacroEventRegistry instanceMacroEventRegistry;
     private EconomyEventBus instanceEventBus;
     private VillageLevelTable instanceLevelTable;
@@ -232,7 +233,7 @@ public final class MacroEconomyEngine {
 
     /**
      * Overrides the {@link MacroEventRegistry} for this engine instance
-     * (null delegates to {@link MacroEventRegistry#global()}).
+     * (null restores this engine’s own active events).
      */
     public MacroEconomyEngine setMacroEventRegistry(MacroEventRegistry registry) {
         this.instanceMacroEventRegistry = registry;
@@ -241,7 +242,7 @@ public final class MacroEconomyEngine {
 
     /** @return active macro market event registry for this engine */
     public MacroEventRegistry macroEventRegistry() {
-        return instanceMacroEventRegistry != null ? instanceMacroEventRegistry : MacroEventRegistry.global();
+        return instanceMacroEventRegistry != null ? instanceMacroEventRegistry : worldEvents;
     }
 
     /**
