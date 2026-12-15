@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.logistics;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.village.BlockPos3i;
 
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ public final class LogisticsProviderRegistry {
         if (id.isEmpty()) {
             throw new IllegalArgumentException("providerId must not be blank");
         }
-        providers.put(id, provider);
+        providers().put(id, provider);
     }
 
     /** Installs a discovery-only fallback without displacing the actual carrier. */
@@ -59,7 +60,7 @@ public final class LogisticsProviderRegistry {
         if (id.isEmpty()) {
             throw new IllegalArgumentException("providerId must not be blank");
         }
-        providers.putIfAbsent(id, provider);
+        providers().putIfAbsent(id, provider);
     }
 
     /**
@@ -72,7 +73,7 @@ public final class LogisticsProviderRegistry {
         if (providerId == null || providerId.isBlank()) {
             return false;
         }
-        return providers.remove(normalize(providerId)) != null;
+        return providers().remove(normalize(providerId)) != null;
     }
 
     /**
@@ -85,7 +86,7 @@ public final class LogisticsProviderRegistry {
         if (providerId == null || providerId.isBlank()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(providers.get(normalize(providerId)));
+        return Optional.ofNullable(providers().get(normalize(providerId)));
     }
 
     /**
@@ -94,7 +95,7 @@ public final class LogisticsProviderRegistry {
      * @return unmodifiable ordered list
      */
     public List<LogisticsProvider> allProviders() {
-        List<LogisticsProvider> list = new ArrayList<>(providers.values());
+        List<LogisticsProvider> list = new ArrayList<>(providers().values());
         list.sort(ORDER);
         return Collections.unmodifiableList(list);
     }
@@ -215,10 +216,14 @@ public final class LogisticsProviderRegistry {
      * Clears all registered providers (for test isolation).
      */
     public void clear() {
-        providers.clear();
+        providers().clear();
     }
 
     private static String normalize(String raw) {
         return raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private Map<String, LogisticsProvider> providers() {
+        return this == GLOBAL ? RegistrationBatch.view(this, providers) : providers;
     }
 }

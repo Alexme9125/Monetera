@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.ledger;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -84,7 +85,7 @@ public final class AccountScopeRegistry {
      */
     public synchronized void register(AccountScopeSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        registered.put(spec.scopeId(), spec);
+        registered().put(spec.scopeId(), spec);
     }
 
     /**
@@ -107,7 +108,7 @@ public final class AccountScopeRegistry {
         if (scopeId == null || scopeId.isBlank()) {
             return false;
         }
-        return registered.remove(AccountId.normalizeScope(scopeId)) != null;
+        return registered().remove(AccountId.normalizeScope(scopeId)) != null;
     }
 
     /**
@@ -121,7 +122,7 @@ public final class AccountScopeRegistry {
             return Optional.empty();
         }
         String norm = AccountId.normalizeScope(scopeId);
-        AccountScopeSpec custom = registered.get(norm);
+        AccountScopeSpec custom = registered().get(norm);
         return custom != null ? Optional.of(custom) : Optional.ofNullable(builtIn.get(norm));
     }
 
@@ -138,12 +139,16 @@ public final class AccountScopeRegistry {
     /** @return unmodifiable list of all registered scopes */
     public synchronized List<AccountScopeSpec> allScopes() {
         Map<String, AccountScopeSpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(registered);
+        merged.putAll(registered());
         return Collections.unmodifiableList(new ArrayList<>(merged.values()));
     }
 
     /** Resets custom registrations back to built-in defaults (for test isolation). */
     public synchronized void resetToBuiltIn() {
-        registered.clear();
+        registered().clear();
+    }
+
+    private Map<String, AccountScopeSpec> registered() {
+        return this == GLOBAL ? RegistrationBatch.view(this, registered) : registered;
     }
 }

@@ -1,7 +1,8 @@
 package com.monetera.mnera.api.commerce;
 
-import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.api.MoneteraExtensions;
+import com.monetera.mnera.api.RegistrationBatch;
+import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.GoodsInput;
 import com.monetera.mnera.core.TradeGood;
 
@@ -48,8 +49,8 @@ public final class TagGoodsRegistry {
     /** Registers a batch rule in the SPI/API layer (survives datapack reload). */
     public synchronized void register(TagGoodsRule rule) {
         Objects.requireNonNull(rule, "rule must not be null");
-        spiAndApi.put(rule.ruleId(), rule);
-        apiOrigins.put(rule.ruleId(), MoneteraExtensions.registrationSource());
+        spiAndApi().put(rule.ruleId(), rule);
+        apiOrigins().put(rule.ruleId(), MoneteraExtensions.registrationSource());
     }
 
     /** Unregisters a batch rule from the SPI/API layer. */
@@ -58,8 +59,8 @@ public final class TagGoodsRegistry {
             return false;
         }
         String id = ruleId.trim().toLowerCase(Locale.ROOT);
-        apiOrigins.remove(id);
-        return spiAndApi.remove(id) != null;
+        apiOrigins().remove(id);
+        return spiAndApi().remove(id) != null;
     }
 
     /**
@@ -93,7 +94,7 @@ public final class TagGoodsRegistry {
     /** Ordered contributors to a batch rule. The final layer wins. */
     public synchronized List<String> sources(String id) {
         List<String> chain = new ArrayList<>();
-        if (apiOrigins.containsKey(id)) chain.add(apiOrigins.get(id));
+        if (apiOrigins().containsKey(id)) chain.add(apiOrigins().get(id));
         chain.addAll(packOrigins.getOrDefault(id, List.of()));
         chain.addAll(configOrigins.getOrDefault(id, List.of()));
         return List.copyOf(chain);
@@ -106,7 +107,7 @@ public final class TagGoodsRegistry {
         if (!goodId.endsWith(suffix)) return null;
         String key = goodId.substring(0, goodId.length() - suffix.length());
         return config.containsKey(key) ? config.get(key) : datapack.containsKey(key) ? datapack.get(key)
-                : spiAndApi.getOrDefault(key, builtIn.get(key));
+                : spiAndApi().getOrDefault(key, builtIn.get(key));
     }
 
     /** Convenience overload merging into the datapack layer. */
@@ -197,8 +198,8 @@ public final class TagGoodsRegistry {
     /** Resets all layers (for test isolation). */
     public synchronized void resetToBuiltIn() {
         builtIn.clear();
-        spiAndApi.clear();
-        apiOrigins.clear();
+        spiAndApi().clear();
+        apiOrigins().clear();
         datapack.clear();
         config.clear();
         packOrigins.clear();
@@ -207,10 +208,18 @@ public final class TagGoodsRegistry {
 
     private Map<String, TagGoodsRule> effectiveMap() {
         Map<String, TagGoodsRule> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(spiAndApi);
+        merged.putAll(spiAndApi());
         merged.putAll(datapack);
         merged.putAll(config);
         merged.values().removeIf(Objects::isNull);
         return merged;
+    }
+
+    private Map<String, TagGoodsRule> spiAndApi() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiAndApi) : spiAndApi;
+    }
+
+    private Map<String, String> apiOrigins() {
+        return this == GLOBAL ? RegistrationBatch.view(this, apiOrigins) : apiOrigins;
     }
 }

@@ -22,7 +22,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "The §<item;mnera:comm_terminal> is a Vanilla-craftable rechargeable handheld device with a 80,000 FE internal battery that binds up to 16 §<link;mnera:cooperation_hub#overview;Village Cooperation Hubs>. Because village orders and warehouse stocks reside in server SavedData, bound villages remain accessible for remote trading and municipal upgrades even when their chunks are unloaded."
+          "text": "The §<item;mnera:comm_terminal> is a Vanilla-craftable rechargeable handheld device with an 80,000 FE internal battery that binds up to 16 §<link;mnera:cooperation_hub#overview;Village Cooperation Hubs>. Because village orders and warehouse stocks are stored in the world save, bound villages remain accessible for remote trading and municipal upgrades even when their chunks are unloaded."
         },
         {
           "type": "table",
@@ -41,7 +41,7 @@
             ],
             [
               "Compatible chargers",
-              "Industrial ATM slot 2, Industrial Minting Machine slot 4, and FE chargers"
+              "Industrial ATM charger slot, Industrial Minting Machine charger slot, Machinera storage blocks or charge pads, and other FE chargers"
             ],
             [
               "Maximum bound villages",
@@ -79,17 +79,17 @@
         {
           "type": "bullets",
           "items": [
-            "Sneak-right-click a deployed Village Cooperation Hub to bind it, then right-click anywhere while holding the terminal to open Orders, Stock, CPI, Growth and Services.",
+            "Sneak-right-click a deployed Village Cooperation Hub to bind it, then right-click anywhere while holding the terminal to open Orders, Stock, CPI, Growth, and Services.",
             "Remote buy-order fulfillment consumes matching items from the Hub's 500 Inbound slots and credits your active Personal or Company bank account; remote sell-order purchases debit your bank account and deposit purchased goods into the Hub's 500 Outbound slots for automated extraction.",
-            "The CPI tab shows weekly change, net issuance, player trade balance and price trends. Hover over the chart for up to 48 readings.",
-            "You can also toggle Auto-Fulfill, upgrade the village, supply expansion materials, manage aid and locate nearby Transitera stations.",
-            "Choose Net to match one inbound delivery with up to 16 purchases. The bank settles the difference. A preview is free. A confirmed trade costs 200 FE.",
-            "Growth → Industry shows estimated wages, remaining days and last week’s tax, exports and support. The account holder or company owner can set a reserve."
+            "The CPI tab shows weekly change, net issuance, player trade balance, and price trends. Hover over the chart for up to 48 readings.",
+            "You can also toggle Auto-Fulfill, upgrade the village, supply expansion materials, manage aid, and locate nearby Transitera stations.",
+            "Choose Net to match one inbound delivery with up to 16 purchases. The bank settles only the difference; previewing is free and confirming costs 200 FE.",
+            "Industry under Growth shows estimated wages, remaining days, and last week's tax, exports, and support. The account holder or company owner can set a reserve."
           ]
         },
         {
           "type": "paragraph",
-          "text": "Open Growth → Industry to change §<link;mnera:cooperation_hub#industry;staffing and specialization>, check wages and view deliveries. Stop hiring to end recurring payments. New shifts require a loaded hub. Open Growth → Aid to see the prices and levels for §<link;mnera:cooperation_hub#aid;housing, factories, offices and roadwork>."
+          "text": "Open Industry under Growth to change §<link;mnera:cooperation_hub#industry;staffing and specialization>, check wages, and view deliveries. Stop hiring to end recurring payments; new shifts require a loaded hub. Open Aid under Growth to see the prices and levels for §<link;mnera:cooperation_hub#aid;housing, factories, offices, and roadwork>."
         }
       ]
     }

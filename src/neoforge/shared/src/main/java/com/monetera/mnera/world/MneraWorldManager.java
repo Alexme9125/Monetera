@@ -1,11 +1,11 @@
 package com.monetera.mnera.world;
 
 import com.monetera.mnera.MneraConstants;
+import com.monetera.mnera.currency.CashTransactions;
 import com.monetera.mnera.MneraRegistries;
 import com.monetera.mnera.api.MoneteraApi;
 import com.monetera.mnera.api.commerce.NegotiationRequirementRegistry;
 import com.monetera.mnera.api.currency.LegalTenderRegistry;
-import com.monetera.mnera.api.currency.LegalTenderSpec;
 import com.monetera.mnera.api.ledger.AccountId;
 import com.monetera.mnera.api.ledger.CompanyPermissionPolicy;
 import com.monetera.mnera.api.ledger.LedgerReceipt;
@@ -54,9 +54,11 @@ import com.monetera.mnera.network.MneraSyncPayload;
 import com.monetera.mnera.platform.MneraChunkTickets;
 import com.monetera.mnera.platform.MneraNative;
 import com.monetera.mnera.platform.MneraNbt;
+import com.monetera.mnera.progress.CommerceProgress;
 import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
-import com.monetera.mnera.village.BiomeStyle;
+import com.monetera.mnera.village.VillageIds;
+import com.monetera.mnera.village.VillageResources;
 import com.monetera.mnera.village.BlockPos3i;
 import com.monetera.mnera.village.CivicPlanner;
 import com.monetera.mnera.village.CivicProject;
@@ -120,7 +122,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -142,8 +143,13 @@ import org.slf4j.LoggerFactory;
  */
 public final class MneraWorldManager {
 
+    /** Server-side physical tender resolver shared with mint commands. */
+    public static final CashTransactions CASH = new CashTransactions(
+            MneraNative::itemId, id -> MneraNative.stack(id, 1), MneraNative::isModLoaded);
+
     private static final Logger LOGGER = LoggerFactory.getLogger(MneraWorldManager.class);
     private static final ExpansionPlanner PLANNER = new ExpansionPlanner();
+    private static final VillageResources RESOURCES = new VillageResources(MneraNative::itemExists, MneraNative::blockExists);
     private static final Random RNG = new Random();
     private static final Set<String> BASIC_NEGOTIATION_FOODS = Set.of(
             "minecraft:bread", "minecraft:baked_potato", "minecraft:cooked_beef",
@@ -326,7 +332,8 @@ public final class MneraWorldManager {
         }
         ServerLevel overworld = server.overworld();
         long tick = overworld != null ? overworld.getGameTime() : 0L;
-        String json = MneraDataLoader.buildCatalogSyncJson(tick);
+        String json = MneraDataLoader.buildCatalogSyncJson(tick, overworld == null ? List.of()
+                : getData(overworld).economy().macroEventRegistry().activeEventsAt(tick));
         MneraNative.sendToAllPlayers(server, new MneraCatalogSyncPayload(json));
     }
 
@@ -337,7 +344,8 @@ public final class MneraWorldManager {
         }
         ServerLevel overworld = level.getServer() != null ? level.getServer().overworld() : level;
         long tick = overworld != null ? overworld.getGameTime() : level.getGameTime();
-        String json = MneraDataLoader.buildCatalogSyncJson(tick);
+        String json = MneraDataLoader.buildCatalogSyncJson(tick, overworld == null ? List.of()
+                : getData(overworld).economy().macroEventRegistry().activeEventsAt(tick));
         MneraNative.sendToPlayer(player, new MneraCatalogSyncPayload(json));
     }
 
@@ -434,15 +442,16 @@ public final class MneraWorldManager {
             return rec;
         }
         MoneteraSavedData data = getData(level);
-        BiomeStyle style = BiomeStyle.fromBiomeId(MneraNative.biomeId(level, pos));
+        var style = VillageIds.biome(MneraNative.biomeId(level, pos));
         String name = generateVillageName(pos);
         VillageRecord v = new VillageRecord(
                 UUID.randomUUID(),
                 MneraNative.dimensionId(level),
                 name,
                 new BlockPos3i(pos.getX(), pos.getY(), pos.getZ()),
-                style
+                style.legacyFallback()
         );
+        v.setBiomeStyleId(style.id());
         if (ownerUuid != null) {
             MneraConfig cfg = MneraDataLoader.config();
             String activeCo = data.bank().getPersonal(ownerUuid)
@@ -637,7 +646,7 @@ public final class MneraWorldManager {
     ) {
         // 1. Sync bank + village balances into MacroEconomyEngine & prune expired macro market events periodically
         if (gameTime % 40L == 0L) {
-            int prunedEvents = MacroEventRegistry.global().pruneExpired(gameTime);
+            int prunedEvents = data.economy().macroEventRegistry().pruneExpired(gameTime);
             syncMacroAccountTotals(data);
             if (prunedEvents > 0) {
                 data.setDirty();
@@ -732,18 +741,13 @@ public final class MneraWorldManager {
             // 3c. Periodic Expansion Desire generation (paused when expansionPaused == true)
             if (!v.isExpansionPaused()
                     && v.canGenerateOrders()
+                    && v.style().isPresent()
                     && v.getActiveExpansion() == null
                     && v.getActiveConstructionJob().isEmpty()
                     && (gameTime - v.getLastExpansionTick()) >= cfg.expansionIntervalTicks()) {
                 boolean hasWater = isWaterNearVillage(overworld, v);
-                ProjectType nextType = PLANNER.selectNextProjectType(v, hasWater);
-                ExpansionDesire desire = ExpansionDesire.createDefault(
-                        "exp_" + gameTime + "_" + v.getOccupiedZones().size(),
-                        nextType,
-                        v.getBiomeStyle(),
-                        false
-                );
-                v.setActiveExpansion(desire);
+                RESOURCES.propose(PLANNER, v, hasWater,
+                        "exp_" + gameTime + "_" + v.getOccupiedZones().size()).ifPresent(v::setActiveExpansion);
                 v.setLastExpansionTick(gameTime);
                 data.setDirty();
             }
@@ -790,7 +794,8 @@ public final class MneraWorldManager {
 
         // Auto-fulfill Expansion Desire & auto-launch ready desires once funds/site are available
         ExpansionDesire desire = v.getActiveExpansion();
-        if (desire != null && !desire.completed() && !v.isExpansionPaused()) {
+        if (desire != null && !desire.completed() && !v.isExpansionPaused()
+                && RESOURCES.supports(v, desire)) {
             ExpansionDesire current = desire;
             if (current.autoFulfill()) {
                 ExpansionDesire updated = current.pullAvailableFromInbound(v.getStorage(), MneraNative::itemIdHasTag);
@@ -820,7 +825,7 @@ public final class MneraWorldManager {
         double gatherSpeed = v.getEmploymentStats().gatherSpeedMultiplier(cfg);
         double delta = 20.0 * gatherSpeed;
         for (AidConstructionProject proj : v.getAidProjects()) {
-            if (proj.status() == AidConstructionProject.Status.COLLECTING) {
+            if (proj.status() == AidConstructionProject.Status.COLLECTING && RESOURCES.supports(v, proj)) {
                 AidConstructionProject updated = proj.advanceGathering(delta);
                 if (!updated.equals(proj)) {
                     v.updateAidProject(updated);
@@ -837,6 +842,9 @@ public final class MneraWorldManager {
         boolean checkedLoaded = false;
 
         for (AidConstructionProject proj : new ArrayList<>(v.getAidProjects())) {
+            if (!RESOURCES.supports(v, proj)) {
+                continue;
+            }
             boolean shouldAttempt = proj.status() == AidConstructionProject.Status.WAITING_SITE
                     || (proj.status() == AidConstructionProject.Status.NO_SITE && retryNoSite);
             if (!shouldAttempt) {
@@ -1014,7 +1022,7 @@ public final class MneraWorldManager {
                 wpTitle = workplaceDisplayComponent(aidProj);
             } else {
                 wpTitle = Component.translatable(
-                        "project.mnera." + job.getProjectType().name().toLowerCase(Locale.ROOT)
+                        VillageIds.projectLabel(job.getProjectTypeId())
                 );
             }
             if (level.hasChunkAt(hub)) {
@@ -1035,7 +1043,7 @@ public final class MneraWorldManager {
             ServerPlayer owner = level.getServer().getPlayerList().getPlayer(v.getOwnerPlayerUuid());
             if (owner != null) {
                 Component projectTitle = Component.translatable(
-                        "project.mnera." + job.getProjectType().name().toLowerCase(Locale.ROOT)
+                        VillageIds.projectLabel(job.getProjectTypeId())
                 );
                 owner.sendSystemMessage(Component.translatable(
                         "status.mnera.expansion.completed", v.getVillageName(), projectTitle
@@ -1082,14 +1090,15 @@ public final class MneraWorldManager {
             if (villageVillagers.size() < MayorElectionRules.MIN_VILLAGERS_FOR_MAYOR) {
                 continue;
             }
-            BiomeStyle style = BiomeStyle.fromBiomeId(MneraNative.biomeId(level, bellPos));
+            var style = VillageIds.biome(MneraNative.biomeId(level, bellPos));
             VillageRecord discovered = new VillageRecord(
                     UUID.randomUUID(),
                     dimId,
                     generateVillageName(bellPos),
                     new BlockPos3i(bellPos.getX(), bellPos.getY(), bellPos.getZ()),
-                    style
+                    style.legacyFallback()
             );
+            discovered.setBiomeStyleId(style.id());
             data.putVillage(discovered);
             evaluateVillageMayorAndPop(level, data, discovered, bellPos, gameTime);
         }
@@ -1499,7 +1508,7 @@ public final class MneraWorldManager {
             ServerPlayer feedbackPlayer
     ) {
         ExpansionDesire desire = v.getActiveExpansion();
-        if (desire == null || !desire.allMaterialsDelivered()) {
+        if (desire == null || !RESOURCES.supports(v, desire) || !desire.allMaterialsDelivered()) {
             return false;
         }
         ServerLevel targetLevel = resolveDimensionLevel(level.getServer(), v.getDimensionId(), level);
@@ -1522,8 +1531,8 @@ public final class MneraWorldManager {
         }
 
         LevelTerrainProbe probe = new LevelTerrainProbe(targetLevel, data);
-        ExpansionPlanner.PlanResult plan = PLANNER.plan(
-                v, desire.projectType(), probe, "job_" + gameTime + "_" + v.getOccupiedZones().size()
+        ExpansionPlanner.PlanResult plan = PLANNER.planRegistered(
+                v, desire.projectTypeId(), probe, "job_" + gameTime + "_" + v.getOccupiedZones().size()
         );
         if (!plan.success()) {
             if (feedbackPlayer != null) {
@@ -1542,7 +1551,7 @@ public final class MneraWorldManager {
                     desire.constructionBudgetCost(),
                     TransactionKind.SYSTEM_ADJUST,
                     gameTime,
-                    "Village Expansion: " + desire.projectType().name()
+                    "Village Expansion: " + desire.projectTypeId()
             ));
             if (!receipt.success()) {
                 if (feedbackPlayer != null) {
@@ -1563,7 +1572,7 @@ public final class MneraWorldManager {
         data.setDirty();
 
         Component projectTitle = Component.translatable(
-                "project.mnera." + desire.projectType().name().toLowerCase(Locale.ROOT)
+                VillageIds.projectLabel(desire.projectTypeId())
         );
         notifyVillageOwnerOrNearby(
                 targetLevel,
@@ -1580,12 +1589,18 @@ public final class MneraWorldManager {
             VillageRecord v,
             ProjectType explicitType
     ) {
+        return forcePlanAndBuildRegistered(level, v, explicitType == null ? null : explicitType.name());
+    }
+
+    /** Plans a registered project by stable ID, or selects an eligible one if omitted. */
+    public static ExpansionPlanner.PlanResult forcePlanAndBuildRegistered(
+            ServerLevel level, VillageRecord v, String explicitType
+    ) {
         MoneteraSavedData data = getData(level);
-        ProjectType type = explicitType != null
-                ? explicitType
-                : PLANNER.selectNextProjectType(v, isWaterNearVillage(level, v));
+        String type = explicitType != null ? explicitType
+                : PLANNER.selectNextProject(v, isWaterNearVillage(level, v)).id();
         LevelTerrainProbe probe = new LevelTerrainProbe(level, data);
-        ExpansionPlanner.PlanResult res = PLANNER.plan(
+        ExpansionPlanner.PlanResult res = PLANNER.planRegistered(
                 v, type, probe, "cmd_job_" + level.getGameTime() + "_" + v.getOccupiedZones().size()
         );
         if (res.success()) {
@@ -1626,100 +1641,47 @@ public final class MneraWorldManager {
         MutableComponent statusComp = null;
 
         switch (action) {
-            case "DEPOSIT_SLOT" -> {
-                ItemStack stack = atm.getItem(AtmMachineBlockEntity.SLOT_DEPOSIT);
-                Optional<LegalTenderSpec> tender = LegalTenderRegistry.global().findByItemId(MneraNative.itemId(stack));
-                if (tender.isPresent() && tender.get().depositable() && !stack.isEmpty()) {
-                    long value = Math.multiplyExact(tender.get().faceValueUc(), (long) stack.getCount());
-                    BankAccountManager.BankResult res = bank.deposit(player.getUUID(), value, now, "ATM Deposit");
-                    if (res.success()) {
-                        atm.setItem(AtmMachineBlockEntity.SLOT_DEPOSIT, ItemStack.EMPTY);
-                        data.economy().recordCashDepositedToBank(value);
-                        data.setDirty();
-                        statusComp = Component.translatable(
-                                "status.mnera.atm.deposited", value, activeAccountLabelComponent(bank, player.getUUID())
-                        );
-                    }
-                }
+            case "DEPOSIT_SLOT", "DEPOSIT_ALL" -> {
+                var result = CASH.deposit(player, atm, AtmMachineBlockEntity.SLOT_DEPOSIT,
+                        action.equals("DEPOSIT_ALL"), bank, now);
+                if (result.amount() > 0) {
+                    data.economy().recordCashDepositedToBank(result.amount());
+                    data.setDirty();
+                    CommerceProgress.deposit(player);
+                    statusComp = Component.translatable("status.mnera.atm.deposited", result.amount(),
+                            activeAccountLabelComponent(bank, player.getUUID()));
+                } else statusComp = Component.translatable(result.error());
             }
-            case "DEPOSIT_ALL" -> {
-                long total = 0L;
-                ItemStack slotStack = atm.getItem(AtmMachineBlockEntity.SLOT_DEPOSIT);
-                Optional<LegalTenderSpec> slotTender = LegalTenderRegistry.global().findByItemId(MneraNative.itemId(slotStack));
-                boolean hasSlotCoins = slotTender.isPresent() && slotTender.get().depositable() && !slotStack.isEmpty();
-                if (hasSlotCoins) {
-                    total = Math.addExact(total, Math.multiplyExact(slotTender.get().faceValueUc(), (long) slotStack.getCount()));
-                }
-                List<Integer> coinSlots = new ArrayList<>();
-                for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-                    ItemStack invStack = player.getInventory().getItem(i);
-                    Optional<LegalTenderSpec> t = LegalTenderRegistry.global().findByItemId(MneraNative.itemId(invStack));
-                    if (t.isPresent() && t.get().depositable() && !invStack.isEmpty()) {
-                        total = Math.addExact(total, Math.multiplyExact(t.get().faceValueUc(), (long) invStack.getCount()));
-                        coinSlots.add(i);
-                    }
-                }
-                if (total > 0L) {
-                    BankAccountManager.BankResult res = bank.deposit(player.getUUID(), total, now, "ATM Deposit All");
-                    if (res.success()) {
-                        if (hasSlotCoins) {
-                            atm.setItem(AtmMachineBlockEntity.SLOT_DEPOSIT, ItemStack.EMPTY);
-                        }
-                        for (int idx : coinSlots) {
-                            player.getInventory().setItem(idx, ItemStack.EMPTY);
-                        }
-                        data.economy().recordCashDepositedToBank(total);
-                        data.setDirty();
-                        statusComp = Component.translatable(
-                                "status.mnera.atm.deposited", total, activeAccountLabelComponent(bank, player.getUUID())
-                        );
-                    } else if (res.errorKey() != null) {
-                        statusComp = Component.translatable(res.errorKey());
-                    }
-                }
-            }
-            case "WITHDRAW_AMOUNT" -> {
+            case "WITHDRAW_AMOUNT", "WITHDRAW_DENOM" -> {
                 long amount = JsonLite.getLong(args, "amount", 0L);
-                if (amount <= 0L) {
-                    statusComp = Component.translatable("status.mnera.atm.invalid_amount");
-                } else if (!CurrencyDenomination.isWithinSingleWithdrawalLimit(amount)) {
-                    statusComp = Component.translatable(
-                            "status.mnera.atm.withdraw_limit", CurrencyDenomination.MAX_SINGLE_WITHDRAWAL_UC
-                    );
+                List<ItemStack> payout;
+                if (action.equals("WITHDRAW_DENOM")) {
+                    String requested = JsonLite.getString(args, "denom", "X1");
+                    int count = Math.max(1, Math.min(64, JsonLite.getInt(args, "count", 1)));
+                    String id = CurrencyDenomination.parse(requested)
+                            .map(CurrencyDenomination::mneraItemId).orElse(requested);
+                    var registry = LegalTenderRegistry.global();
+                    var spec = registry.getById(id).or(() -> registry.findByItemId(id)).orElse(null);
+                    payout = spec == null ? List.of() : CASH.payout(spec, count);
+                    amount = payout.isEmpty() ? 0 : spec.faceValueUc() * count;
                 } else {
-                    BankAccountManager.BankResult res = bank.withdraw(player.getUUID(), amount, now, "ATM Withdraw");
-                    if (res.success()) {
-                        dispenseTenderItems(player, atm, LegalTenderRegistry.global().decomposeToItemIds(amount, MneraNative::isModLoaded));
+                    payout = CurrencyDenomination.isWithinSingleWithdrawalLimit(amount)
+                            ? CASH.payout(amount) : List.of();
+                }
+                if (amount > CurrencyDenomination.MAX_SINGLE_WITHDRAWAL_UC) {
+                    statusComp = Component.translatable("status.mnera.atm.withdraw_limit",
+                            CurrencyDenomination.MAX_SINGLE_WITHDRAWAL_UC);
+                } else if (payout.isEmpty()) {
+                    statusComp = Component.translatable("status.mnera.atm.invalid_amount");
+                } else {
+                    var result = bank.withdraw(player.getUUID(), amount, now, "ATM Withdraw");
+                    if (result.success()) {
+                        dispenseTenderItems(player, atm, payout);
                         data.economy().recordCashWithdrawnFromBank(amount);
                         data.setDirty();
                         statusComp = Component.translatable("status.mnera.atm.withdrawn", amount);
-                    } else if (res.errorKey() != null) {
-                        statusComp = Component.translatable(res.errorKey());
-                    }
-                }
-            }
-            case "WITHDRAW_DENOM" -> {
-                String denomSpec = JsonLite.getString(args, "denom", "X1");
-                int count = Math.max(1, Math.min(64, JsonLite.getInt(args, "count", 1)));
-                Optional<CurrencyDenomination> denom = CurrencyDenomination.parse(denomSpec);
-                Optional<LegalTenderSpec> customTender = denom.isPresent()
-                        ? Optional.of(LegalTenderSpec.fromDenomination(denom.get()))
-                        : LegalTenderRegistry.global().getById(denomSpec)
-                                .or(() -> LegalTenderRegistry.global().findByItemId(denomSpec));
-                if (customTender.isPresent() && customTender.get().dispensable()) {
-                    LegalTenderSpec spec = customTender.get();
-                    long total = Math.multiplyExact(spec.faceValueUc(), (long) count);
-                    BankAccountManager.BankResult res = denom.isPresent()
-                            ? bank.withdrawDenominated(
-                                    player.getUUID(), denom.get(), count, now, "ATM Withdraw " + spec.faceValueUc() + "x")
-                            : bank.withdraw(player.getUUID(), total, now, "ATM Withdraw " + spec.tenderId());
-                    if (res.success()) {
-                        dispenseTenderItems(player, atm, Map.of(spec.canonicalItemId(MneraNative::isModLoaded), count));
-                        data.economy().recordCashWithdrawnFromBank(total);
-                        data.setDirty();
-                        statusComp = Component.translatable("status.mnera.atm.withdrawn", total);
-                    } else if (res.errorKey() != null) {
-                        statusComp = Component.translatable(res.errorKey());
+                    } else if (result.errorKey() != null) {
+                        statusComp = Component.translatable(result.errorKey());
                     }
                 }
             }
@@ -1738,6 +1700,7 @@ public final class MneraWorldManager {
                             );
                             bank.setActiveCompany(player.getUUID(), co.companyId());
                             data.setDirty();
+                            CommerceProgress.company(player);
                             statusComp = Component.translatable("status.mnera.atm.company_created", co.name(), co.inviteCode());
                         } catch (IllegalStateException ex) {
                             statusComp = Component.translatable("status.mnera.atm.company_limit");
@@ -1876,32 +1839,18 @@ public final class MneraWorldManager {
         return new BankAccountManager.BankResult(false, "status.mnera.atm.invalid_recipient", null, 0L);
     }
 
-    private static void dispenseTenderItems(
-            ServerPlayer player,
-            AtmMachineBlockEntity atm,
-            Map<String, Integer> itemCounts
-    ) {
-        for (Map.Entry<String, Integer> e : itemCounts.entrySet()) {
-            int remaining = e.getValue();
-            String itemId = e.getKey();
-            while (remaining > 0) {
-                int batch = Math.min(64, remaining);
-                ItemStack stack = MneraNative.stack(itemId, batch);
-                remaining -= batch;
-                if (stack.isEmpty()) {
-                    continue;
-                }
-                // Try ATM withdraw slot first, then player inventory, then drop at player feet
-                ItemStack existing = atm.getItem(AtmMachineBlockEntity.SLOT_WITHDRAW);
-                if (existing.isEmpty()) {
-                    atm.setItem(AtmMachineBlockEntity.SLOT_WITHDRAW, stack);
-                } else if (ItemStack.isSameItemSameComponents(existing, stack)
-                        && existing.getCount() + stack.getCount() <= existing.getMaxStackSize()) {
-                    existing.grow(stack.getCount());
-                    atm.setChanged();
-                } else if (!player.getInventory().add(stack)) {
-                    player.drop(stack, false);
-                }
+    private static void dispenseTenderItems(ServerPlayer player, AtmMachineBlockEntity atm,
+            List<ItemStack> payout) {
+        for (ItemStack stack : payout) {
+            ItemStack existing = atm.getItem(AtmMachineBlockEntity.SLOT_WITHDRAW);
+            if (existing.isEmpty()) {
+                atm.setItem(AtmMachineBlockEntity.SLOT_WITHDRAW, stack);
+            } else if (ItemStack.isSameItemSameComponents(existing, stack)
+                    && existing.getCount() + stack.getCount() <= existing.getMaxStackSize()) {
+                existing.grow(stack.getCount());
+                atm.setChanged();
+            } else {
+                CashTransactions.give(player, stack);
             }
         }
     }
@@ -2155,6 +2104,7 @@ public final class MneraWorldManager {
         if (result.success()) {
             syncMacroAccountTotals(data);
             data.setDirty();
+            CommerceProgress.basket(player, remote);
         }
         MneraNative.sendActionBar(player, Component.translatable("status.mnera.basket." + result.status(), result.net())
                 .withStyle(result.success() ? ChatFormatting.GREEN : ChatFormatting.RED));
@@ -2247,19 +2197,12 @@ public final class MneraWorldManager {
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.terminal.low_power").withStyle(ChatFormatting.RED));
                     return;
                 }
-                if (useCash && hub != null && !consumeCashPayment(player, hub, totalCost)) {
-                    MneraNative.sendActionBar(player, Component.translatable("status.mnera.atm.insufficient_balance").withStyle(ChatFormatting.RED));
-                    return;
-                }
-
                 long maxBuyerBudget = (useCash && hub != null) ? totalCost : bank.getBalance(activeRef);
                 VillageRecord.TradeExecutionResult res = village.executeSellOrderToOutbound(
-                        orderId, actualQty, nbtMeta, maxStack, maxBuyerBudget
+                        orderId, actualQty, nbtMeta, maxStack, maxBuyerBudget,
+                        amount -> !useCash || hub == null || consumeCashPayment(player, hub, amount)
                 );
                 if (!res.success()) {
-                    if (useCash && hub != null) {
-                        giveChangeCoins(player, totalCost);
-                    }
                     String errKey = res.failureCode() == VillageRecord.TradeFailureCode.INSUFFICIENT_VILLAGE_FUNDS
                             ? "status.mnera.atm.insufficient_balance"
                             : "status.mnera.hub.outbound_full";
@@ -2267,9 +2210,6 @@ public final class MneraWorldManager {
                     return;
                 }
                 if (useCash && hub != null) {
-                    if (totalCost > res.totalCurrency()) {
-                        giveChangeCoins(player, totalCost - res.totalCurrency());
-                    }
                     data.economy().recordCashPaidToVillage(res.totalCurrency());
                 } else {
                     bank.debitAccount(activeRef, res.totalCurrency(), BankAccountManager.TransactionType.TRADE_BUY, now, village.getVillageName(), order.itemId());
@@ -2281,6 +2221,7 @@ public final class MneraWorldManager {
                         .orElse(order.unitPrice());
                 data.economy().recordTrade(order.itemId(), res.executedQty(), basePrice, false, res.totalCurrency());
                 data.setDirty();
+                CommerceProgress.purchase(player, isTerminal);
                 MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.order_fulfilled", res.totalCurrency()).withStyle(ChatFormatting.GREEN));
             }
             case "SELL_ORDER" -> {
@@ -2339,10 +2280,13 @@ public final class MneraWorldManager {
                     return;
                 }
 
+                List<ItemStack> payout = new ArrayList<>();
                 VillageRecord.TradeExecutionResult res = village.executeBuyOrderAndRecord(
-                        orderId, targetQty, slotMatcher, data.economy(), MneraDataLoader.goodsCatalog());
+                        orderId, targetQty, slotMatcher, data.economy(), MneraDataLoader.goodsCatalog(),
+                        amount -> !useCash || hub == null || payout.addAll(CASH.payout(amount)));
                 if (!res.success()) {
-                    if ("status.mnera.basket.payroll".equals(res.failureReason())) {
+                    if ("status.mnera.basket.payroll".equals(res.failureReason())
+                            || "status.mnera.atm.invalid_amount".equals(res.failureReason())) {
                         MneraNative.sendActionBar(player, Component.translatable(res.failureReason()));
                         return;
                     }
@@ -2369,13 +2313,14 @@ public final class MneraWorldManager {
                     CommTerminalItem.consumeActionFe(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_TRADE);
                 }
                 if (useCash && hub != null) {
-                    giveChangeCoins(player, res.totalCurrency());
+                    CashTransactions.give(player, payout);
                     data.economy().recordVillagePaidCash(res.totalCurrency());
                 } else {
                     bank.creditAccount(activeRef, res.totalCurrency(), BankAccountManager.TransactionType.TRADE_SELL, now, village.getVillageName(), order.itemId());
                     data.economy().recordInternalTransferRebalance(res.totalCurrency(), -res.totalCurrency());
                 }
                 data.setDirty();
+                CommerceProgress.delivery(player, isTerminal);
                 MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.order_fulfilled", res.totalCurrency()).withStyle(ChatFormatting.GREEN));
             }
             case "TOGGLE_ORDER_AUTO" -> {
@@ -2387,7 +2332,7 @@ public final class MneraWorldManager {
             }
             case "DELIVER_EXPANSION" -> {
                 ExpansionDesire desire = village.getActiveExpansion();
-                if (desire == null) {
+                if (desire == null || !RESOURCES.supports(village, desire)) {
                     return;
                 }
                 if (desire.allMaterialsDelivered() && village.getVillageBalance() < desire.constructionBudgetCost()) {
@@ -2471,6 +2416,7 @@ public final class MneraWorldManager {
                 if (sink > 0L) {
                     data.economy().recordVillageMoneySink(sink);
                     data.setDirty();
+                    CommerceProgress.upgrade(player);
                     Component lvlName = Component.translatable("level.mnera." + village.getLevel());
                     MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.upgraded", village.getVillageName(), village.getLevel(), lvlName).withStyle(ChatFormatting.GOLD));
                 } else {
@@ -2541,6 +2487,7 @@ public final class MneraWorldManager {
         Optional<WorkplaceSpec> specOpt = MneraDataLoader.workplaceCatalog().getAidById(professionId);
         if (specOpt.isEmpty()
                 || !specOpt.get().enabled()
+                || !specOpt.get().hasArchetype() || !RESOURCES.supports(village)
                 || !MneraNative.blockExists(specOpt.get().workstationBlockId())) {
             MneraNative.sendActionBar(
                     player,
@@ -2611,6 +2558,20 @@ public final class MneraWorldManager {
             reservedZone = preview.reservedZone();
         }
 
+        String projectId = "aid_" + now + "_" + (village.getAidProjects().size() + 1) + "_" + Math.abs(RNG.nextInt(10000));
+        String payerCo = (!payCash && activeRef.scope() == BankAccountManager.AccountScope.COMPANY)
+                ? activeRef.accountId()
+                : null;
+        var zone = reservedZone;
+        var project = RESOURCES.prepareAid(village, () -> AidConstructionProject.create(
+                projectId, spec, size, village.getBiomeStyle(), costIc, size.gatherTicks(cfg),
+                zone, player.getUUID(), payerCo, payCash, village.palette())).orElse(null);
+        if (project == null) {
+            MneraNative.sendActionBar(player,
+                    Component.translatable("status.mnera.aid.no_site").withStyle(ChatFormatting.RED));
+            return;
+        }
+
         // Deduct Terminal 400 FE only after all preconditions & loaded-site check succeeded
         if (isTerminal && !CommTerminalItem.consumeActionFe(
                 terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
@@ -2675,22 +2636,6 @@ public final class MneraWorldManager {
         if (reservedZone != null) {
             village.addOccupiedZone(reservedZone);
         }
-        String projectId = "aid_" + now + "_" + (village.getAidProjects().size() + 1) + "_" + Math.abs(RNG.nextInt(10000));
-        String payerCo = (!payCash && activeRef.scope() == BankAccountManager.AccountScope.COMPANY)
-                ? activeRef.accountId()
-                : null;
-        AidConstructionProject project = AidConstructionProject.create(
-                projectId,
-                spec,
-                size,
-                village.getBiomeStyle(),
-                costIc,
-                size.gatherTicks(cfg),
-                reservedZone,
-                player.getUUID(),
-                payerCo,
-                payCash
-        );
         village.addAidProject(project);
         syncMacroAccountTotals(data);
         data.setDirty();
@@ -2738,17 +2683,22 @@ public final class MneraWorldManager {
             return;
         }
 
+        long refundIc = proj.paidIc();
+        boolean refundToCash = proj.paidWithCash() && !isTerminal && isPayer;
+        var refund = refundToCash ? CASH.payout(refundIc) : List.<ItemStack>of();
+        if (refundToCash && refundIc > 0 && refund.isEmpty()) {
+            MneraNative.sendActionBar(player, Component.translatable("status.mnera.atm.invalid_amount"));
+            return;
+        }
         if (proj.reservedZone() != null) {
             village.removeOccupiedZone(proj.reservedZone());
         }
         village.discardUnstartedAidJob(proj);
         village.removeAidProject(proj.projectId());
 
-        long refundIc = proj.paidIc();
         if (refundIc > 0L) {
-            boolean refundToCash = proj.paidWithCash() && !isTerminal && isPayer;
             if (refundToCash) {
-                giveChangeCoins(player, refundIc);
+                CashTransactions.give(player, refund);
             } else {
                 BankAccountManager.AccountRef refundRef = resolveAidRefundAccount(bank, proj, activeRef);
                 bank.creditAccount(
@@ -2818,6 +2768,7 @@ public final class MneraWorldManager {
         }
         if (specOpt.isEmpty()
                 || !specOpt.get().enabled()
+                || !specOpt.get().hasArchetype() || !RESOURCES.supports(village)
                 || !MneraNative.blockExists(specOpt.get().workstationBlockId())) {
             return Optional.of(Component.translatable("status.mnera.aid.unknown_profession", professionArg));
         }
@@ -2854,7 +2805,8 @@ public final class MneraWorldManager {
                 reservedZone,
                 actorUuid,
                 null,
-                false
+                false,
+                village.palette()
         );
         village.addAidProject(project);
         syncMacroAccountTotals(data);
@@ -2992,8 +2944,9 @@ public final class MneraWorldManager {
         // 1. Deduct startup currency (prefer bank account, else physical cash in inventory with exact change)
         long costIc = cfg.negotiationCostUc();
         boolean paidByBank = false;
+        var ref = data.bank().resolveSettlementAccount(player.getUUID());
+        List<ItemStack> refund = List.of();
         if (costIc > 0L) {
-            BankAccountManager.AccountRef ref = data.bank().resolveSettlementAccount(player.getUUID());
             if (data.bank().getBalance(ref) >= costIc) {
                 BankAccountManager.BankResult deb = data.bank().debitAccount(
                         ref, costIc, BankAccountManager.TransactionType.NEGOTIATION,
@@ -3010,20 +2963,15 @@ public final class MneraWorldManager {
                 }
                 paidByBank = true;
             } else {
-                long collected = consumeCoinsFromInventory(player, costIc);
-                if (collected > costIc) {
-                    giveChangeCoins(player, collected - costIc);
+                refund = CASH.payout(costIc);
+                if (refund.isEmpty() || !CASH.collect(player, null, 0, costIc)) {
+                    MneraNative.sendActionBar(player, Component.translatable("status.mnera.atm.invalid_amount"));
+                    return;
                 }
-                data.economy().recordCashPaidToVillage(costIc);
             }
         }
 
-        // 2. Consume all active startup supplies from NegotiationRequirementRegistry
-        for (NegotiationRequirementStatus reqStatus : check.items()) {
-            consumeTagOrPredicateFromPlayer(player, reqStatus.requirement().count(), reqStatus.matcher());
-        }
-
-        // 3. Establish partnership & deploy blast-proof Cooperation Hub at Bell location!
+        // A cancelled partnership must leave the supplies and the payment intact.
         String activeCo = data.bank().getPersonal(player.getUUID())
                 .map(BankAccountManager.PersonalAccount::activeCompanyId)
                 .orElse(null);
@@ -3033,6 +2981,22 @@ public final class MneraWorldManager {
                 costIc,
                 cfg.initialVillageWorkingCapital()
         );
+        if (!village.isPartnered()) {
+            if (paidByBank) {
+                data.bank().creditAccount(ref, costIc, BankAccountManager.TransactionType.SYSTEM_ADJUST,
+                        level.getGameTime(), village.getVillageName(), "Partnership Cancelled Refund");
+            } else {
+                CashTransactions.give(player, refund);
+            }
+            sendMayorSync(player, level, village);
+            return;
+        }
+        if (costIc > 0L && !paidByBank) data.economy().recordCashPaidToVillage(costIc);
+        // 2. Consume all active startup supplies from NegotiationRequirementRegistry
+        for (NegotiationRequirementStatus reqStatus : check.items()) {
+            consumeTagOrPredicateFromPlayer(player, reqStatus.requirement().count(), reqStatus.matcher());
+        }
+
         if (paidByBank && costIc > 0L) {
             data.economy().recordInternalTransferRebalance(-costIc, costIc);
         }
@@ -3061,6 +3025,7 @@ public final class MneraWorldManager {
 
         endAllNegotiationsForPlayer(player);
         player.closeContainer();
+        CommerceProgress.partnership(player);
         player.sendSystemMessage(
                 Component.translatable("status.mnera.hub.partnership_signed", village.getVillageName())
                         .withStyle(ChatFormatting.GREEN)
@@ -3266,13 +3231,7 @@ public final class MneraWorldManager {
     }
 
     private static boolean canAffordCash(ServerPlayer player, CooperationHubBlockEntity hub, long requiredIc) {
-        Container cashBox = resolveHubCashBox(player, hub);
-        ItemStack cashSlot = cashBox.getItem(resolveHubCashSlotIndex(player));
-        long slotVal = LegalTenderRegistry.global().findByItemId(MneraNative.itemId(cashSlot))
-                .filter(LegalTenderSpec::depositable)
-                .map(spec -> Math.multiplyExact(spec.faceValueUc(), (long) cashSlot.getCount()))
-                .orElse(0L);
-        return slotVal + countCoinsInInventory(player) >= requiredIc;
+        return CASH.availableCash(player, resolveHubCashBox(player, hub), resolveHubCashSlotIndex(player)) >= requiredIc;
     }
 
     // =========================================================================
@@ -3416,7 +3375,7 @@ public final class MneraWorldManager {
                 root.put("selectedVillage", detail);
             });
         }
-        attachActiveMarketEvents(root, level.getGameTime());
+        attachActiveMarketEvents(root, level.getGameTime(), data.economy().macroEventRegistry());
         attachServicesSnapshot(root, ServiceTarget.COMM_TERMINAL, player, data, selected, level.getGameTime());
 
         MneraNative.sendToPlayer(player, new MneraSyncPayload("TERMINAL", BlockPos.ZERO, JsonLite.toJson(root)));
@@ -3509,7 +3468,7 @@ public final class MneraWorldManager {
             cpiHistory.add(snap.cpiIndex());
         }
         root.put("cpiHistory", cpiHistory);
-        attachActiveMarketEvents(root, level.getGameTime());
+        attachActiveMarketEvents(root, level.getGameTime(), data.economy().macroEventRegistry());
 
         // Upgrade requirements
         root.put("canUpgrade", upStatus.eligible());
@@ -3604,7 +3563,7 @@ public final class MneraWorldManager {
         if (v.getActiveExpansion() != null) {
             ExpansionDesire ed = v.getActiveExpansion();
             Map<String, Object> edm = new LinkedHashMap<>();
-            edm.put("projectType", ed.projectType().name());
+            edm.put("projectType", VillageIds.displayKey(ed.projectTypeId()));
             edm.put("budget", ed.constructionBudgetCost());
             edm.put("autoFulfill", ed.autoFulfill());
             edm.put("required", new LinkedHashMap<>(ed.requiredMaterials()));
@@ -3901,8 +3860,8 @@ public final class MneraWorldManager {
         return map;
     }
 
-    private static void attachActiveMarketEvents(Map<String, Object> root, long currentTick) {
-        List<MacroMarketEvent> active = MacroEventRegistry.global().activeEventsAt(currentTick);
+    private static void attachActiveMarketEvents(Map<String, Object> root, long currentTick, MacroEventRegistry events) {
+        List<MacroMarketEvent> active = events.activeEventsAt(currentTick);
         List<Map<String, Object>> list = new ArrayList<>(active.size());
         for (MacroMarketEvent ev : active) {
             Map<String, Object> em = new LinkedHashMap<>();
@@ -4059,88 +4018,11 @@ public final class MneraWorldManager {
     }
 
     private static long countCoinsInInventory(Player player) {
-        long sum = 0L;
-        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-            ItemStack s = player.getInventory().getItem(i);
-            Optional<LegalTenderSpec> spec = LegalTenderRegistry.global().findByItemId(MneraNative.itemId(s));
-            if (spec.isPresent() && spec.get().depositable()) {
-                sum = Math.addExact(sum, Math.multiplyExact(spec.get().faceValueUc(), (long) s.getCount()));
-            }
-        }
-        return sum;
+        return CASH.availableCash(player, null, 0);
     }
 
-    private static boolean consumeCashPayment(ServerPlayer player, CooperationHubBlockEntity hub, long requiredIc) {
-        Container cashBox = resolveHubCashBox(player, hub);
-        int cashIdx = resolveHubCashSlotIndex(player);
-        ItemStack cashSlot = cashBox.getItem(cashIdx);
-        Optional<LegalTenderSpec> slotSpec = LegalTenderRegistry.global()
-                .findByItemId(MneraNative.itemId(cashSlot))
-                .filter(LegalTenderSpec::depositable);
-        long slotVal = slotSpec.map(spec -> Math.multiplyExact(spec.faceValueUc(), (long) cashSlot.getCount())).orElse(0L);
-        long invVal = countCoinsInInventory(player);
-        if (slotVal + invVal < requiredIc) {
-            return false;
-        }
-        long collected = 0L;
-        if (slotVal > 0L && slotSpec.isPresent()) {
-            long unitVal = slotSpec.get().faceValueUc();
-            int needed = (int) Math.min(cashSlot.getCount(), (requiredIc - collected + unitVal - 1L) / unitVal);
-            cashSlot.shrink(needed);
-            if (cashSlot.isEmpty()) {
-                cashBox.setItem(cashIdx, ItemStack.EMPTY);
-            } else {
-                cashBox.setChanged();
-            }
-            collected += needed * unitVal;
-        }
-        if (collected < requiredIc) {
-            collected += consumeCoinsFromInventory(player, requiredIc - collected);
-        }
-        if (collected > requiredIc) {
-            giveChangeCoins(player, collected - requiredIc);
-        }
-        return true;
-    }
-
-    private static long consumeCoinsFromInventory(Player player, long targetIc) {
-        long collected = 0L;
-        for (int i = 0; i < player.getInventory().getContainerSize() && collected < targetIc; i++) {
-            ItemStack s = player.getInventory().getItem(i);
-            Optional<LegalTenderSpec> specOpt = LegalTenderRegistry.global()
-                    .findByItemId(MneraNative.itemId(s))
-                    .filter(LegalTenderSpec::depositable);
-            if (specOpt.isEmpty() || s.isEmpty()) {
-                continue;
-            }
-            long unitVal = specOpt.get().faceValueUc();
-            int take = (int) Math.min(s.getCount(), (targetIc - collected + unitVal - 1L) / unitVal);
-            s.shrink(take);
-            if (s.isEmpty()) {
-                player.getInventory().setItem(i, ItemStack.EMPTY);
-            }
-            collected += take * unitVal;
-        }
-        return collected;
-    }
-
-    private static void giveChangeCoins(ServerPlayer player, long amountIc) {
-        if (amountIc <= 0L) {
-            return;
-        }
-        for (Map.Entry<String, Integer> e : LegalTenderRegistry.global()
-                .decomposeToItemIds(amountIc, MneraNative::isModLoaded).entrySet()) {
-            int rem = e.getValue();
-            String itemId = e.getKey();
-            while (rem > 0) {
-                int batch = Math.min(64, rem);
-                ItemStack stack = MneraNative.stack(itemId, batch);
-                rem -= batch;
-                if (!stack.isEmpty() && !player.getInventory().add(stack)) {
-                    player.drop(stack, false);
-                }
-            }
-        }
+    private static boolean consumeCashPayment(ServerPlayer player, CooperationHubBlockEntity hub, long amount) {
+        return CASH.collect(player, resolveHubCashBox(player, hub), resolveHubCashSlotIndex(player), amount);
     }
 
     private static int countMatchingInInventory(Player player, java.util.function.Predicate<ItemStack> pred) {
@@ -4304,16 +4186,6 @@ public final class MneraWorldManager {
     private static Component activeAccountLabelComponent(BankAccountManager bank, UUID playerUuid) {
         String label = activeAccountLabel(bank, playerUuid);
         return label.isEmpty() ? Component.translatable("gui.mnera.account.personal") : Component.literal(label);
-    }
-
-    private static ItemStack findHeldTerminal(Player player) {
-        if (player.getMainHandItem().getItem() instanceof CommTerminalItem) {
-            return player.getMainHandItem();
-        }
-        if (player.getOffhandItem().getItem() instanceof CommTerminalItem) {
-            return player.getOffhandItem();
-        }
-        return ItemStack.EMPTY;
     }
 
     private static boolean isWaterNearVillage(ServerLevel overworld, VillageRecord v) {

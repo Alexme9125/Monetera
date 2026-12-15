@@ -1,5 +1,6 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry.ProjectTypeSpec;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -15,6 +16,7 @@ import java.util.Objects;
 public final class StructureBlueprint {
 
     private final ProjectType projectType;
+    private final ProjectTypeSpec policy;
     private final BiomeStyle biomeStyle;
     private final Facing2D facing;
     private final int width;
@@ -35,7 +37,10 @@ public final class StructureBlueprint {
             List<BlockPlacement> placements,
             List<SpawnMarker> spawnMarkers,
             int roadAttachDx,
-            int roadAttachDz) {
+            int roadAttachDz,
+            ProjectTypeSpec policy) {
+        this.policy = policy == null
+                ? ProjectTypeSpec.fromLegacy(projectType) : policy;
         this.projectType = Objects.requireNonNull(projectType, "projectType");
         this.biomeStyle = Objects.requireNonNull(biomeStyle, "biomeStyle");
         this.facing = Objects.requireNonNull(facing, "facing");
@@ -52,6 +57,17 @@ public final class StructureBlueprint {
         this.spawnMarkers = List.copyOf(Objects.requireNonNull(spawnMarkers, "spawnMarkers"));
         this.roadAttachDx = roadAttachDx;
         this.roadAttachDz = roadAttachDz;
+    }
+
+    /** Registry identity and placement constraints, also retained by rotated copies. */
+    public ProjectTypeSpec policy() {
+        return policy;
+    }
+
+    StructureBlueprint withPolicy(ProjectTypeSpec registered) {
+        if (registered.equals(policy)) return this;
+        return new StructureBlueprint(projectType, biomeStyle, facing, width, height, depth, placements,
+                spawnMarkers, roadAttachDx, roadAttachDz, registered);
     }
 
     /**
@@ -192,7 +208,7 @@ public final class StructureBlueprint {
                 rotatedPlacements,
                 rotatedMarkers,
                 rotAttach.x(),
-                rotAttach.z());
+                rotAttach.z(), policy);
     }
 
     /**
@@ -400,7 +416,7 @@ public final class StructureBlueprint {
                     list,
                     markers,
                     roadAttachDx,
-                    roadAttachDz);
+                    roadAttachDz, null);
         }
 
         private void checkBounds(int dx, int dy, int dz) {

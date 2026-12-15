@@ -39,6 +39,7 @@ import java.util.UUID;
  * @param payerPlayerUuid UUID of the player who commissioned this aid project (nullable)
  * @param payerCompanyId company/guild bank account ID if funded via company account (nullable)
  * @param paidWithCash {@code true} if funded by physical cash coins, {@code false} if funded via bank account
+ * @param archetypeId exact registry identity, preserved when the supplying addon is missing
  */
 public record AidConstructionProject(
         String projectId,
@@ -56,7 +57,31 @@ public record AidConstructionProject(
         String plannedJobId,
         UUID payerPlayerUuid,
         String payerCompanyId,
+        boolean paidWithCash,
+        String archetypeId) {
+
+    /** Compatibility constructor for built-in enum callers. */
+    public AidConstructionProject(
+        String projectId,
+        String professionId,
+        String workstationBlockId,
+        WorkplaceArchetype archetype,
+        String displayNameFallback,
+        WorkplaceSize size,
+        Status status,
+        long paidIc,
+        Map<String, Integer> requiredMaterials,
+        double gatheredProgressTicks,
+        int requiredTicks,
+        Aabb3i reservedZone,
+        String plannedJobId,
+        UUID payerPlayerUuid,
+        String payerCompanyId,
         boolean paidWithCash) {
+        this(projectId, professionId, workstationBlockId, archetype,
+                displayNameFallback, size, status, paidIc, requiredMaterials,
+                gatheredProgressTicks, requiredTicks, reservedZone, plannedJobId, payerPlayerUuid, payerCompanyId, paidWithCash, null);
+    }
 
     /**
      * Lifecycle states of an {@link AidConstructionProject}.
@@ -89,6 +114,8 @@ public record AidConstructionProject(
         professionId = professionId.trim().toLowerCase(Locale.ROOT);
         workstationBlockId = workstationBlockId.trim().toLowerCase(Locale.ROOT);
         archetype = archetype == null ? WorkplaceArchetype.GENERIC : archetype;
+        archetypeId = VillageIds.key(archetypeId, archetype);
+        archetype = VillageIds.archetype(archetypeId, archetype);
         displayNameFallback = displayNameFallback == null ? "" : displayNameFallback.trim();
         Objects.requireNonNull(size, "size");
         Objects.requireNonNull(status, "status");
@@ -145,6 +172,14 @@ public record AidConstructionProject(
             UUID payerPlayerUuid,
             String payerCompanyId,
             boolean paidWithCash) {
+        return create(projectId, spec, size, biomeStyle, paidIc, requiredTicks, reservedZone,
+                payerPlayerUuid, payerCompanyId, paidWithCash, biomeStyle.palette());
+    }
+
+    /** Uses the village's resolved palette for both material estimates and placement. */
+    public static AidConstructionProject create(String projectId, WorkplaceSpec spec, WorkplaceSize size,
+            BiomeStyle biomeStyle, long amountUc, int requiredTicks, Aabb3i reservedZone,
+            UUID payerPlayerUuid, String payerCompanyId, boolean paidWithCash, BiomePalette palette) {
         Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(size, "size");
         Objects.requireNonNull(biomeStyle, "biomeStyle");
@@ -156,15 +191,15 @@ public record AidConstructionProject(
                 spec.displayNameFallback(),
                 size,
                 Status.COLLECTING,
-                paidIc,
-                WorkplaceCatalog.requiredMaterials(spec, size, biomeStyle),
+                amountUc,
+                WorkplaceCatalog.requiredMaterials(spec, size, biomeStyle, palette),
                 0.0,
                 requiredTicks,
                 reservedZone,
                 "",
                 payerPlayerUuid,
                 payerCompanyId,
-                paidWithCash);
+                paidWithCash, spec.archetypeId());
     }
 
     /**
@@ -246,7 +281,7 @@ public record AidConstructionProject(
                 plannedJobId,
                 payerPlayerUuid,
                 payerCompanyId,
-                paidWithCash);
+                paidWithCash, archetypeId);
     }
 
     /**
@@ -280,7 +315,7 @@ public record AidConstructionProject(
                 nextStatus == Status.BUILDING ? plannedJobId : "",
                 payerPlayerUuid,
                 payerCompanyId,
-                paidWithCash);
+                paidWithCash, archetypeId);
     }
 
     /**
@@ -309,7 +344,7 @@ public record AidConstructionProject(
                 plannedJobId,
                 payerPlayerUuid,
                 payerCompanyId,
-                paidWithCash);
+                paidWithCash, archetypeId);
     }
 
     /**
@@ -338,7 +373,7 @@ public record AidConstructionProject(
                 jobId.trim(),
                 payerPlayerUuid,
                 payerCompanyId,
-                paidWithCash);
+                paidWithCash, archetypeId);
     }
 
     /**
@@ -361,7 +396,7 @@ public record AidConstructionProject(
                 List.of(),
                 true,
                 archetype == WorkplaceArchetype.GENERIC,
-                displayNameFallback);
+                displayNameFallback, archetypeId);
     }
 
     /**

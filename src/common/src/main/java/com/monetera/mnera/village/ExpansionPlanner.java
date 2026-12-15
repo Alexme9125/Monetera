@@ -1,5 +1,7 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry.ProjectTypeSpec;
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -120,9 +122,41 @@ public final class ExpansionPlanner {
             VillageRecord village, ProjectType projectType, TerrainProbe probe, String jobId) {
         Objects.requireNonNull(village, "village");
         Objects.requireNonNull(projectType, "projectType");
-        StructureBlueprint canonical = VillageArchitectureCatalog.getBlueprint(
-                village.getBiomeStyle(), projectType);
+        return planRegistered(village, VillageIds.key(null, projectType), probe, jobId);
+    }
+
+    /** Resolves the exact project and style. Missing providers leave the pending desire untouched. */
+    public PlanResult planRegistered(VillageRecord village, String projectId, TerrainProbe probe, String jobId) {
+        var spec = ProjectTypeRegistry.global().getById(projectId).orElse(null);
+        if (village.style().isEmpty() || spec == null || spec.legacyType() == null && spec.blueprintProvider() == null)
+            return PlanResult.fail("Missing village style or project layout: " + projectId);
+        StructureBlueprint canonical;
+        try {
+            canonical = VillageArchitectureCatalog.getRegisteredBlueprint(village, spec);
+        } catch (RuntimeException | LinkageError error) {
+            return PlanResult.fail("Invalid blueprint for " + projectId + ": " + error.getMessage());
+        }
         return planBlueprintIgnoringZone(village, canonical, probe, jobId, false, null);
+    }
+
+    /** Keeps the standard rotation intact when no addon projects are installed. */
+    public ProjectTypeSpec selectNextProject(
+            VillageRecord village, boolean hasNearbyWater) {
+        var registry = ProjectTypeRegistry.global();
+        ProjectType base = selectNextProjectType(village, hasNearbyWater);
+        int age = village.getOccupiedZones().size();
+        // Leave the housing turns and special reserved pads to the existing planner.
+        if (age % 2 == 1 && !base.isTreraLogisticsPad()) {
+            var addons = registry.allProjectTypes().stream()
+                    .filter(spec -> spec.legacyType() == null
+                            || !spec.id().equals(VillageIds.key(null, spec.legacyType())))
+                    .filter(spec -> spec.blueprintProvider() != null || spec.legacyType() != null)
+                    .filter(spec -> !spec.aidWorkplace() && village.getLevel() >= spec.minVillageLevel())
+                    .filter(spec -> !spec.requiresWaterEdge() || hasNearbyWater)
+                    .sorted(java.util.Comparator.comparing(s -> s.id())).toList();
+            if (!addons.isEmpty()) return addons.get((age / 2) % addons.size());
+        }
+        return registry.getById(base.name()).orElseThrow();
     }
 
     /**
@@ -183,7 +217,7 @@ public final class ExpansionPlanner {
             return PlanResult.fail("Invalid expansion radius bounds");
         }
 
-        ProjectType projectType = canonical.projectType();
+        var projectType = canonical.policy();
         BlockPos3i hub = village.getHubPos();
 
         // Collect all existing blocked zones (registered occupiedZones excluding own pre-reserved zone + active queue)
@@ -205,7 +239,8 @@ public final class ExpansionPlanner {
             }
         }
 
-        ExpansionSurvey routes = projectType.isResidential() || projectType.isAidWorkplace()
+        ExpansionSurvey routes = !projectType.requiresWaterEdge()
+                && (projectType.isResidential() || projectType.aidWorkplace())
                 ? new ExpansionSurvey(village, probe, ignoredOwnReservedZone) : null;
         if (routes != null && !routes.hasFrontage()) {
             return PlanResult.fail("No accessible loaded walking surface beside the village hub");
@@ -271,7 +306,7 @@ public final class ExpansionPlanner {
         }
 
         return PlanResult.fail(
-                "No collision-safe terrain site found for " + projectType
+                "No collision-safe terrain site found for " + projectType.id()
                         + " within radius " + minRadius + ".." + maxRadius);
     }
 
@@ -447,7 +482,7 @@ public final class ExpansionPlanner {
         }
 
         // 2. Terrain elevation, foundation, and special waterfront/sky rules
-        boolean isPier = bp.projectType().requiresWaterEdge();
+        boolean isPier = bp.policy().requiresWaterEdge();
         int[][] surfaceYs = routes == null ? new int[w][d] : null;
         boolean[][] isWater = routes == null ? new boolean[w][d] : null;
         int originY;
@@ -546,7 +581,7 @@ public final class ExpansionPlanner {
         }
 
         // 4. Open-sky clearance for LC2 logistics pads (helipad & pier deck)
-        if (bp.projectType().requiresOpenSky()) {
+        if (bp.policy().requiresOpenSky()) {
             int padMinX = originX + 1;
             int padMaxX = maxX - 1;
             int padMinZ = originZ + 1;
@@ -562,7 +597,7 @@ public final class ExpansionPlanner {
 
         // 5. Assemble complete bottom-up placements: foundation pillars + blueprint + connecting road spur
         BlockPos3i origin = new BlockPos3i(originX, originY, originZ);
-        BiomePalette palette = village.getBiomeStyle().palette();
+        BiomePalette palette = village.palette();
         Map<BlockPos3i, String> placementMap = new LinkedHashMap<>();
 
         // Reject an unreachable entrance before materializing hundreds of blueprint cells.
@@ -632,7 +667,7 @@ public final class ExpansionPlanner {
                 origin,
                 reservedZone,
                 worldPlacements,
-                worldMarkers);
+                worldMarkers).withRegistryIds(bp.policy().id(), village.getBiomeStyleId());
 
         // Verify the very same supported landing, indoor aisle and spawn cells that will be
         // checked again when work starts, including player obstructions in an empty doorway.

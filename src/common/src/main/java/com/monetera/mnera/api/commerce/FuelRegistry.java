@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MintIngredient;
@@ -120,7 +121,7 @@ public final class FuelRegistry {
     /** Registers a custom fuel in the SPI/API layer (survives datapack reload). */
     public synchronized void register(FuelSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        spiAndApi.put(spec.key(), spec);
+        spiAndApi().put(spec.key(), spec);
     }
 
     /** Convenience method registering an ATM auxiliary fuel FE yield. */
@@ -142,7 +143,7 @@ public final class FuelRegistry {
         }
         String trimmed = itemOrTagSpec.trim().toLowerCase(Locale.ROOT);
         String normSpec = trimmed.startsWith("#") ? CommonTagAliases.normalizeTagSpec(trimmed) : trimmed;
-        return spiAndApi.remove(target.name() + "|" + normSpec) != null;
+        return spiAndApi().remove(target.name() + "|" + normSpec) != null;
     }
 
     /** Merges fuel declarations from datapack or config JSON ({@code data/<ns>/mnera/fuels/*.json}). */
@@ -233,7 +234,7 @@ public final class FuelRegistry {
     /** Resets all layers back to built-in defaults (for test isolation). */
     public synchronized void resetToBuiltIn() {
         builtIn.clear();
-        spiAndApi.clear();
+        spiAndApi().clear();
         datapack.clear();
         config.clear();
         disabledKeys.clear();
@@ -263,7 +264,7 @@ public final class FuelRegistry {
 
     private Map<String, FuelSpec> effectiveMap() {
         Map<String, FuelSpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(spiAndApi);
+        merged.putAll(spiAndApi());
         merged.putAll(datapack);
         merged.putAll(config);
         for (String disabled : disabledKeys) {
@@ -318,5 +319,9 @@ public final class FuelRegistry {
             datapack.put(spec.key(), spec);
         }
         return true;
+    }
+
+    private Map<String, FuelSpec> spiAndApi() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiAndApi) : spiAndApi;
     }
 }

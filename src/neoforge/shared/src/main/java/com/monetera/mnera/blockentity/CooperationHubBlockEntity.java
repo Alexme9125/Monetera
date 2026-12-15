@@ -142,7 +142,7 @@ public final class CooperationHubBlockEntity extends MneraBlockEntityBase
         @Override
         public boolean canPlaceItem(int slot, ItemStack stack) {
             if (slot == LOCAL_SLOT_CASH) {
-                return LegalTenderRegistry.global().isLegalTender(MneraNative.itemId(stack));
+                return LegalTenderRegistry.global().isDepositable(MneraNative.itemId(stack));
             }
             return TriModePowerMath.isSupportedHubUpgrade(MneraNative.itemId(stack), MneraNative::itemIdHasTag);
         }

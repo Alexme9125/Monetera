@@ -102,18 +102,18 @@ public final class MneraRegistryApi {
      */
     public static void registerTradeGood(TradeGood good) {
         Objects.requireNonNull(good, "good must not be null");
-        CUSTOM_GOODS.put(good.id(), new RegisteredGood(good, MoneteraExtensions.registrationSource()));
+        customGoods().put(good.id(), new RegisteredGood(good, MoneteraExtensions.registrationSource()));
     }
 
     /** Returns the live API entry without copying the entire catalog for each inventory slot. */
     public static TradeGood registeredTradeGood(String id) {
-        RegisteredGood entry = id == null ? null : CUSTOM_GOODS.get(id);
+        RegisteredGood entry = id == null ? null : customGoods().get(id);
         return entry == null ? null : entry.good();
     }
 
     /** Provider ID of the current API entry, or an empty string when no such registration exists. */
     public static String tradeGoodSource(String id) {
-        RegisteredGood entry = id == null ? null : CUSTOM_GOODS.get(id);
+        RegisteredGood entry = id == null ? null : customGoods().get(id);
         return entry == null ? "" : entry.origin();
     }
 
@@ -124,7 +124,7 @@ public final class MneraRegistryApi {
      * @return {@code true} if removed
      */
     public static boolean unregisterTradeGood(String goodId) {
-        return goodId != null && CUSTOM_GOODS.remove(goodId) != null;
+        return goodId != null && customGoods().remove(goodId) != null;
     }
 
     /**
@@ -133,7 +133,7 @@ public final class MneraRegistryApi {
      * @return unmodifiable list of custom trade goods
      */
     public static List<TradeGood> getRegisteredTradeGoods() {
-        return CUSTOM_GOODS.values().stream().map(RegisteredGood::good).toList();
+        return customGoods().values().stream().map(RegisteredGood::good).toList();
     }
 
     /**
@@ -144,7 +144,7 @@ public final class MneraRegistryApi {
      */
     public static void registerMintRecipe(MintRecipe recipe) {
         Objects.requireNonNull(recipe, "recipe must not be null");
-        CUSTOM_MINT_RECIPES.put(recipe.id(), recipe);
+        customMintRecipes().put(recipe.id(), recipe);
     }
 
     /**
@@ -154,7 +154,7 @@ public final class MneraRegistryApi {
      * @return {@code true} if removed
      */
     public static boolean unregisterMintRecipe(String recipeId) {
-        return recipeId != null && CUSTOM_MINT_RECIPES.remove(recipeId) != null;
+        return recipeId != null && customMintRecipes().remove(recipeId) != null;
     }
 
     /**
@@ -163,7 +163,7 @@ public final class MneraRegistryApi {
      * @return unmodifiable list of custom mint recipes
      */
     public static List<MintRecipe> getRegisteredMintRecipes() {
-        return Collections.unmodifiableList(new ArrayList<>(CUSTOM_MINT_RECIPES.values()));
+        return Collections.unmodifiableList(new ArrayList<>(customMintRecipes().values()));
     }
 
     /**
@@ -191,9 +191,9 @@ public final class MneraRegistryApi {
         Objects.requireNonNull(provider, "provider must not be null");
         String norm = providerId.trim();
         synchronized (SEASON_LOCK) {
-            SEASON_PROVIDER_MAP.put(
+            seasonProviderMap().put(
                     norm, new OrderedProvider<>(norm, priority, SEQUENCE.incrementAndGet(), provider));
-            rebuildSeasonSnapshot();
+            RegistrationBatch.publish(MneraRegistryApi::rebuildSeasonSnapshot);
         }
     }
 
@@ -208,9 +208,9 @@ public final class MneraRegistryApi {
             return false;
         }
         synchronized (SEASON_LOCK) {
-            boolean removed = SEASON_PROVIDER_MAP.remove(providerId.trim()) != null;
+            boolean removed = seasonProviderMap().remove(providerId.trim()) != null;
             if (removed) {
-                rebuildSeasonSnapshot();
+                RegistrationBatch.publish(MneraRegistryApi::rebuildSeasonSnapshot);
             }
             return removed;
         }
@@ -274,9 +274,9 @@ public final class MneraRegistryApi {
         Objects.requireNonNull(provider, "provider must not be null");
         String norm = providerId.trim();
         synchronized (TIER_LOCK) {
-            TIER_PROVIDER_MAP.put(
+            tierProviderMap().put(
                     norm, new OrderedProvider<>(norm, priority, SEQUENCE.incrementAndGet(), provider));
-            rebuildTierSnapshot();
+            RegistrationBatch.publish(MneraRegistryApi::rebuildTierSnapshot);
         }
     }
 
@@ -291,9 +291,9 @@ public final class MneraRegistryApi {
             return false;
         }
         synchronized (TIER_LOCK) {
-            boolean removed = TIER_PROVIDER_MAP.remove(providerId.trim()) != null;
+            boolean removed = tierProviderMap().remove(providerId.trim()) != null;
             if (removed) {
-                rebuildTierSnapshot();
+                RegistrationBatch.publish(MneraRegistryApi::rebuildTierSnapshot);
             }
             return removed;
         }
@@ -340,7 +340,7 @@ public final class MneraRegistryApi {
      */
     public static void registerWorkplace(WorkplaceSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        CUSTOM_WORKPLACES.put(spec.professionId(), spec);
+        customWorkplaces().put(spec.professionId(), spec);
     }
 
     /**
@@ -353,7 +353,7 @@ public final class MneraRegistryApi {
         if (professionId == null || professionId.isBlank()) {
             return false;
         }
-        return CUSTOM_WORKPLACES.remove(professionId.trim().toLowerCase(Locale.ROOT)) != null;
+        return customWorkplaces().remove(professionId.trim().toLowerCase(Locale.ROOT)) != null;
     }
 
     /**
@@ -362,35 +362,55 @@ public final class MneraRegistryApi {
      * @return unmodifiable list of custom workplace specs
      */
     public static List<WorkplaceSpec> getRegisteredWorkplaces() {
-        return Collections.unmodifiableList(new ArrayList<>(CUSTOM_WORKPLACES.values()));
+        return Collections.unmodifiableList(new ArrayList<>(customWorkplaces().values()));
     }
 
     /**
      * Clears all API-registered entries. Intended for test isolation and full lifecycle resets.
      */
     public static void reset() {
-        CUSTOM_GOODS.clear();
-        CUSTOM_MINT_RECIPES.clear();
-        CUSTOM_WORKPLACES.clear();
+        customGoods().clear();
+        customMintRecipes().clear();
+        customWorkplaces().clear();
         synchronized (SEASON_LOCK) {
-            SEASON_PROVIDER_MAP.clear();
+            seasonProviderMap().clear();
             SEASON_PROVIDERS_SORTED = List.of();
         }
         synchronized (TIER_LOCK) {
-            TIER_PROVIDER_MAP.clear();
+            tierProviderMap().clear();
             TIER_PROVIDERS_SORTED = List.of();
         }
     }
 
     private static void rebuildSeasonSnapshot() {
-        List<OrderedProvider<SeasonProvider>> sorted = new ArrayList<>(SEASON_PROVIDER_MAP.values());
+        List<OrderedProvider<SeasonProvider>> sorted = new ArrayList<>(seasonProviderMap().values());
         sorted.sort(ORDERED_COMPARATOR);
         SEASON_PROVIDERS_SORTED = Collections.unmodifiableList(sorted);
     }
 
     private static void rebuildTierSnapshot() {
-        List<OrderedProvider<IndustrialTierProvider>> sorted = new ArrayList<>(TIER_PROVIDER_MAP.values());
+        List<OrderedProvider<IndustrialTierProvider>> sorted = new ArrayList<>(tierProviderMap().values());
         sorted.sort(ORDERED_COMPARATOR);
         TIER_PROVIDERS_SORTED = Collections.unmodifiableList(sorted);
+    }
+
+    private static Map<String, RegisteredGood> customGoods() {
+        return RegistrationBatch.view(MneraRegistryApi.class, CUSTOM_GOODS);
+    }
+
+    private static Map<String, MintRecipe> customMintRecipes() {
+        return RegistrationBatch.view(MneraRegistryApi.class, CUSTOM_MINT_RECIPES);
+    }
+
+    private static Map<String, WorkplaceSpec> customWorkplaces() {
+        return RegistrationBatch.view(MneraRegistryApi.class, CUSTOM_WORKPLACES);
+    }
+
+    private static Map<String, OrderedProvider<SeasonProvider>> seasonProviderMap() {
+        return RegistrationBatch.view(SEASON_LOCK, SEASON_PROVIDER_MAP);
+    }
+
+    private static Map<String, OrderedProvider<IndustrialTierProvider>> tierProviderMap() {
+        return RegistrationBatch.view(TIER_LOCK, TIER_PROVIDER_MAP);
     }
 }

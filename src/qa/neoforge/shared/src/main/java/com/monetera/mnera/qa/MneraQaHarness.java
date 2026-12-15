@@ -2,23 +2,26 @@ package com.monetera.mnera.qa;
 
 import com.monetera.mnera.MneraConstants;
 import com.monetera.mnera.MneraRegistries;
+import com.monetera.mnera.api.currency.LegalTenderRegistry;
+import com.monetera.mnera.api.currency.LegalTenderSpec;
+import com.monetera.mnera.api.market.MacroMarketEvent;
 import com.monetera.mnera.block.MintMachineBlock;
 import com.monetera.mnera.block.PrimitiveMintMachineBlock;
 import com.monetera.mnera.blockentity.AtmMachineBlockEntity;
 import com.monetera.mnera.blockentity.CooperationHubBlockEntity;
 import com.monetera.mnera.blockentity.MintMachineBlockEntity;
 import com.monetera.mnera.blockentity.PrimitiveMintMachineBlockEntity;
-import com.monetera.mnera.compat.MheraSoftBridge;
 import com.monetera.mnera.compat.JadeSoftBridge;
+import com.monetera.mnera.compat.MheraSoftBridge;
 import com.monetera.mnera.compat.TreraSoftBridge;
 import com.monetera.mnera.core.BankAccountManager;
-import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.DemandGenerator;
 import com.monetera.mnera.core.IndustrialTier;
+import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
+import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.core.Season;
 import com.monetera.mnera.core.TradeGood;
-import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.item.CommTerminalItem;
 import com.monetera.mnera.menu.AtmMachineMenu;
 import com.monetera.mnera.menu.CommTerminalMenu;
@@ -34,18 +37,18 @@ import com.monetera.mnera.village.BlockPos3i;
 import com.monetera.mnera.village.CivicPlanner;
 import com.monetera.mnera.village.CivicProject;
 import com.monetera.mnera.village.ConstructionJob;
-import com.monetera.mnera.village.ExpansionPlanner;
 import com.monetera.mnera.village.CooperationHubStorage;
 import com.monetera.mnera.village.ExpansionDesire;
+import com.monetera.mnera.village.ExpansionPlanner;
+import com.monetera.mnera.village.Facing2D;
 import com.monetera.mnera.village.OrderSide;
+import com.monetera.mnera.village.ProjectPicker;
 import com.monetera.mnera.village.ProjectType;
 import com.monetera.mnera.village.SlotStack;
 import com.monetera.mnera.village.SpawnMarker;
 import com.monetera.mnera.village.StructureBlueprint;
 import com.monetera.mnera.village.VillageEmploymentStats;
 import com.monetera.mnera.village.VillageLabor;
-import com.monetera.mnera.core.JsonLite;
-import com.monetera.mnera.village.ProjectPicker;
 import com.monetera.mnera.village.VillageProjects;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.VillageTradeOrder;
@@ -53,6 +56,7 @@ import com.monetera.mnera.village.WorkplaceArchitectureCatalog;
 import com.monetera.mnera.village.WorkplaceCatalog;
 import com.monetera.mnera.village.WorkplaceSize;
 import com.monetera.mnera.village.WorkplaceSpec;
+import com.monetera.mnera.village.WorldBlockPlacement;
 import com.monetera.mnera.world.BlockStateSpecParser;
 import com.monetera.mnera.world.LevelTerrainProbe;
 import com.monetera.mnera.world.MneraDataLoader;
@@ -403,6 +407,92 @@ public final class MneraQaHarness {
         }
     }
 
+    private void checkCash(ServerLevel level, AtmMachineBlockEntity atm, BankAccountManager bank) {
+        var tenders = LegalTenderRegistry.global();
+        var inventory = playerA.getInventory();
+        var items = new ArrayList<ItemStack>();
+        for (int i = 0; i < inventory.getContainerSize(); i++) items.add(inventory.getItem(i).copy());
+        int in = AtmMachineBlockEntity.SLOT_DEPOSIT;
+        int out = AtmMachineBlockEntity.SLOT_WITHDRAW;
+        long before = bank.getActiveBalance(PLAYER_A_UUID);
+        try {
+            inventory.clearContent();
+            tenders.register(LegalTenderSpec.of("qa:gift", "minecraft:cookie", 111, true, false));
+            var gift = new ItemStack(Items.COOKIE, 2);
+            checks.check("atm.rejected_slot", !atm.canPlaceItem(in, gift));
+            atm.setItem(in, gift);
+            inventory.setItem(0, gift.copy());
+            for (String action : List.of("DEPOSIT_SLOT", "DEPOSIT_ALL")) {
+                MneraWorldManager.handleActionPayload(playerA, level, new MneraActionPayload("ATM", atmPos, action, "{}"));
+            }
+            checks.check("atm.rejected_commit", bank.getActiveBalance(PLAYER_A_UUID) == before
+                    && gift.getCount() == 2 && inventory.getItem(0).getCount() == 2);
+            atm.setItem(in, ItemStack.EMPTY);
+            inventory.clearContent();
+            tenders.unregister("qa:gift");
+            tenders.mergeFromJson("{\"tenderId\":\"mnera:coin_1\",\"disabled\":true}", false);
+            MneraWorldManager.handleActionPayload(playerA, level,
+                    new MneraActionPayload("ATM", atmPos, "WITHDRAW_AMOUNT", "{\"amount\":7}"));
+            MneraWorldManager.handleActionPayload(playerA, level,
+                    new MneraActionPayload("ATM", atmPos, "WITHDRAW_DENOM", "{\"denom\":\"X1\"}"));
+            checks.check("atm.reject_partial", bank.getActiveBalance(PLAYER_A_UUID) == before
+                    && atm.getItem(out).isEmpty() && inventory.isEmpty());
+            inventory.setItem(0, new ItemStack(MneraRegistries.COIN_100.get()));
+            checks.check("atm.reject_partial_change", !MneraWorldManager.CASH.collect(playerA, null, 0, 93)
+                    && inventory.getItem(0).getCount() == 1);
+            inventory.clearContent();
+            tenders.clearReloadableLayers();
+
+            tenders.register(LegalTenderSpec.of("qa:absent", "minecraft:absent_item_for_qa", 125, true, true));
+            MneraWorldManager.handleActionPayload(playerA, level,
+                    new MneraActionPayload("ATM", atmPos, "WITHDRAW_AMOUNT", "{\"amount\":125}"));
+            var cash = MneraWorldManager.CASH;
+            checks.check("atm.missing_item", bank.getActiveBalance(PLAYER_A_UUID) == before - 125
+                    && cash.availableCash(playerA, atm, out) == 125);
+            atm.setItem(in, atm.removeItemNoUpdate(out));
+            MneraWorldManager.handleActionPayload(playerA, level,
+                    new MneraActionPayload("ATM", atmPos, "DEPOSIT_ALL", "{}"));
+            checks.check("atm.deposit_all", bank.getActiveBalance(PLAYER_A_UUID) == before && inventory.isEmpty());
+        } finally {
+            tenders.clearReloadableLayers();
+            tenders.unregister("qa:gift");
+            tenders.unregister("qa:absent");
+            for (int i = 0; i < items.size(); i++) inventory.setItem(i, items.get(i));
+        }
+    }
+
+    private void checkSavedData(ServerLevel level) {
+        var world = new MoneteraSavedData(level.registryAccess());
+        var village = new VillageRecord(UUID.randomUUID(), "minecraft:overworld", "QA",
+                new BlockPos3i(0, 64, 0), BiomeStyle.PLAINS);
+        village.setBiomeStyleId("qa:cherry");
+        village.setActiveExpansion(new ExpansionDesire("exp", ProjectType.CROP_FARM, Map.of(),
+                Map.of(), 17, false, false, "qa:orchard"));
+        village.enqueueConstruction(new ConstructionJob("job", ProjectType.CROP_FARM, BiomeStyle.PLAINS,
+                Facing2D.NORTH, village.getHubPos(), Aabb3i.of(0, 64, 0, 1, 65, 1),
+                List.of(new WorldBlockPlacement(village.getHubPos(), "minecraft:stone")), List.of())
+                .withRegistryIds("qa:grove", "qa:cherry"));
+        var spec = WorkplaceSpec.fromDataMap(Map.of("professionId", "qa:farmer", "archetype", "qa:garden",
+                "workstationBlockId", "minecraft:composter"));
+        village.addAidProject(AidConstructionProject.create("aid", spec, WorkplaceSize.SMALL,
+                BiomeStyle.PLAINS, 10, 100, null, null, null, false));
+        world.putVillage(village);
+        world.economy().macroEventRegistry().triggerEvent(MacroMarketEvent.builder("qa:scarcity")
+                .cpiMultiplier(1.2).durationTicks(5000).build());
+        var saved = world.saveToTag(level.registryAccess());
+        var fresh = new MoneteraSavedData(level.registryAccess());
+        var loaded = MoneteraSavedData.loadFromTag(saved, level.registryAccess());
+        var restored = loaded.getVillage(village.getVillageId()).orElseThrow();
+        var job = restored.getActiveConstructionJob().orElseThrow();
+        checks.check("world.addon_keys", restored.getBiomeStyleId().equals("qa:cherry")
+                && restored.getActiveExpansion().projectTypeId().equals("qa:orchard")
+                && restored.getAidProjects().get(0).archetypeId().equals("qa:garden")
+                && job.getProjectTypeId().equals("qa:grove") && job.getBiomeStyleId().equals("qa:cherry")
+                && !job.definitionsAvailable(), "NBT retains missing IDs");
+        checks.check("world.market_isolation", fresh.economy().macroEventRegistry().activeEvents().isEmpty()
+                && loaded.economy().macroEventRegistry().cpiMultiplierAt(1) == 1.2, "save, fresh, restore");
+    }
+
     private void runStandaloneWrite(MinecraftServer server, ServerLevel level) throws Exception {
         switch (stage) {
             case 0 -> {
@@ -667,6 +757,9 @@ public final class MneraQaHarness {
                     checks.check("atm.personal_deposit",
                             bank.getOrCreatePersonal(PLAYER_A_UUID, "TycoonAlice").balance() == 1000L,
                             "aliceBal=" + bank.getOrCreatePersonal(PLAYER_A_UUID, "TycoonAlice").balance());
+
+                    checkCash(level, atm, bank);
+                    checkSavedData(level);
 
                     // Create Guild/Company account via ATM action
                     MneraWorldManager.handleActionPayload(playerA, level,

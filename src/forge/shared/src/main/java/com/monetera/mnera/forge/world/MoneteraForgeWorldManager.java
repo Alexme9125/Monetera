@@ -6,15 +6,14 @@ import com.monetera.mnera.api.ledger.LedgerReceipt;
 import com.monetera.mnera.api.ledger.LedgerService;
 import com.monetera.mnera.api.ledger.LedgerTransaction;
 import com.monetera.mnera.api.ledger.TransactionKind;
-import com.monetera.mnera.api.market.MacroEventRegistry;
 import com.monetera.mnera.api.peripheral.CommercialPeripheralApi;
 import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.core.IndustrialTier;
-import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.Season;
 import com.monetera.mnera.core.TradeGood;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.core.MneraConfig;
+import com.monetera.mnera.progress.CommerceProgress;
 import com.monetera.mnera.village.VillageLevelTable;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.block.CooperationHubBlockEntity;
@@ -31,8 +30,8 @@ import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.forge.util.MneraVillagerHelpers;
 import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
-import com.monetera.mnera.village.BiomeStyle;
-import com.monetera.mnera.village.BlockPos3i;
+import com.monetera.mnera.village.VillageIds;
+import com.monetera.mnera.village.VillageResources;
 import com.monetera.mnera.village.CivicPlanner;
 import com.monetera.mnera.village.CivicProject;
 import com.monetera.mnera.village.ConstructionJob;
@@ -55,8 +54,8 @@ import com.monetera.mnera.village.WorkplaceCatalog;
 import com.monetera.mnera.village.WorkplaceSize;
 import com.monetera.mnera.village.WorkplaceSpec;
 import java.util.ArrayList;
+import com.monetera.mnera.currency.CashTransactions;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
@@ -68,7 +67,6 @@ import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -98,7 +96,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
@@ -153,6 +150,7 @@ public final class MoneteraForgeWorldManager {
     );
 
     private static final ExpansionPlanner PLANNER = new ExpansionPlanner();
+    private static final VillageResources RESOURCES = new VillageResources(MneraIds::itemExists, MneraIds::blockExists);
     private static final Random RNG = new Random();
 
     private record ActiveNegotiation(UUID mayorUuid, UUID playerUuid, String dimensionId) {
@@ -529,14 +527,16 @@ public final class MoneteraForgeWorldManager {
                 if (bellPos != null && data.findNearestVillage(dim, bellPos, MIN_VILLAGE_SEPARATION).isEmpty()) {
                     List<Villager> bellVillagers = findLivingVillagers(level, bellPos, null);
                     if (bellVillagers.size() >= MayorElectionRules.MIN_VILLAGERS_FOR_MAYOR) {
-                        BiomeStyle style = detectBiomeStyle(level, bellPos);
+                        var style = VillageIds.biome(level.getBiome(bellPos).unwrapKey()
+                                .map(k -> k.location().toString()).orElse(""));
                         VillageRecord created = new VillageRecord(
                                 UUID.randomUUID(),
                                 dim,
-                                data.allocateDefaultVillageName(style),
+                                data.allocateDefaultVillageName(style.legacyFallback()),
                                 MneraIds.toCore(bellPos),
-                                style
+                                style.legacyFallback()
                         );
+                        created.setBiomeStyleId(style.id());
                         created.setPopulation(bellVillagers.size());
                         updateEmploymentStats(created, bellVillagers, gameTime);
                         data.putVillage(created);
@@ -762,7 +762,7 @@ public final class MoneteraForgeWorldManager {
     ) {
         data.syncMacroAccountTotals();
         long dayTime = overworld.getDayTime();
-        if (MacroEventRegistry.global().pruneExpired(gameTime) > 0) {
+        if (data.economy().macroEventRegistry().pruneExpired(gameTime) > 0) {
             data.setDirty();
         }
         // Match NeoForge: daily municipal upkeep uses monotonic gameTime so /time set cannot skip or trigger upkeep
@@ -845,18 +845,13 @@ public final class MoneteraForgeWorldManager {
 
             // 4. Periodic Expansion Desire generation
             if (!village.isExpansionPaused()
+                    && village.style().isPresent()
                     && village.getActiveExpansion() == null
                     && village.getActiveConstructionJob().isEmpty()
                     && (gameTime - village.getLastExpansionTick()) >= cfg.expansionIntervalTicks()) {
                 boolean hasWater = hasNearbyWaterIfLoaded(dimLevel, MneraIds.toMc(village.getHubPos()));
-                ProjectType nextType = PLANNER.selectNextProjectType(village, hasWater);
-                ExpansionDesire desire = ExpansionDesire.createDefault(
-                        "exp_" + gameTime + "_" + village.getOccupiedZones().size(),
-                        nextType,
-                        village.getBiomeStyle(),
-                        false
-                );
-                village.setActiveExpansion(desire);
+                RESOURCES.propose(PLANNER, village, hasWater,
+                        "exp_" + gameTime + "_" + village.getOccupiedZones().size()).ifPresent(village::setActiveExpansion);
                 village.setLastExpansionTick(gameTime);
                 data.setDirty();
             }
@@ -903,7 +898,8 @@ public final class MoneteraForgeWorldManager {
 
         // Auto-fulfill enabled Expansion Desire from Inbound 0..499 & auto-launch once all materials + funds/site are ready
         ExpansionDesire exp = village.getActiveExpansion();
-        if (exp != null && !exp.completed() && !village.isExpansionPaused()) {
+        if (exp != null && !exp.completed() && !village.isExpansionPaused()
+                && RESOURCES.supports(village, exp)) {
             ExpansionDesire current = exp;
             if (current.autoFulfill()) {
                 ExpansionDesire updated = current.pullAvailableFromInbound(village.getStorage(), MneraIds.ITEM_TAG_MATCHER);
@@ -1069,7 +1065,7 @@ public final class MoneteraForgeWorldManager {
                     Component.translatable(
                             "status.mnera.expansion.completed",
                             village.getVillageName(),
-                            Component.translatable("project.mnera." + job.getProjectType().name().toLowerCase(Locale.ROOT))
+                            Component.translatable(VillageIds.projectLabel(job.getProjectTypeId()))
                     ).withStyle(ChatFormatting.GREEN)
             );
         }
@@ -1142,6 +1138,7 @@ public final class MoneteraForgeWorldManager {
         if (result.success()) {
             data.syncMacroAccountTotals();
             data.setDirty();
+            CommerceProgress.basket(player, terminal != null);
         }
         return Component.translatable("status.mnera.basket." + result.status(), result.net());
     }
@@ -1317,8 +1314,9 @@ public final class MoneteraForgeWorldManager {
         long payFromCash = Math.min(requiredIc, status.cashIc());
         long payFromBank = requiredIc - payFromCash;
         BankAccountManager.AccountRef activeRef = data.bank().resolveSettlementAccount(player.getUUID());
+        var refund = MneraIds.CASH.payout(payFromCash);
         if (payFromCash > 0L) {
-            if (!MneraIds.consumePhysicalCash(player, null, payFromCash, MheraBridge.isLoaded())) {
+            if (refund.isEmpty() || !MneraIds.consumePhysicalCash(player, null, payFromCash, MheraBridge.isLoaded())) {
                 return new ActionFeedback(false, "status.mnera.negotiation.missing_requirements");
             }
         }
@@ -1329,7 +1327,7 @@ public final class MoneteraForgeWorldManager {
             );
             if (!res.success()) {
                 if (payFromCash > 0L) {
-                    MneraIds.giveCoinsToPlayer(player, payFromCash, MheraBridge.isLoaded());
+                    CashTransactions.give(player, refund);
                 }
                 return new ActionFeedback(false, "status.mnera.negotiation.missing_requirements");
             }
@@ -1342,7 +1340,7 @@ public final class MoneteraForgeWorldManager {
         );
         if (!village.isPartnered()) {
             if (payFromCash > 0L) {
-                MneraIds.giveCoinsToPlayer(player, payFromCash, MheraBridge.isLoaded());
+                CashTransactions.give(player, refund);
             }
             if (payFromBank > 0L) {
                 data.bank().creditAccount(
@@ -1388,6 +1386,7 @@ public final class MoneteraForgeWorldManager {
         endMayorNegotiation(player, village.getMayorState().getMayorEntityUuid());
         data.syncMacroAccountTotals();
         data.setDirty();
+        CommerceProgress.partnership(player);
         return new ActionFeedback(true, "status.mnera.hub.partnership_signed", village.getVillageName());
     }
 
@@ -1447,8 +1446,7 @@ public final class MoneteraForgeWorldManager {
             data.bank().getOrCreatePersonal(player.getUUID(), player.getGameProfile().getName());
             availableBudget = data.bank().getActiveBalance(player.getUUID());
         } else {
-            availableBudget = MneraIds.countPlayerCash(player)
-                    + (cashSlot == null ? 0L : MneraIds.coinStackValue(cashSlot.getItem(0)));
+            availableBudget = MneraIds.CASH.availableCash(player, cashSlot, 0);
         }
         if (availableBudget < order.totalPriceFor(qty)) {
             return new ActionFeedback(false, "status.mnera.atm.insufficient_balance");
@@ -1462,7 +1460,8 @@ public final class MoneteraForgeWorldManager {
 
         // Execute budget-bounded sell order (dispatches TradeSettlementEvent.Pre/Post and respects price overrides)
         VillageRecord.TradeExecutionResult res = village.executeSellOrderToOutbound(
-                orderId, qty, nbtJson, maxStack, availableBudget
+                orderId, qty, nbtJson, maxStack, availableBudget,
+                amount -> useBank || MneraIds.CASH.collect(player, cashSlot, 0, amount)
         );
         if (!res.success()) {
             return switch (res.failureCode()) {
@@ -1489,10 +1488,6 @@ public final class MoneteraForgeWorldManager {
                 return new ActionFeedback(false, debit.errorKey());
             }
         } else {
-            if (!MneraIds.consumePhysicalCash(player, cashSlot, settledCost, MheraBridge.isLoaded())) {
-                village.adjustVillageBalance(-settledCost);
-                return new ActionFeedback(false, "status.mnera.atm.insufficient_balance");
-            }
             data.economy().recordCashPaidToVillage(settledCost);
         }
 
@@ -1506,6 +1501,7 @@ public final class MoneteraForgeWorldManager {
         data.economy().recordTrade(order.itemId(), res.executedQty(), basePrice, false, res.totalCurrency());
         data.syncMacroAccountTotals();
         data.setDirty();
+        CommerceProgress.purchase(player, terminalStack != null);
         return new ActionFeedback(true, "status.mnera.hub.order_fulfilled", settledCost);
     }
 
@@ -1595,8 +1591,10 @@ public final class MoneteraForgeWorldManager {
             return new ActionFeedback(false, "status.mnera.terminal.low_power");
         }
 
+        List<ItemStack> payout = new ArrayList<>();
         VillageRecord.TradeExecutionResult res = village.executeBuyOrderAndRecord(
-                orderId, cappedTarget, slotMatcher, data.economy(), MneraRuntimeData.goodsCatalog());
+                orderId, cappedTarget, slotMatcher, data.economy(), MneraRuntimeData.goodsCatalog(),
+                amount -> useBank || payout.addAll(MneraIds.CASH.payout(amount)));
         if (!res.success()) {
             if ("status.mnera.basket.payroll".equals(res.failureReason())) {
                 return new ActionFeedback(false, res.failureReason());
@@ -1633,12 +1631,13 @@ public final class MoneteraForgeWorldManager {
                     tick, village.getVillageName(), ""
             );
         } else {
-            MneraIds.giveCoinsToPlayer(player, res.totalCurrency(), MheraBridge.isLoaded());
+            CashTransactions.give(player, payout);
             data.economy().recordVillagePaidCash(res.totalCurrency());
         }
 
         data.syncMacroAccountTotals();
         data.setDirty();
+        CommerceProgress.delivery(player, terminalStack != null);
         return new ActionFeedback(true, "status.mnera.hub.order_fulfilled", res.totalCurrency());
     }
 
@@ -1702,6 +1701,7 @@ public final class MoneteraForgeWorldManager {
         }
         data.syncMacroAccountTotals();
         data.setDirty();
+        CommerceProgress.upgrade(player);
         return new ActionFeedback(
                 true,
                 "status.mnera.hub.upgraded",
@@ -1734,17 +1734,16 @@ public final class MoneteraForgeWorldManager {
         }
         VillageRecord village = vOpt.get();
         ExpansionDesire exp = village.getActiveExpansion();
+        if (exp != null && !RESOURCES.supports(village, exp)) {
+            return new ActionFeedback(false, "status.mnera.expansion.no_site");
+        }
         if (exp == null) {
             // Propose a fresh desire immediately so player can trigger expansion on demand
             ServerLevel dimLevel = resolveLevel(player.getServer(), village.getDimensionId());
             boolean hasWater = dimLevel != null && hasNearbyWaterIfLoaded(dimLevel, MneraIds.toMc(village.getHubPos()));
-            ProjectType next = PLANNER.selectNextProjectType(village, hasWater);
-            exp = ExpansionDesire.createDefault(
-                    "exp_" + player.getServer().overworld().getGameTime(),
-                    next,
-                    village.getBiomeStyle(),
-                    false
-            );
+            exp = RESOURCES.propose(PLANNER, village, hasWater,
+                    "exp_" + player.getServer().overworld().getGameTime()).orElse(null);
+            if (exp == null) return new ActionFeedback(false, "status.mnera.expansion.no_site");
             village.setActiveExpansion(exp);
             data.setDirty();
         }
@@ -1853,12 +1852,12 @@ public final class MoneteraForgeWorldManager {
             long gameTime
     ) {
         ExpansionDesire exp = village.getActiveExpansion();
-        if (exp == null) {
+        if (exp == null || !RESOURCES.supports(village, exp)) {
             return new ActionFeedback(false, "gui.mnera.expansion.none");
         }
         ServerTerrainProbe probe = new ServerTerrainProbe(level, data.placedBlocks());
         String jobId = "job_" + gameTime + "_" + village.getOccupiedZones().size();
-        ExpansionPlanner.PlanResult plan = PLANNER.plan(village, exp.projectType(), probe, jobId);
+        ExpansionPlanner.PlanResult plan = PLANNER.planRegistered(village, exp.projectTypeId(), probe, jobId);
         if (!plan.success()) {
             return new ActionFeedback(false, "status.mnera.expansion.no_site");
         }
@@ -1870,7 +1869,7 @@ public final class MoneteraForgeWorldManager {
                     cost,
                     TransactionKind.SYSTEM_ADJUST,
                     gameTime,
-                    "Village Expansion: " + exp.projectType().name()
+                    "Village Expansion: " + exp.projectTypeId()
             ));
             if (!receipt.success()) {
                 return new ActionFeedback(false, "status.mnera.expansion.low_funds", cost, village.getVillageBalance());
@@ -1881,7 +1880,7 @@ public final class MoneteraForgeWorldManager {
         data.syncMacroAccountTotals();
         data.setDirty();
 
-        Component projName = Component.translatable("project.mnera." + exp.projectType().name().toLowerCase(Locale.ROOT));
+        Component projName = Component.translatable(VillageIds.projectLabel(exp.projectTypeId()));
         broadcastToVillageStakeholders(
                 level, MneraIds.toMc(village.getHubPos()), village,
                 Component.translatable("status.mnera.expansion.started", village.getVillageName(), projName)
@@ -1897,15 +1896,25 @@ public final class MoneteraForgeWorldManager {
             VillageRecord village,
             @Nullable ProjectType forcedType
     ) {
+        return forcePlanRegisteredExpansion(level, data, village, forcedType == null ? null : forcedType.name());
+    }
+
+    /** Plans a registered project by stable ID, or selects an eligible one if omitted. */
+    public static ActionFeedback forcePlanRegisteredExpansion(
+            ServerLevel level, MoneteraForgeSavedData data, VillageRecord village, @Nullable String forcedType
+    ) {
         long gameTime = level.getServer().overworld().getGameTime();
-        ProjectType type = forcedType != null
-                ? forcedType
-                : PLANNER.selectNextProjectType(village, hasNearbyWaterIfLoaded(level, MneraIds.toMc(village.getHubPos())));
+        String type = forcedType != null ? forcedType : PLANNER.selectNextProject(
+                village, hasNearbyWaterIfLoaded(level, MneraIds.toMc(village.getHubPos()))).id();
         boolean wasPaused = village.isExpansionPaused();
         village.setExpansionPaused(false);
         ServerTerrainProbe probe = new ServerTerrainProbe(level, data.placedBlocks());
-        ExpansionPlanner.PlanResult plan = PLANNER.plan(village, type, probe, "cmd_job_" + gameTime);
-        village.setExpansionPaused(wasPaused);
+        ExpansionPlanner.PlanResult plan;
+        try {
+            plan = PLANNER.planRegistered(village, type, probe, "cmd_job_" + gameTime);
+        } finally {
+            village.setExpansionPaused(wasPaused);
+        }
         if (!plan.success()) {
             return new ActionFeedback(false, "status.mnera.expansion.no_site");
         }
@@ -1915,7 +1924,7 @@ public final class MoneteraForgeWorldManager {
                 true,
                 "status.mnera.expansion.started",
                 village.getVillageName(),
-                Component.translatable("project.mnera." + type.name().toLowerCase(Locale.ROOT))
+                Component.translatable(VillageIds.projectLabel(plan.job().getProjectTypeId()))
         );
     }
 
@@ -1950,7 +1959,9 @@ public final class MoneteraForgeWorldManager {
 
         String rawProf = professionId == null ? "" : professionId.trim();
         Optional<WorkplaceSpec> specOpt = MneraRuntimeData.workplaceCatalog().getAidById(rawProf);
-        if (specOpt.isEmpty() || !specOpt.get().enabled() || !MneraIds.blockExists(specOpt.get().workstationBlockId())) {
+        if (specOpt.isEmpty() || !specOpt.get().enabled()
+                || !specOpt.get().hasArchetype() || !RESOURCES.supports(village)
+                || !MneraIds.blockExists(specOpt.get().workstationBlockId())) {
             return new ActionFeedback(false, "status.mnera.aid.unknown_profession", rawProf);
         }
         WorkplaceSpec spec = specOpt.get();
@@ -1976,8 +1987,7 @@ public final class MoneteraForgeWorldManager {
                 return new ActionFeedback(false, "status.mnera.atm.insufficient_balance");
             }
         } else {
-            long cash = MneraIds.countPlayerCash(player)
-                    + (cashSlot == null ? 0L : MneraIds.coinStackValue(cashSlot.getItem(0)));
+            long cash = MneraIds.CASH.availableCash(player, cashSlot, 0);
             if (cash < costIc) {
                 return new ActionFeedback(false, "status.mnera.atm.insufficient_balance");
             }
@@ -1997,20 +2007,25 @@ public final class MoneteraForgeWorldManager {
             preReservedZone = preview.reservedZone();
         }
 
+        long tick = player.getServer().overworld().getGameTime();
+        var ref = data.bank().resolveSettlementAccount(player.getUUID());
+        String payerCompanyId = payBank && ref.scope() == BankAccountManager.AccountScope.COMPANY
+                ? ref.accountId() : null;
+        String projectId = "aid_" + tick + "_" + RNG.nextInt(100_000);
+        var zone = preReservedZone;
+        int requiredTicks = effectiveSize.gatherTicks(cfg);
+        var project = RESOURCES.prepareAid(village, () -> AidConstructionProject.create(
+                projectId, spec, effectiveSize, village.getBiomeStyle(), costIc, requiredTicks,
+                zone, player.getUUID(), payerCompanyId, !payBank, village.palette())).orElse(null);
+        if (project == null) return new ActionFeedback(false, "status.mnera.aid.no_site");
+
         // Deduct Terminal 400 FE ONLY after all eligibility, funds, and site checks pass (free in Creative mode)
         if (terminalStack != null
                 && !CommTerminalItem.consumeAction(terminalStack, player, TriModePowerMath.TerminalAction.REMOTE_UPGRADE_OR_EXPANSION)) {
             return new ActionFeedback(false, "status.mnera.terminal.low_power");
         }
 
-        long tick = player.getServer().overworld().getGameTime();
-        String payerCompanyId = null;
-        boolean paidWithCash = !payBank;
         if (payBank) {
-            BankAccountManager.AccountRef ref = data.bank().resolveSettlementAccount(player.getUUID());
-            if (ref.scope() == BankAccountManager.AccountScope.COMPANY) {
-                payerCompanyId = ref.accountId();
-            }
             LedgerReceipt receipt = data.ledger().execute(LedgerTransaction.sink(
                     null,
                     ref.toAccountId(),
@@ -2032,20 +2047,6 @@ public final class MoneteraForgeWorldManager {
         if (preReservedZone != null) {
             village.addOccupiedZone(preReservedZone);
         }
-        String projectId = "aid_" + tick + "_" + RNG.nextInt(100_000);
-        int requiredTicks = effectiveSize.gatherTicks(cfg);
-        AidConstructionProject project = AidConstructionProject.create(
-                projectId,
-                spec,
-                effectiveSize,
-                village.getBiomeStyle(),
-                costIc,
-                requiredTicks,
-                preReservedZone,
-                player.getUUID(),
-                payerCompanyId,
-                paidWithCash
-        );
         village.addAidProject(project);
         data.syncMacroAccountTotals();
         data.setDirty();
@@ -2093,18 +2094,21 @@ public final class MoneteraForgeWorldManager {
             return new ActionFeedback(false, "status.mnera.aid.cannot_cancel");
         }
 
+        long refundIc = proj.paidIc();
+        boolean refundAsCash = proj.paidWithCash() && allowCashRefund && isPayer;
+        var refund = refundAsCash ? MneraIds.CASH.payout(refundIc) : List.<ItemStack>of();
+        if (refundAsCash && refundIc > 0 && refund.isEmpty())
+            return new ActionFeedback(false, "status.mnera.atm.invalid_amount");
         if (proj.reservedZone() != null) {
             village.removeOccupiedZone(proj.reservedZone());
         }
         village.discardUnstartedAidJob(proj);
         village.removeAidProject(proj.projectId());
 
-        long refundIc = proj.paidIc();
-        boolean refundAsCash = proj.paidWithCash() && allowCashRefund && isPayer;
         long tick = player.getServer().overworld().getGameTime();
         if (refundIc > 0L) {
             if (refundAsCash) {
-                MneraIds.giveCoinsToPlayer(player, refundIc, MheraBridge.isLoaded());
+                CashTransactions.give(player, refund);
             } else {
                 BankAccountManager.AccountRef ref;
                 if (proj.payerCompanyId() != null && data.bank().getCompany(proj.payerCompanyId()).isPresent()) {
@@ -2145,7 +2149,9 @@ public final class MoneteraForgeWorldManager {
             return new ActionFeedback(false, "status.mnera.aid.queue_full", cfg.maxQueuedAidProjects());
         }
         Optional<WorkplaceSpec> specOpt = MneraRuntimeData.workplaceCatalog().getAidById(professionId);
-        if (specOpt.isEmpty() || !specOpt.get().enabled() || !MneraIds.blockExists(specOpt.get().workstationBlockId())) {
+        if (specOpt.isEmpty() || !specOpt.get().enabled()
+                || !specOpt.get().hasArchetype() || !RESOURCES.supports(village)
+                || !MneraIds.blockExists(specOpt.get().workstationBlockId())) {
             return new ActionFeedback(false, "status.mnera.aid.unknown_profession", professionId);
         }
         WorkplaceSpec spec = specOpt.get();
@@ -2174,7 +2180,8 @@ public final class MoneteraForgeWorldManager {
                 plan.reservedZone(),
                 null,
                 null,
-                false
+                false,
+                village.palette()
         ).withBuilding(plan.job().getJobId());
         village.addAidProject(proj);
         data.setDirty();
@@ -2217,6 +2224,9 @@ public final class MoneteraForgeWorldManager {
         // 1. Advance head COLLECTING aid project virtually (runs even while unloaded and even when expansionPaused!)
         double speedMult = village.getEmploymentStats().gatherSpeedMultiplier(cfg);
         for (AidConstructionProject proj : new ArrayList<>(village.getAidProjects())) {
+            if (!RESOURCES.supports(village, proj)) {
+                continue;
+            }
             if (proj.status() == AidConstructionProject.Status.COLLECTING) {
                 AidConstructionProject updated = proj.advanceGathering(20.0 * speedMult);
                 if (updated != proj) {
@@ -2234,6 +2244,9 @@ public final class MoneteraForgeWorldManager {
         }
         boolean retryNoSite = (gameTime % 400L == 0L);
         for (AidConstructionProject proj : new ArrayList<>(village.getAidProjects())) {
+            if (!RESOURCES.supports(village, proj)) {
+                continue;
+            }
             if (proj.status() != AidConstructionProject.Status.WAITING_SITE
                     && !(proj.status() == AidConstructionProject.Status.NO_SITE && retryNoSite)) {
                 continue;
@@ -2251,6 +2264,7 @@ public final class MoneteraForgeWorldManager {
     ) {
         WorkplaceSpec spec = MneraRuntimeData.workplaceCatalog()
                 .getAidById(proj.professionId())
+                .filter(current -> current.archetypeId().equals(proj.archetypeId()))
                 .orElseGet(proj::toWorkplaceSpec);
         ServerTerrainProbe probe = new ServerTerrainProbe(level, data.placedBlocks());
         String jobId = "aid_job_" + proj.projectId() + "_" + gameTime;
@@ -2664,13 +2678,6 @@ public final class MoneteraForgeWorldManager {
             }
         }
         return best;
-    }
-
-    private static BiomeStyle detectBiomeStyle(ServerLevel level, BlockPos pos) {
-        Holder<Biome> holder = level.getBiome(pos);
-        return holder.unwrapKey()
-                .map(k -> BiomeStyle.fromBiomeId(k.location().toString()))
-                .orElse(BiomeStyle.PLAINS);
     }
 
     private static void registerExistingVillageZones(ServerLevel level, VillageRecord village, BlockPos hubPos) {

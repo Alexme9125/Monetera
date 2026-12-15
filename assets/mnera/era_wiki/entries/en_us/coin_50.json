@@ -23,7 +23,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "§<item;mnera:coin_50> carries a face value of 50 UC (3,200 UC per stack of 64). Pairing 1 Gold Ingot with a secondary metal ingot yields 50 UC in one cycle, compared to 25 UC if 1 Gold Ingot (20 UC) and 1 Iron Ingot (5 UC) were minted separately."
+          "text": "§<item;mnera:coin_50> is worth 50 UC per coin (3,200 UC per stack of 64). Pairing 1 Gold Ingot with a secondary metal ingot yields 50 UC in one cycle, compared to 25 UC if 1 Gold Ingot (20 UC) and 1 Iron Ingot (5 UC) were minted separately."
         },
         {
           "type": "table",
@@ -124,7 +124,7 @@
         {
           "type": "bullets",
           "items": [
-            "Both input slots are order-independent, so placing the Gold Ingot in slot 0 or slot 1 produces the same result.",
+            "Both input slots are order-independent, so placing the Gold Ingot in either input slot produces the same result.",
             "The Gold + Iron recipe works in the §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine>, while Steel, Silver, and Refined Iron variants require an §<link;mnera:mint_machine#overview;Industrial Minting Machine>. All 50x coins can be deposited or exchanged at zero fee at an §<link;mnera:atm_machine#overview;Industrial ATM>."
           ]
         }

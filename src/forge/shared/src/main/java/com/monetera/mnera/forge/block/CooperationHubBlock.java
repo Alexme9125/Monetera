@@ -10,7 +10,7 @@ import com.monetera.mnera.forge.util.ForgeCompat;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.forge.world.MoneteraForgeSavedData;
 import com.monetera.mnera.forge.world.MoneteraForgeWorldManager;
-import com.monetera.mnera.village.BiomeStyle;
+import com.monetera.mnera.village.VillageIds;
 import com.monetera.mnera.village.VillageRecord;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,7 +35,6 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
-import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.network.NetworkHooks;
@@ -195,16 +194,16 @@ public class CooperationHubBlock extends Block implements EntityBlock {
 
         // Creative placement without bound village: create a partnered village record anchored here
         if (placer instanceof ServerPlayer player) {
-            BiomeStyle style = serverLevel.getBiome(pos).unwrapKey()
-                    .map(k -> BiomeStyle.fromBiomeId(k.location().toString()))
-                    .orElse(BiomeStyle.PLAINS);
+            var style = VillageIds.biome(serverLevel.getBiome(pos).unwrapKey()
+                    .map(k -> k.location().toString()).orElse(""));
             VillageRecord rec = new VillageRecord(
                     UUID.randomUUID(),
                     dim,
-                    data.allocateDefaultVillageName(style),
+                    data.allocateDefaultVillageName(style.legacyFallback()),
                     MneraIds.toCore(pos),
-                    style
+                    style.legacyFallback()
             );
+            rec.setBiomeStyleId(style.id());
             MneraConfig cfg = MneraRuntimeData.config();
             data.bank().getOrCreatePersonal(player.getUUID(), player.getGameProfile().getName());
             BankAccountManager.AccountRef activeRef = data.bank().resolveSettlementAccount(player.getUUID());

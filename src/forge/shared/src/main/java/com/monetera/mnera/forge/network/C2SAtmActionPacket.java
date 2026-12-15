@@ -6,6 +6,7 @@ import com.monetera.mnera.forge.block.AtmMachineBlockEntity;
 import com.monetera.mnera.forge.gui.AtmMachineMenu;
 import com.monetera.mnera.forge.util.ForgeCompat;
 import com.monetera.mnera.forge.world.MoneteraForgeSavedData;
+import com.monetera.mnera.progress.CommerceProgress;
 import java.util.Optional;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -124,6 +125,7 @@ public final class C2SAtmActionPacket {
                         );
                         bank.setActiveCompany(player.getUUID(), co.companyId());
                         data.setDirty();
+                        CommerceProgress.company(player);
                         feedback = Component.translatable(
                                 "status.mnera.atm.company_created", co.name(), co.inviteCode()
                         );

@@ -81,6 +81,8 @@ Place JSON files under a mod or datapack namespace at `data/<your_ns>/mnera/<cat
 }
 ```
 
+Use `valueOf` to display face value and `depositValue` to check a stack for payment or deposit. A note marked `depositable: false` keeps its face value. The ATM resolves dispensable items and their stack limits before debiting an account. If no exact payout is possible, it leaves the account unchanged. Cash trades require exact change as well. The maximum ATM withdrawal is 4,096,000 UC. A physical payout may contain at most 4,096 stacks.
+
 #### Individual goods and tag rules
 
 This section describes the current source tree. Check that the server build exposes `/mnera goods` before relying on the new diagnostics.
@@ -240,6 +242,8 @@ You no longer need to supply all 10 levels—partial patches merge cleanly onto 
 
 Only a global event can move the whole price index. For example, `{"eventId":"myaddon:shortage","scopeType":"GLOBAL","cpiMultiplier":1.5,"durationTicks":72000}` temporarily raises the ordinary CPI by 50% within the event limits of 0.25–4.00. The weekly model keeps running underneath. On expiry the effect disappears. Scoped events ignore `cpiMultiplier`. Use `priceMultiplier` for individual quotes. Setting both on a global event applies both effects.
 
+Register shared templates through `MoneteraApi.macroEvents()`. Trigger, dismiss and inspect running events through the current world's `savedData.economy().macroEventRegistry()`. Each world restores its own events on load.
+
 Trigger or dismiss at runtime via `/mnera market events trigger myaddon:harvest_boom` or `/mnera market events dismiss myaddon:harvest_boom`.
 
 ### 1.3 Built-in Tags for Cross-Mod Interop
@@ -250,6 +254,12 @@ Trigger or dismiss at runtime via `/mnera market events trigger myaddon:harvest_
 ---
 
 ## 2. Java SPI: `MoneteraExtensionProvider`
+
+Register extensions synchronously through the context in `register`. The loader publishes persistent SPI registrations after a successful callback. A provider whose ID, priority or registration throws can retry on the next discovery pass. Successfully registered IDs run once. The loader cannot roll back changes to an addon's own external state.
+
+For village buildings, register the theme with `biomeStyles()`, the workplace archetype with `workplaceArchetypes()`, and expansion projects with `projectTypes()`. Use namespaced keys such as `orchard:garden` in workplace JSON and `/mnera expand`. A project can reuse a built-in layout through `legacyType` or supply a `blueprintProvider` that returns a north-facing layout for the resolved style. Keep material and blueprint callbacks deterministic. The server can evaluate them when checking availability.
+
+World data keeps the registered keys alongside legacy enum fields. If an addon is absent, affected orders and jobs keep their keys and wait for the corresponding definitions. Keep those keys stable across updates.
 
 Add `com.monetera.mnera` (`common` JAR or mod JAR) as a `compileOnly` dependency and register a `ServiceLoader` provider in:
 

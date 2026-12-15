@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.village.BiomePalette;
 import com.monetera.mnera.village.BiomeStyle;
 import com.monetera.mnera.village.WorkplaceArchetype;
@@ -89,7 +90,21 @@ public final class WorkplaceArchetypeRegistry {
 
     private static Map<String, Integer> builtInExtraMaterials(
             WorkplaceArchetype arch, BiomeStyle style, WorkplaceSize size) {
-        BiomePalette p = style.palette();
+        return builtInExtraMaterials(arch, style.palette(), size);
+    }
+
+    /** Selects custom material callbacks by key and uses the actual palette for built-in layouts. */
+    public synchronized Map<String, Integer> extraMaterials(String id, BiomeStyle style,
+            WorkplaceSize size, BiomePalette palette) {
+        String key = normalizeId(id);
+        ArchetypeSpec override = custom().get(key);
+        if (override != null) return override.extraMaterials(style, size);
+        ArchetypeSpec vanilla = builtIn.get(key);
+        return vanilla == null ? Map.of() : builtInExtraMaterials(vanilla.legacyFallback(), palette, size);
+    }
+
+    private static Map<String, Integer> builtInExtraMaterials(
+            WorkplaceArchetype arch, BiomePalette p, WorkplaceSize size) {
         boolean large = size == WorkplaceSize.LARGE;
         Map<String, Integer> mats = new LinkedHashMap<>();
         switch (arch) {
@@ -115,7 +130,7 @@ public final class WorkplaceArchetypeRegistry {
     /** Registers or replaces a custom workplace archetype. */
     public synchronized void register(ArchetypeSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        custom.put(spec.id(), spec);
+        custom().put(spec.id(), spec);
     }
 
     /** Unregisters a custom workplace archetype by ID. */
@@ -124,7 +139,7 @@ public final class WorkplaceArchetypeRegistry {
             return false;
         }
         String norm = normalizeId(id);
-        return custom.remove(norm) != null;
+        return custom().remove(norm) != null;
     }
 
     /** Looks up an archetype spec by ID or legacy enum name. */
@@ -133,24 +148,28 @@ public final class WorkplaceArchetypeRegistry {
             return Optional.empty();
         }
         String norm = normalizeId(id);
-        ArchetypeSpec found = custom.get(norm);
+        ArchetypeSpec found = custom().get(norm);
         return found != null ? Optional.of(found) : Optional.ofNullable(builtIn.get(norm));
     }
 
     /** @return unmodifiable list of all registered workplace archetypes */
     public synchronized List<ArchetypeSpec> allArchetypes() {
         Map<String, ArchetypeSpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(custom);
+        merged.putAll(custom());
         return Collections.unmodifiableList(new ArrayList<>(merged.values()));
     }
 
     /** Resets custom entries back to built-in defaults (for test isolation). */
     public synchronized void resetToBuiltIn() {
-        custom.clear();
+        custom().clear();
     }
 
     private static String normalizeId(String id) {
         String lower = id.trim().toLowerCase(Locale.ROOT);
         return lower.contains(":") ? lower : ("mnera:" + lower);
+    }
+
+    private Map<String, ArchetypeSpec> custom() {
+        return this == GLOBAL ? RegistrationBatch.view(this, custom) : custom;
     }
 }

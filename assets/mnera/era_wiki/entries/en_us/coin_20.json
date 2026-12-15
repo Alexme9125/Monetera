@@ -121,7 +121,7 @@
           "type": "bullets",
           "items": [
             "Silver, Steel, and Refined Iron Ingots require an §<link;mnera:mint_machine#overview;Industrial Minting Machine>, whereas pure Gold Ingots work in both Minting Machines.",
-            "The macro-economy engine enforces a 1.10x mint-value arbitrage floor on village sell orders for raw ores and mintable ingots so players cannot buy metals from a village for less than their coin value. Deposit or exchange freely at any §<link;mnera:atm_machine#overview;Industrial ATM>."
+            "Village pricing enforces a 1.10x mint-value arbitrage floor on village sell orders for raw ores and mintable ingots so players cannot buy metals from a village for less than their coin value. Deposit or exchange freely at any §<link;mnera:atm_machine#overview;Industrial ATM>."
           ]
         }
       ]

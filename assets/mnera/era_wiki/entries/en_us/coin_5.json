@@ -23,7 +23,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "§<item;mnera:coin_5> carries a face value of 5 UC (320 UC per stack of 64) and is the standard iron-tier early currency, craftable in both the §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> and the §<link;mnera:mint_machine#overview;Industrial Minting Machine>."
+          "text": "§<item;mnera:coin_5> is worth 5 UC per coin (320 UC per stack of 64) and is the standard iron-tier early currency, craftable in both the §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> and the §<link;mnera:mint_machine#overview;Industrial Minting Machine>."
         },
         {
           "type": "table",
@@ -114,8 +114,8 @@
         {
           "type": "bullets",
           "items": [
-            "When a mod providing `#ingots/tin` (such as Machinera) is present, combining 1 Copper Ingot and 1 Tin Ingot in an Industrial Minting Machine yields 2x 5 UC coins (10 UC total) without bronze dust mixing.",
-            "Can be deposited 1:1 into Personal or Company accounts at any §<link;mnera:atm_machine#overview;Industrial ATM> or withdrawn directly via the `Withdraw 5x` button."
+            "When a mod providing #ingots/tin (such as Machinera) is present, combining 1 Copper Ingot and 1 Tin Ingot in an Industrial Minting Machine yields 2x 5 UC coins (10 UC total) without bronze dust mixing.",
+            "Can be deposited 1:1 into Personal or Company accounts at any §<link;mnera:atm_machine#overview;Industrial ATM> or withdrawn directly via the Withdraw 5x button."
           ]
         }
       ]

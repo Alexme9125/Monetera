@@ -2,6 +2,7 @@ package com.monetera.mnera.forge.network;
 
 import com.monetera.mnera.forge.client.MneraClientHandlers;
 import com.monetera.mnera.forge.data.MneraRuntimeData;
+import com.monetera.mnera.forge.world.MoneteraForgeSavedData;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -43,7 +44,9 @@ public final class S2CCatalogSyncPacket {
         long dayTime = (server != null && server.overworld() != null)
                 ? server.overworld().getGameTime()
                 : 0L;
-        return new S2CCatalogSyncPacket(MneraRuntimeData.buildCatalogSyncJson(dayTime));
+        return new S2CCatalogSyncPacket(MneraRuntimeData.buildCatalogSyncJson(dayTime,
+                server == null || server.overworld() == null ? java.util.List.of()
+                        : MoneteraForgeSavedData.get(server).economy().macroEventRegistry().activeEventsAt(dayTime)));
     }
 
     /** Sends the latest server catalog snapshot to a single player. */

@@ -23,7 +23,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "§<item;mnera:coin_100> carries a face value of 100 UC (6,400 UC per stack of 64) and is the highest denomination supported by the §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine>. A single coin covers either the default 100 UC Mayor partnership fee or the Lv.1 to Lv.2 village upgrade cost."
+          "text": "§<item;mnera:coin_100> is worth 100 UC per coin (6,400 UC per stack of 64) and is the highest denomination supported by the §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine>. A single coin covers either the default 100 UC Mayor partnership fee or the Level 1 to Level 2 village upgrade cost."
         },
         {
           "type": "table",
@@ -125,7 +125,7 @@
           "type": "bullets",
           "items": [
             "With Machinera installed, pairing 1 Mixed Metal Ingot or Advanced Alloy with 1 Gold Ingot in an §<link;mnera:mint_machine#overview;Industrial Minting Machine> replaces the Emerald and saves 1 Gold Ingot per coin.",
-            "Players can also obtain 100x coins without Emeralds or alloys by depositing smaller coins or trade earnings at an §<link;mnera:atm_machine#overview;Industrial ATM> and clicking `Withdraw 100x`."
+            "Players can also obtain 100x coins without Emeralds or alloys by depositing smaller coins or trade earnings at an §<link;mnera:atm_machine#overview;Industrial ATM> and clicking Withdraw 100x."
           ]
         }
       ]

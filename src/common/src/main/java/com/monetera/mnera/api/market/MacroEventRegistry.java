@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.market;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.TradeGood;
 
@@ -40,14 +41,26 @@ public final class MacroEventRegistry {
 
     private final Map<String, MacroMarketEvent> activeEvents = new LinkedHashMap<>();
 
-    /** Creates an empty macro event registry. */
+    private final MacroEventRegistry templates;
+
+    /** Creates an isolated event registry, including its own template set. */
     public MacroEventRegistry() {
+        this(null);
+    }
+
+    private MacroEventRegistry(MacroEventRegistry templates) {
+        this.templates = templates;
+    }
+
+    /** Creates an empty world event set backed by the live global template definitions. */
+    public static MacroEventRegistry forWorld() {
+        return new MacroEventRegistry(GLOBAL);
     }
 
     /** Registers a template in the SPI/API layer (survives datapack reload). */
     public synchronized void registerTemplate(MacroMarketEvent template) {
         Objects.requireNonNull(template, "template must not be null");
-        spiTemplates.put(template.eventId(), template);
+        spiTemplates().put(template.eventId(), template);
     }
 
     /** Unregisters a template from the SPI/API layer. */
@@ -55,7 +68,7 @@ public final class MacroEventRegistry {
         if (eventId == null || eventId.isBlank()) {
             return false;
         }
-        return spiTemplates.remove(eventId.trim().toLowerCase(Locale.ROOT)) != null;
+        return spiTemplates().remove(eventId.trim().toLowerCase(Locale.ROOT)) != null;
     }
 
     /**
@@ -315,17 +328,16 @@ public final class MacroEventRegistry {
 
     /** Restores active events from persisted world data. */
     public synchronized void loadActiveEventsFromDataList(List<Object> list) {
-        activeEvents.clear();
-        if (list == null) {
-            return;
-        }
-        for (Object item : list) {
+        Map<String, MacroMarketEvent> restored = new LinkedHashMap<>();
+        for (Object item : list == null ? List.of() : list) {
             Map<String, Object> m = JsonLite.asObject(item);
             if (m != null) {
                 MacroMarketEvent ev = MacroMarketEvent.fromDataMap(m);
-                activeEvents.put(ev.eventId(), ev);
+                restored.put(ev.eventId(), ev);
             }
         }
+        activeEvents.clear();
+        activeEvents.putAll(restored);
     }
 
     /** Clears datapack and config template layers while preserving SPI templates and running events. */
@@ -343,16 +355,18 @@ public final class MacroEventRegistry {
     /** Resets all layers and active events (for test isolation). */
     public synchronized void resetToBuiltIn() {
         builtInTemplates.clear();
-        spiTemplates.clear();
+        spiTemplates().clear();
         datapackTemplates.clear();
         configTemplates.clear();
         disabledTemplateIds.clear();
         activeEvents.clear();
     }
 
-    private Map<String, MacroMarketEvent> effectiveTemplates() {
-        Map<String, MacroMarketEvent> merged = new LinkedHashMap<>(builtInTemplates);
-        merged.putAll(spiTemplates);
+    private synchronized Map<String, MacroMarketEvent> effectiveTemplates() {
+        Map<String, MacroMarketEvent> merged = templates == null
+                ? new LinkedHashMap<>() : templates.effectiveTemplates();
+        merged.putAll(builtInTemplates);
+        merged.putAll(spiTemplates());
         merged.putAll(datapackTemplates);
         merged.putAll(configTemplates);
         for (String disabled : disabledTemplateIds) {
@@ -389,5 +403,9 @@ public final class MacroEventRegistry {
             datapackTemplates.put(ev.eventId(), ev);
         }
         return true;
+    }
+
+    private Map<String, MacroMarketEvent> spiTemplates() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiTemplates) : spiTemplates;
     }
 }

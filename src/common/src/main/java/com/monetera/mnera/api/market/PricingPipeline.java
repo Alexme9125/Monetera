@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.market;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MneraConfig;
 
@@ -251,9 +252,9 @@ public final class PricingPipeline {
             throw new IllegalArgumentException("PricingFactor factorId must not be blank");
         }
         String normId = factor.factorId().trim().toLowerCase(Locale.ROOT);
-        factors.removeIf(existing -> existing.factorId().trim().toLowerCase(Locale.ROOT).equals(normId));
-        factors.add(factor);
-        factors.sort(FACTOR_ORDER);
+        factors().removeIf(existing -> existing.factorId().trim().toLowerCase(Locale.ROOT).equals(normId));
+        factors().add(factor);
+        factors().sort(FACTOR_ORDER);
     }
 
     /**
@@ -267,17 +268,17 @@ public final class PricingPipeline {
             return false;
         }
         String normId = factorId.trim().toLowerCase(Locale.ROOT);
-        return factors.removeIf(existing -> existing.factorId().trim().toLowerCase(Locale.ROOT).equals(normId));
+        return factors().removeIf(existing -> existing.factorId().trim().toLowerCase(Locale.ROOT).equals(normId));
     }
 
     /** @return unmodifiable list of all registered factors in execution order */
     public synchronized List<PricingFactor> allFactors() {
-        return Collections.unmodifiableList(new ArrayList<>(factors));
+        return Collections.unmodifiableList(new ArrayList<>(factors()));
     }
 
     /** Resets this pipeline back to the built-in default factor chain (for test isolation). */
     public synchronized void resetToBuiltIn() {
-        factors.clear();
+        factors().clear();
         registerBuiltInDefaults();
     }
 
@@ -301,7 +302,7 @@ public final class PricingPipeline {
         Objects.requireNonNull(context, "context must not be null");
         List<PricingFactor> snapshot;
         synchronized (this) {
-            snapshot = new ArrayList<>(factors);
+            snapshot = new ArrayList<>(factors());
         }
 
         PricingState state = new PricingState();
@@ -343,5 +344,9 @@ public final class PricingPipeline {
             return Math.max(min, Math.min(max, 1.0));
         }
         return Math.max(min, Math.min(max, value));
+    }
+
+    private List<PricingFactor> factors() {
+        return this == GLOBAL ? RegistrationBatch.view(this, factors) : factors;
     }
 }

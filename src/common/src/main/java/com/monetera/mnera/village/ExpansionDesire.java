@@ -1,5 +1,7 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry.ProjectTypeSpec;
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.MintIngredient;
 import java.util.Collections;
@@ -19,6 +21,7 @@ import java.util.function.Predicate;
  * @param constructionBudgetCost municipal capital cost (IC) spent from {@code villageBalance}
  * @param completed whether this desire has been completed and queued for construction
  * @param autoFulfill whether Cooperation Hub Inbound items auto-deliver into this desire
+ * @param projectTypeId exact registry identity, preserved when the supplying addon is missing
  */
 public record ExpansionDesire(
         String desireId,
@@ -27,7 +30,21 @@ public record ExpansionDesire(
         Map<String, Integer> deliveredMaterials,
         long constructionBudgetCost,
         boolean completed,
+        boolean autoFulfill,
+        String projectTypeId) {
+
+    /** Compatibility constructor for built-in enum callers. */
+    public ExpansionDesire(
+        String desireId,
+        ProjectType projectType,
+        Map<String, Integer> requiredMaterials,
+        Map<String, Integer> deliveredMaterials,
+        long constructionBudgetCost,
+        boolean completed,
         boolean autoFulfill) {
+        this(desireId, projectType, requiredMaterials, deliveredMaterials,
+                constructionBudgetCost, completed, autoFulfill, null);
+    }
 
     /**
      * Validates invariants and wraps material maps in unmodifiable insertion-ordered copies.
@@ -37,6 +54,7 @@ public record ExpansionDesire(
             throw new IllegalArgumentException("desireId must not be null or blank");
         }
         Objects.requireNonNull(projectType, "projectType");
+        projectTypeId = VillageIds.key(projectTypeId, projectType);
         Objects.requireNonNull(requiredMaterials, "requiredMaterials");
         Objects.requireNonNull(deliveredMaterials, "deliveredMaterials");
         if (constructionBudgetCost < 0L) {
@@ -92,6 +110,22 @@ public record ExpansionDesire(
                 projectType.defaultBudgetCost(),
                 false,
                 autoFulfill);
+    }
+
+    /** Constructs an order using the exact registered bill of materials and municipal cost. */
+    public static ExpansionDesire createRegistered(String desireId,
+            ProjectTypeSpec spec,
+            VillageRecord village, boolean autoFulfill) {
+        ProjectType base = spec.legacyType() == null ? ProjectType.ROAD_AND_LAMPS : spec.legacyType();
+        var materials = spec.materialsForStyle(village.style().orElseThrow());
+        return new ExpansionDesire(desireId, base, materials, Map.of(), spec.defaultBudgetCostUc(), false,
+                autoFulfill, spec.id());
+    }
+
+    /** Tests whether the registered layout can still be planned. */
+    public boolean available() {
+        return ProjectTypeRegistry.global().getById(projectTypeId)
+                .filter(s -> s.legacyType() != null || s.blueprintProvider() != null).isPresent();
     }
 
     /**
@@ -174,7 +208,7 @@ public record ExpansionDesire(
         nextDelivered.put(itemId, current + Math.min(needed, amount));
         return new ExpansionDesire(
                 desireId, projectType, requiredMaterials, nextDelivered,
-                constructionBudgetCost, completed, autoFulfill);
+                constructionBudgetCost, completed, autoFulfill, projectTypeId);
     }
 
     /**
@@ -299,7 +333,7 @@ public record ExpansionDesire(
             CooperationHubStorage storage,
             MintIngredient.TagMatcher tagMatcher) {
         Objects.requireNonNull(storage, "storage");
-        if (completed || allMaterialsDelivered()) {
+        if (completed || !available() || allMaterialsDelivered()) {
             return this;
         }
         ExpansionDesire current = this;
@@ -347,7 +381,7 @@ public record ExpansionDesire(
         }
         return new ExpansionDesire(
                 desireId, projectType, requiredMaterials, deliveredMaterials,
-                constructionBudgetCost, value, autoFulfill);
+                constructionBudgetCost, value, autoFulfill, projectTypeId);
     }
 
     /**
@@ -362,6 +396,6 @@ public record ExpansionDesire(
         }
         return new ExpansionDesire(
                 desireId, projectType, requiredMaterials, deliveredMaterials,
-                constructionBudgetCost, completed, enabled);
+                constructionBudgetCost, completed, enabled, projectTypeId);
     }
 }

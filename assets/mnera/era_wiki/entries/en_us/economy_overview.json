@@ -3,7 +3,7 @@
   "category": "overview",
   "order": 10,
   "title": "Macro-economy and village trade overview",
-  "summary": "CPI inflation formula, Village Levels 1 to 10 progression, seasonal and modded crop arbitrage, automated village expansion, and workplace aid.",
+  "summary": "Market Consumer Price Index (CPI) pricing rules, Village Levels 1 to 10 progression, seasonal and modded crop trade, automated village expansion, and workplace aid.",
   "icon": "mnera:cooperation_hub",
   "tags": [
     "mnera",
@@ -22,7 +22,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Monetera settles trade in Universal Currency (UC). It runs standalone in pure Vanilla Minecraft and activates optional integrations when Machinera, Ecolera, Transitera, or season and farming mods are installed. CPI updates weekly. Outstanding cash, bank balances and village treasuries together can lift long-term prices by up to 10%. The extra pressure from new money halves every two weeks. Net player purchases raise prices and net deliveries lower them, measured at catalog prices."
+          "text": "Monetera settles trade in Universal Currency (UC). It runs standalone in pure Vanilla Minecraft and activates optional catalogs when Machinera, Ecolera, Transitera, or season and farming mods are installed. The server Consumer Price Index (CPI) updates weekly. Outstanding cash, bank balances, and village treasuries together can lift long-term prices by up to 10%, and the extra pressure from newly created currency halves every two weeks. Measured at catalog base prices, net player purchases raise prices and net deliveries lower them."
         },
         {
           "type": "table",
@@ -35,17 +35,17 @@
             [
               "Ordinary CPI",
               "0.50 to 2.00",
-              "Each week prices can rise or fall by a factor of up to 1.05. The stable range is 0.92 to 1.08."
+              "Prices can rise or fall by a factor of up to 1.05 each week; 0.92 to 1.08 displays as stable"
             ],
             [
               "Global CPI event",
               "0.25 to 4.00",
-              "When an event ends, CPI returns to its underlying level. Local events affect individual quotes."
+              "When an event ends, CPI returns to its underlying level; local events affect individual quotes"
             ],
             [
               "Village liquidity F_village",
               "Buy 0.75 to 1.25 / Sell 0.80 to 1.20",
-              "Anchored at target reserve `R_target = 350 * level^1.8`; well-funded villages pay more on buy orders"
+              "Based on target reserve R_target = 350 * level^1.8; well-funded villages pay more on buy orders"
             ],
             [
               "Item supply elasticity F_supply",
@@ -53,9 +53,9 @@
               "Repeatedly selling the same item lowers its quote; net flow decays 10% per restock cycle"
             ],
             [
-              "Combined guardrail and chart",
+              "Combined price bounds and chart",
               "Base price x [0.25x, 4.00x]",
-              "Minimum unit price is 1 UC; Hubs and Comm Terminals plot the last 48 CPI snapshots"
+              "Minimum unit price is 1 UC; Hubs and Comm Terminals keep the last 48 CPI readings"
             ]
           ]
         },
@@ -63,18 +63,18 @@
           "type": "bullets",
           "items": [
             "Depositing or withdrawing coins at an §<link;mnera:atm_machine#overview;Industrial ATM> shifts value between unbanked cash and bank balances without changing global money supply M.",
-            "Rolling trade volume Q decays 20% per seven-day restock cycle. Upgrades, expansion, the uncredited part of aid payments and daily upkeep on 2% of excess reserves remove UC from circulation. Wages transfer existing UC into the treasury."
+            "Rolling trade volume Q decays 20% per seven-day restock cycle. Upgrades, expansion, the uncredited share of aid payments, and daily upkeep on 2% of excess reserves remove UC from circulation. Wages transfer existing UC into the treasury."
           ]
         }
       ]
     },
     {
       "id": "village_levels",
-      "title": "Village levels 1 to 10 and industrial tier gating",
+      "title": "Village levels 1 to 10 and industrial progression",
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Trading at a §<link;mnera:cooperation_hub#overview;Village Cooperation Hub> and expanding housing promotes a partnered village from Lv.1 Frontier Hamlet to Lv.10 Grand Industrial Metropolis. Upgrading requires meeting the population, cumulative trade volume, and village treasury thresholds at the same time, burning the upgrade cost from the village treasury. Trade orders restock every 7 Minecraft days."
+          "text": "Trading at a §<link;mnera:cooperation_hub#overview;Village Cooperation Hub> and expanding housing raises a partnered village from Level 1 up to Level 10. Upgrading requires meeting the population, cumulative trade volume, and village treasury thresholds at the same time, and spends the upgrade fee out of circulation from the village treasury. Trade orders restock every 7 Minecraft days."
         },
         {
           "type": "table",
@@ -82,87 +82,87 @@
             "Level and title",
             "Min / max pop",
             "Min volume / min funds",
-            "Upgrade sink",
+            "Upgrade cost",
             "Seasonal sell / buy orders (quantity scale, max radius)"
           ],
           "rows": [
             [
-              "Lv.1 Frontier Hamlet",
+              "Level 1 Frontier Hamlet",
               "2 / 8",
               "0 / 0 UC",
               "0 UC",
-              "3 sell / 2 buy (1.0x, 24m)"
+              "3 sell / 2 buy (1.0x, radius 24)"
             ],
             [
-              "Lv.2 Rural Settlement",
+              "Level 2 Rural Settlement",
               "4 / 12",
               "400 / 150 UC",
               "100 UC",
-              "4 sell / 3 buy (1.3x, 30m)"
+              "4 sell / 3 buy (1.3x, radius 30)"
             ],
             [
-              "Lv.3 Agrarian Village",
+              "Level 3 Agrarian Village",
               "6 / 16",
               "1,200 / 400 UC",
               "250 UC",
-              "4 sell / 4 buy (1.6x, 36m)"
+              "4 sell / 4 buy (1.6x, radius 36)"
             ],
             [
-              "Lv.4 Market Township",
+              "Level 4 Market Township",
               "9 / 20",
               "3,000 / 900 UC",
               "550 UC",
-              "5 sell / 4 buy (2.0x, 42m)"
+              "5 sell / 4 buy (2.0x, radius 42)"
             ],
             [
-              "Lv.5 Developing Town",
+              "Level 5 Developing Town",
               "12 / 24",
               "7,000 / 1,800 UC",
               "1,100 UC",
-              "6 sell / 5 buy (2.5x, 48m)"
+              "6 sell / 5 buy (2.5x, radius 48)"
             ],
             [
-              "Lv.6 Industrial Borough",
+              "Level 6 Industrial Borough",
               "16 / 28",
               "15,000 / 3,500 UC",
               "2,000 UC",
-              "6 sell / 6 buy (3.2x, 54m)"
+              "6 sell / 6 buy (3.2x, radius 54)"
             ],
             [
-              "Lv.7 Commercial Hub",
+              "Level 7 Commercial Hub",
               "20 / 32",
               "32,000 / 7,000 UC",
               "4,000 UC",
-              "7 sell / 6 buy (4.0x, 60m)"
+              "7 sell / 6 buy (4.0x, radius 60)"
             ],
             [
-              "Lv.8 Prosperous City",
+              "Level 8 Prosperous City",
               "25 / 36",
               "65,000 / 14,000 UC",
               "7,500 UC",
-              "8 sell / 7 buy (5.0x, 64m)"
+              "8 sell / 7 buy (5.0x, radius 64)"
             ],
             [
-              "Lv.9 Trade Capital",
+              "Level 9 Trade Capital",
               "30 / 40",
               "130,000 / 28,000 UC",
               "15,000 UC",
-              "9 sell / 8 buy (6.5x, 68m)"
+              "9 sell / 8 buy (6.5x, radius 68)"
             ],
             [
-              "Lv.10 Grand Industrial Metropolis",
+              "Level 10 Grand Industrial Metropolis",
               "36 / 40",
               "250,000 / 55,000 UC",
               "30,000 UC",
-              "10 sell / 9 buy (8.0x, 72m)"
+              "10 sell / 9 buy (8.0x, radius 72)"
             ]
           ]
         },
         {
           "type": "callout",
           "style": "info",
-          "title": "Industrial progression gating",
-          "text": "Monetera tracks each player's or company's highest achieved Industrial Tier from Tier 0 to Tier 5 via milestone items. By default, village industrial goods stay capped one tier below the player's current tier so progression cannot be skipped by purchase alone; reaching Tier 5 alongside a Lv.10 village unlocks Tier 5 apex goods such as Ancient Debris, Netherite Upgrade Smithing Templates, Iridium Shards, and Iridium Ingots."
+          "title": "Industrial tier limits",
+          "text": "Monetera tracks each player's or company's highest achieved Industrial Tier from Tier 0 to Tier 5 via milestone items. By default, village industrial goods stay capped one tier below the player's current tier so progression cannot be skipped by purchase alone; reaching Tier 5 alongside a Level 10 village unlocks all Tier 5 late-game goods such as Ancient Debris, Netherite Upgrade Smithing Templates, Iridium Shards, and Iridium Ingots."
         }
       ]
     },
@@ -172,7 +172,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Partnered villages adopt one of 7 biome styles (Plains, Desert, Savanna, Taiga, Snowy, Jungle, or Swamp) and automatically filter optional modded trade catalogs at runtime with zero hard dependencies."
+          "text": "Partnered villages adopt one of 7 biome styles (Plains, Desert, Savanna, Taiga, Snowy, Jungle, or Swamp) and load optional modded trade catalogs automatically at runtime without requiring other mods."
         },
         {
           "type": "table",
@@ -191,23 +191,23 @@
             ],
             [
               "Machinera",
-              "Villages buy ingots, circuits, chemical cells and building supplies. They offer rubber, alloys and industrial consumables."
+              "Villages buy ingots, circuits, chemical cells, and building supplies, and sell rubber, alloys, and industrial consumables"
             ],
             [
               "Ecolera",
-              "Villages buy irradiant glass, megastructure components and sunnarium alloys. Iridium ingots and quantum cores can be traded between villages."
+              "Villages buy irradiant glass, megastructure components, and sunnarium alloys; iridium ingots and quantum cores can be traded between villages"
             ],
             [
               "Transitera",
-              "Villages buy RF chips, cargo boats and drones. High-level villages offer limited chunk loading upgrades."
+              "Villages buy RF chips, cargo boats, and drones; high-level villages offer limited chunk loading upgrades"
             ],
             [
               "Advera",
-              "Mana cells and healing spring water join the market. Villages buy rematch seals for installed Twilight Forest and Aether content."
+              "Mana cells and healing spring water join the market; villages buy rematch seals for installed Twilight Forest and Aether content"
             ],
             [
               "Farmer's Delight / Kaleidoscope Cookery",
-              "Modded crops enter Lv.1 to Lv.6 sell pools, while cooked meals and stews enter Lv.7 to Lv.10 metropolis buy orders"
+              "Modded crops enter Level 1 to Level 6 sell pools, while cooked meals and stews enter Level 7 to Level 10 buy orders"
             ]
           ]
         }
@@ -215,17 +215,17 @@
     },
     {
       "id": "expansion_and_aid",
-      "title": "Treasury, expansion and public works",
+      "title": "Treasury, expansion, and public works",
       "blocks": [
         {
           "type": "bullets",
           "items": [
-            "The partnership payment goes to the treasury. First-time funding brings the balance up to 500 UC by default. Sales and §<link;mnera:cooperation_hub#industry;production wages> pay into the treasury. Purchases, upgrades and expansion draw on its balance. Weekly support has a cap.",
-            "Villages evaluate expansion desires every 18,000 ticks and post material checklists; once materials are delivered and municipal funds suffice, villagers build biome-styled roads and streetlights, irrigated farms, ranches, Small Cottages (+1 Pop), Medium Residences (+2 Pop), Multi-Story Townhouses (+3 Pop), and Transitera piers or helipads at 2 blocks every 3 ticks.",
-            "Builders check foundations, approach routes and doorway clearance before work and recheck placements during construction. Protected blocks or missing supports pause the job until the site is safe.",
-            "When adult villagers are unemployed, players can commission Small Workplaces (1 job, Lv.1+, 250 to 600 UC base cost, 3,600 base gather ticks) or Large Workshops (3 jobs, Lv.3+, 2.2x cost, 6,000 base gather ticks) from the Aid tab of the Hub or §<link;mnera:comm_terminal#overview;Commerce Comm Terminal>, covering all 13 vanilla professions and dynamically discovered modded professions.",
-            "Up to 3 aid projects can queue per village; each idle adult villager speeds up background material gathering by +12.5% (up to 2.0x total, progressing even while chunks are unloaded), and cancelling before block placement starts refunds 100% of the paid UC.",
-            "Public works share the three slots with workplaces. On the first successful placement the village receives 30% of the paid fee rounded down. Projects light dark spots, reconnect paths, fill shallow hollows and add lit porches to existing homes.",
+            "The partnership payment goes to the treasury, with first-time funding topped up to 500 UC by default. Sales and §<link;mnera:cooperation_hub#industry;production wages> pay into the treasury, while purchases, upgrades, and expansion draw on its balance. Weekly low-balance support has a cap.",
+            "Villages evaluate expansion desires every 18,000 ticks and post material checklists. Once materials are delivered and municipal funds suffice, villagers build biome-styled roads and streetlights, irrigated farms, ranches, Small Cottages (+1 Pop), Medium Residences (+2 Pop), Multi-Story Townhouses (+3 Pop), and Transitera piers or helipads at 2 blocks every 3 ticks.",
+            "Builders check foundations, approach routes, and doorway clearance before work and recheck placements during construction. Protected blocks or missing supports pause the job until the site is safe.",
+            "When adult villagers are unemployed, players can commission Small Workplaces (1 job, Level 1+, 250 to 600 UC base cost, 3,600 base gather ticks) or Large Workshops (3 jobs, Level 3+, 2.2x cost, 6,000 base gather ticks) from the Aid tab of the Hub or §<link;mnera:comm_terminal#overview;Commerce Comm Terminal>, covering all 13 vanilla professions and dynamically discovered modded professions.",
+            "Up to 3 aid projects can queue per village. Each idle adult villager speeds up background material gathering by +12.5% (up to 2.0x total, progressing even while chunks are unloaded), and cancelling before block placement starts refunds 100% of the paid UC.",
+            "Public works share the three slots with workplaces. On the first successful placement, the village receives 30% of the paid fee rounded down. Projects light dark spots, reconnect paths, fill shallow hollows, and add lit porches to existing homes.",
             "Keeping adult non-nitwit unemployment below 25% activates the low-unemployment bonus, increasing order batch quantities by +25% to +50%.",
             "The public fund reserves 50% of collected upkeep and 20% of aid payments once construction starts. Villages export purchased stock at 70% of cost each week and retain unsold stock when funds run low.",
             "Each resident contributes 2 UC per week and each employed villager adds 3 UC until the treasury reaches its target. Resident tax and low-balance support share a weekly issuance cap."

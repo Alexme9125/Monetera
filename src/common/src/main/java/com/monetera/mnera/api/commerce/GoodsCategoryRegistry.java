@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.GoodsCategory;
 import com.monetera.mnera.core.JsonLite;
 
@@ -70,7 +71,7 @@ public final class GoodsCategoryRegistry {
     /** Registers a category in the SPI/API layer (survives datapack reload). */
     public synchronized void register(CategorySpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        spiAndApi.put(spec.id(), spec);
+        spiAndApi().put(spec.id(), spec);
     }
 
     /** Unregisters a category from the SPI/API layer. */
@@ -78,7 +79,7 @@ public final class GoodsCategoryRegistry {
         if (categoryId == null || categoryId.isBlank()) {
             return false;
         }
-        return spiAndApi.remove(CategorySpec.normalizeCategoryId(categoryId)) != null;
+        return spiAndApi().remove(CategorySpec.normalizeCategoryId(categoryId)) != null;
     }
 
     /**
@@ -174,7 +175,7 @@ public final class GoodsCategoryRegistry {
     /** Resets all layers back to the 13 built-in categories (for test isolation). */
     public synchronized void resetToBuiltIn() {
         builtIn.clear();
-        spiAndApi.clear();
+        spiAndApi().clear();
         datapack.clear();
         config.clear();
         disabledIds.clear();
@@ -183,7 +184,7 @@ public final class GoodsCategoryRegistry {
 
     private Map<String, CategorySpec> effectiveMap() {
         Map<String, CategorySpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(spiAndApi);
+        merged.putAll(spiAndApi());
         merged.putAll(datapack);
         merged.putAll(config);
         for (String disabled : disabledIds) {
@@ -220,5 +221,9 @@ public final class GoodsCategoryRegistry {
             datapack.put(spec.id(), spec);
         }
         return true;
+    }
+
+    private Map<String, CategorySpec> spiAndApi() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiAndApi) : spiAndApi;
     }
 }

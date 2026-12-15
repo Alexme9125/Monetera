@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.currency;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.CommonTagAliases;
 import com.monetera.mnera.core.JsonLite;
 
@@ -9,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -151,13 +151,13 @@ public final class MintArbitrageRegistry {
     /** Registers a precursor mapping in the SPI/API layer. */
     public synchronized void registerPrecursor(String precursorItemId, String targetItemId, int ratio) {
         PrecursorSpec spec = new PrecursorSpec(precursorItemId, targetItemId, ratio);
-        spiPrecursors.put(spec.precursorItemId(), spec);
+        spiPrecursors().put(spec.precursorItemId(), spec);
     }
 
     /** Registers a tag precursor mapping in the SPI/API layer. */
     public synchronized void registerTagPrecursor(String tagSpec, String targetItemId, int ratio) {
         TagPrecursorSpec spec = new TagPrecursorSpec(tagSpec, targetItemId, ratio);
-        spiTagPrecursors.put(spec.tagSpec(), spec);
+        spiTagPrecursors().put(spec.tagSpec(), spec);
     }
 
     /** Registers an intrinsic unit valuation (UC) for an item ID or tag spec in the SPI/API layer. */
@@ -168,7 +168,7 @@ public final class MintArbitrageRegistry {
         if (!Double.isFinite(unitValueUc) || unitValueUc <= 0.0) {
             throw new IllegalArgumentException("unitValueUc must be finite and > 0");
         }
-        spiIntrinsicValues.put(itemOrSpec.trim().toLowerCase(Locale.ROOT), unitValueUc);
+        spiIntrinsicValues().put(itemOrSpec.trim().toLowerCase(Locale.ROOT), unitValueUc);
     }
 
     /**
@@ -272,15 +272,15 @@ public final class MintArbitrageRegistry {
     /** Resets all layers back to built-in defaults (for test isolation). */
     public synchronized void resetToBuiltIn() {
         builtInPrecursors.clear();
-        spiPrecursors.clear();
+        spiPrecursors().clear();
         dataPrecursors.clear();
         configPrecursors.clear();
         builtInTagPrecursors.clear();
-        spiTagPrecursors.clear();
+        spiTagPrecursors().clear();
         dataTagPrecursors.clear();
         configTagPrecursors.clear();
         builtInIntrinsicValues.clear();
-        spiIntrinsicValues.clear();
+        spiIntrinsicValues().clear();
         dataIntrinsicValues.clear();
         configIntrinsicValues.clear();
         registerBuiltInDefaults();
@@ -305,7 +305,7 @@ public final class MintArbitrageRegistry {
         if (found != null) {
             return Optional.of(found);
         }
-        found = spiPrecursors.get(norm);
+        found = spiPrecursors().get(norm);
         if (found != null) {
             return Optional.of(found);
         }
@@ -319,7 +319,7 @@ public final class MintArbitrageRegistry {
      */
     public synchronized List<PrecursorSpec> allPrecursors() {
         Map<String, PrecursorSpec> merged = new LinkedHashMap<>(builtInPrecursors);
-        merged.putAll(spiPrecursors);
+        merged.putAll(spiPrecursors());
         merged.putAll(dataPrecursors);
         merged.putAll(configPrecursors);
         return Collections.unmodifiableList(new ArrayList<>(merged.values()));
@@ -332,7 +332,7 @@ public final class MintArbitrageRegistry {
      */
     public synchronized List<TagPrecursorSpec> allTagPrecursors() {
         Map<String, TagPrecursorSpec> merged = new LinkedHashMap<>(builtInTagPrecursors);
-        merged.putAll(spiTagPrecursors);
+        merged.putAll(spiTagPrecursors());
         merged.putAll(dataTagPrecursors);
         merged.putAll(configTagPrecursors);
         return Collections.unmodifiableList(new ArrayList<>(merged.values()));
@@ -357,7 +357,7 @@ public final class MintArbitrageRegistry {
         if (val != null) {
             return Optional.of(val);
         }
-        val = spiIntrinsicValues.get(norm);
+        val = spiIntrinsicValues().get(norm);
         if (val != null) {
             return Optional.of(val);
         }
@@ -384,6 +384,18 @@ public final class MintArbitrageRegistry {
         if (val != null) {
             return Optional.of(val);
         }
-        return Optional.ofNullable(spiIntrinsicValues.get(norm));
+        return Optional.ofNullable(spiIntrinsicValues().get(norm));
+    }
+
+    private Map<String, PrecursorSpec> spiPrecursors() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiPrecursors) : spiPrecursors;
+    }
+
+    private Map<String, TagPrecursorSpec> spiTagPrecursors() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiTagPrecursors) : spiTagPrecursors;
+    }
+
+    private Map<String, Double> spiIntrinsicValues() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiIntrinsicValues) : spiIntrinsicValues;
     }
 }

@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.core.IndustrialTier;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MintIngredient;
@@ -144,7 +145,7 @@ public final class MilestoneRegistry {
     /** Registers a milestone in the SPI/API layer (survives datapack reload). */
     public synchronized void register(MilestoneSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        spiAndApi.put(spec.milestoneId(), spec);
+        spiAndApi().put(spec.milestoneId(), spec);
     }
 
     /** Unregisters a milestone from the SPI/API layer. */
@@ -152,7 +153,7 @@ public final class MilestoneRegistry {
         if (milestoneId == null || milestoneId.isBlank()) {
             return false;
         }
-        return spiAndApi.remove(milestoneId.trim().toLowerCase(Locale.ROOT)) != null;
+        return spiAndApi().remove(milestoneId.trim().toLowerCase(Locale.ROOT)) != null;
     }
 
     /**
@@ -267,7 +268,7 @@ public final class MilestoneRegistry {
     /** Resets all layers back to built-in defaults (for test isolation). */
     public synchronized void resetToBuiltIn() {
         builtIn.clear();
-        spiAndApi.clear();
+        spiAndApi().clear();
         datapack.clear();
         config.clear();
         disabledIds.clear();
@@ -276,7 +277,7 @@ public final class MilestoneRegistry {
 
     private Map<String, MilestoneSpec> effectiveMap() {
         Map<String, MilestoneSpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(spiAndApi);
+        merged.putAll(spiAndApi());
         merged.putAll(datapack);
         merged.putAll(config);
         for (String disabled : disabledIds) {
@@ -313,5 +314,9 @@ public final class MilestoneRegistry {
             datapack.put(spec.milestoneId(), spec);
         }
         return true;
+    }
+
+    private Map<String, MilestoneSpec> spiAndApi() {
+        return this == GLOBAL ? RegistrationBatch.view(this, spiAndApi) : spiAndApi;
     }
 }

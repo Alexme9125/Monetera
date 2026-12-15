@@ -1,13 +1,11 @@
 package com.monetera.mnera.forge.util;
 
 import com.monetera.mnera.api.currency.LegalTenderRegistry;
-import com.monetera.mnera.api.currency.LegalTenderSpec;
+import com.monetera.mnera.currency.CashTransactions;
 import com.monetera.mnera.core.CommonTagAliases;
-import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.core.MintIngredient;
 import com.monetera.mnera.village.BlockPos3i;
 import com.monetera.mnera.village.SlotStack;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,7 +14,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,7 +25,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.Item;
@@ -494,153 +490,34 @@ public final class MneraIds {
         return unit <= 0L ? 0L : Math.multiplyExact(unit, stack.getCount());
     }
 
-    /** Counts total physical UC value in a player's inventory. */
+    /** Binds the exact physical payout planner to the current Forge registry. */
+    public static final CashTransactions CASH = new CashTransactions(
+            MneraIds::itemId, id -> createStack(id, 1, "", null), mod -> net.minecraftforge.fml.ModList.get().isLoaded(mod));
+
+    private static CashTransactions cashFor(boolean mheraLoaded) {
+        return new CashTransactions(MneraIds::itemId, id -> createStack(id, 1, "", null),
+                mod -> "mhera".equals(mod) ? mheraLoaded : net.minecraftforge.fml.ModList.get().isLoaded(mod));
+    }
+
+    /** Counts spendable UC without including notes that cannot be deposited. */
     public static long countPlayerCash(Player player) {
-        long total = 0L;
-        Inventory inv = player.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            total += coinStackValue(inv.getItem(i));
-        }
-        return total;
+        return CASH.availableCash(player, null, 0);
     }
 
-    /**
-     * Attempts to collect at least {@code requiredUc} from {@code cashContainer} (if provided) and
-     * {@code player}'s inventory, automatically returning exact change if a higher denomination
-     * legal-tender instrument had to be broken.
-     *
-     * @return {@code true} if payment succeeded
-     */
-    public static boolean consumePhysicalCash(
-            Player player,
-            @Nullable Container cashContainer,
-            long requiredUc,
-            boolean mheraLoaded
-    ) {
-        if (requiredUc <= 0L) {
-            return true;
-        }
-        long available = 0L;
-        if (cashContainer != null) {
-            for (int i = 0; i < cashContainer.getContainerSize(); i++) {
-                available += coinStackValue(cashContainer.getItem(i));
-            }
-        }
-        available += countPlayerCash(player);
-        if (available < requiredUc) {
-            return false;
-        }
-
-        LegalTenderRegistry tenderRegistry = LegalTenderRegistry.global();
-        long collected = 0L;
-        // Take from dedicated cash slot first
-        if (cashContainer != null) {
-            for (int i = 0; i < cashContainer.getContainerSize() && collected < requiredUc; i++) {
-                ItemStack stack = cashContainer.getItem(i);
-                long unit = tenderRegistry.valueOf(itemId(stack));
-                if (unit <= 0L) {
-                    continue;
-                }
-                long need = requiredUc - collected;
-                int take = (int) Math.min(stack.getCount(), (need + unit - 1L) / unit);
-                if (take > 0) {
-                    stack.shrink(take);
-                    if (stack.isEmpty()) {
-                        cashContainer.setItem(i, ItemStack.EMPTY);
-                    }
-                    cashContainer.setChanged();
-                    collected += unit * take;
-                }
-            }
-        }
-
-        // Take remaining from player inventory (lowest-to-highest pass, then break larger if needed)
-        Inventory inv = player.getInventory();
-        for (int pass = 0; pass < 2 && collected < requiredUc; pass++) {
-            for (int i = 0; i < inv.getContainerSize() && collected < requiredUc; i++) {
-                ItemStack stack = inv.getItem(i);
-                long unit = tenderRegistry.valueOf(itemId(stack));
-                if (unit <= 0L) {
-                    continue;
-                }
-                long need = requiredUc - collected;
-                if (pass == 0 && unit > need) {
-                    continue;
-                }
-                int take = (int) Math.min(stack.getCount(), pass == 0 ? (need / unit) : ((need + unit - 1L) / unit));
-                if (take > 0) {
-                    stack.shrink(take);
-                    if (stack.isEmpty()) {
-                        inv.setItem(i, ItemStack.EMPTY);
-                    }
-                    collected += unit * take;
-                }
-            }
-        }
-
-        long change = collected - requiredUc;
-        if (change > 0L) {
-            giveCoinsToPlayer(player, change, mheraLoaded);
-        }
-        return true;
+    /** Takes cash from the dedicated cash slot and inventory only when change is representable. */
+    public static boolean consumePhysicalCash(Player player, @Nullable Container cashContainer,
+            long requiredUc, boolean mheraLoaded) {
+        return cashFor(mheraLoaded).collect(player, cashContainer, -1, requiredUc);
     }
 
-    /** Creates canonical legal-tender {@link ItemStack}s representing {@code amountUc} via {@link LegalTenderRegistry}. */
+    /** Builds a complete physical payout. Empty means unavailable for a positive amount. */
     public static List<ItemStack> createCoinStacks(long amountUc, boolean mheraLoaded) {
-        List<ItemStack> result = new ArrayList<>();
-        if (amountUc <= 0L) {
-            return result;
-        }
-        Predicate<String> modLoaded = mod -> mheraLoaded && "mhera".equals(mod);
-        Map<LegalTenderSpec, Integer> decomposed = LegalTenderRegistry.global().decompose(
-                amountUc,
-                spec -> spec.dispensable()
-                        && (getItem(spec.canonicalItemId(modLoaded)) != null || getItem(spec.primaryItemId()) != null)
-        );
-        if (decomposed.isEmpty()) {
-            // Safety fallback to built-in CurrencyDenomination decomposition
-            Map<CurrencyDenomination, Integer> fallback = CurrencyDenomination.decompose(amountUc);
-            for (Map.Entry<CurrencyDenomination, Integer> entry : fallback.entrySet()) {
-                String cid = entry.getKey().canonicalItemId(mheraLoaded);
-                Item item = getItem(cid);
-                if (item == null) {
-                    item = getItem(entry.getKey().mneraItemId());
-                }
-                appendSplitStacks(result, item, entry.getValue());
-            }
-            return result;
-        }
-        for (Map.Entry<LegalTenderSpec, Integer> entry : decomposed.entrySet()) {
-            LegalTenderSpec spec = entry.getKey();
-            Item item = getItem(spec.canonicalItemId(modLoaded));
-            if (item == null) {
-                item = getItem(spec.primaryItemId());
-            }
-            appendSplitStacks(result, item, entry.getValue());
-        }
-        return result;
+        return cashFor(mheraLoaded).payout(amountUc);
     }
 
-    private static void appendSplitStacks(List<ItemStack> out, @Nullable Item item, int count) {
-        if (item == null || count <= 0) {
-            return;
-        }
-        int remaining = count;
-        int maxStack = Math.max(1, item.getMaxStackSize());
-        while (remaining > 0) {
-            int split = Math.min(remaining, maxStack);
-            out.add(new ItemStack(item, split));
-            remaining -= split;
-        }
-    }
-
-    /** Gives optimal-denomination coin stacks to {@code player}, dropping excess at feet. */
-    public static void giveCoinsToPlayer(Player player, long amountIc, boolean mheraLoaded) {
-        for (ItemStack coin : createCoinStacks(amountIc, mheraLoaded)) {
-            if (!player.getInventory().add(coin)) {
-                player.drop(coin, false);
-            }
-        }
+    /** Delivers a prevalidated amount, dropping any inventory overflow at the player's feet. */
+    public static void giveCoinsToPlayer(Player player, long amountUc, boolean mheraLoaded) {
+        CashTransactions.give(player, createCoinStacks(amountUc, mheraLoaded));
     }
 
     /**

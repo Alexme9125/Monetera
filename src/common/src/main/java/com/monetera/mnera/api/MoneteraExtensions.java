@@ -28,13 +28,14 @@ import java.util.function.BiConsumer;
  */
 public final class MoneteraExtensions {
 
-    private static final Comparator<MoneteraExtensionProvider> ORDER = Comparator
-            .comparingInt(MoneteraExtensionProvider::priority)
-            .thenComparing(p -> normalizeId(p.extensionId()));
+    private record Candidate(MoneteraExtensionProvider provider, String id, int priority) {}
+    private static final Comparator<Candidate> ORDER =
+            Comparator.comparingInt(Candidate::priority).thenComparing(Candidate::id);
 
     private static final Object LOCK = new Object();
     private static final Set<String> LOADED_IDS = new LinkedHashSet<>();
     private static volatile boolean defaultDiscovered = false;
+    private static boolean discovering;
     private static final ThreadLocal<String> REGISTERING = new ThreadLocal<>();
 
     /** Labels catalog registrations made synchronously by a provider, without retaining its class loader. */
@@ -65,17 +66,28 @@ public final class MoneteraExtensions {
      */
     public static int discoverOnce(BiConsumer<String, Throwable> errorHandler) {
         synchronized (LOCK) {
-            if (defaultDiscovered) {
+            if (defaultDiscovered || discovering) {
                 return 0;
             }
-            defaultDiscovered = true;
-            ClassLoader apiLoader = MoneteraExtensionProvider.class.getClassLoader();
-            ClassLoader tccl = Thread.currentThread().getContextClassLoader();
-            int count = loadFromInternal(apiLoader, errorHandler);
-            if (tccl != null && tccl != apiLoader) {
-                count += loadFromInternal(tccl, errorHandler);
+            discovering = true;
+            try {
+                var failures = new boolean[1];
+                BiConsumer<String, Throwable> report = (id, error) -> {
+                    failures[0] = true;
+                    reportError(errorHandler, id, error);
+                };
+                var candidates = new ArrayList<Candidate>();
+                ClassLoader apiLoader = MoneteraExtensionProvider.class.getClassLoader();
+                ClassLoader tccl = Thread.currentThread().getContextClassLoader();
+                collect(apiLoader, candidates, report);
+                if (tccl != null && tccl != apiLoader) collect(tccl, candidates, report);
+                int count = install(candidates, report);
+                // Retry failed providers on the next explicit discovery. Successful IDs stay guarded.
+                defaultDiscovered = !failures[0];
+                return count;
+            } finally {
+                discovering = false;
             }
-            return count;
         }
     }
 
@@ -92,7 +104,9 @@ public final class MoneteraExtensions {
             ClassLoader effective = classLoader != null
                     ? classLoader
                     : MoneteraExtensionProvider.class.getClassLoader();
-            return loadFromInternal(effective, errorHandler);
+            var candidates = new ArrayList<Candidate>();
+            collect(effective, candidates, errorHandler);
+            return install(candidates, errorHandler);
         }
     }
 
@@ -108,7 +122,8 @@ public final class MoneteraExtensions {
             MoneteraExtensionProvider provider, BiConsumer<String, Throwable> errorHandler) {
         Objects.requireNonNull(provider, "provider must not be null");
         synchronized (LOCK) {
-            return invokeSingle(provider, errorHandler);
+            Candidate candidate = describe(provider, errorHandler);
+            return candidate != null && invokeSingle(candidate, errorHandler);
         }
     }
 
@@ -126,7 +141,7 @@ public final class MoneteraExtensions {
     /**
      * Returns whether default SPI discovery has completed.
      *
-     * @return {@code true} if {@link #discoverOnce} has run
+     * @return {@code true} after a discovery pass with no provider failures
      */
     public static boolean isDiscovered() {
         return defaultDiscovered;
@@ -142,66 +157,58 @@ public final class MoneteraExtensions {
         }
     }
 
-    private static int loadFromInternal(
-            ClassLoader loader, BiConsumer<String, Throwable> errorHandler) {
-        List<MoneteraExtensionProvider> discovered = new ArrayList<>();
-        ServiceLoader<MoneteraExtensionProvider> serviceLoader =
-                ServiceLoader.load(MoneteraExtensionProvider.class, loader);
-        var iterator = serviceLoader.iterator();
+    private static void collect(ClassLoader loader, List<Candidate> candidates,
+            BiConsumer<String, Throwable> errorHandler) {
+        var iterator = ServiceLoader.load(MoneteraExtensionProvider.class, loader).iterator();
         while (true) {
             try {
-                if (!iterator.hasNext()) {
-                    break;
-                }
-                MoneteraExtensionProvider provider = iterator.next();
-                if (provider != null) {
-                    discovered.add(provider);
-                }
-            } catch (ServiceConfigurationError | LinkageError err) {
-                reportError(errorHandler, "<service-loader>", err);
+                if (!iterator.hasNext()) return;
+                Candidate candidate = describe(iterator.next(), errorHandler);
+                if (candidate != null) candidates.add(candidate);
+            } catch (ServiceConfigurationError | LinkageError | RuntimeException error) {
+                reportError(errorHandler, "<service-loader>", error);
             }
         }
-        discovered.sort(ORDER);
-        int newlyRegistered = 0;
-        for (MoneteraExtensionProvider provider : discovered) {
-            if (invokeSingle(provider, errorHandler)) {
-                newlyRegistered++;
-            }
-        }
-        return newlyRegistered;
     }
 
-    private static boolean invokeSingle(
-            MoneteraExtensionProvider provider, BiConsumer<String, Throwable> errorHandler) {
-        String id;
+    private static Candidate describe(MoneteraExtensionProvider provider,
+            BiConsumer<String, Throwable> errorHandler) {
+        String id = provider.getClass().getName();
         try {
-            id = normalizeId(provider.extensionId());
-        } catch (Throwable t) {
-            reportError(errorHandler, provider.getClass().getName(), t);
-            return false;
+            String normalized = normalizeId(provider.extensionId());
+            if (normalized.isEmpty()) throw new IllegalArgumentException("Blank extension ID");
+            id = normalized;
+            return LOADED_IDS.contains(id) ? null : new Candidate(provider, id, provider.priority());
+        } catch (Throwable error) {
+            reportError(errorHandler, id, error);
+            return null;
         }
-        if (id.isEmpty()) {
-            reportError(errorHandler, provider.getClass().getName(),
-                    new IllegalArgumentException("MoneteraExtensionProvider.extensionId() must not be blank"));
-            return false;
+    }
+
+    private static int install(List<Candidate> candidates, BiConsumer<String, Throwable> errorHandler) {
+        candidates.sort(ORDER);
+        int count = 0;
+        for (Candidate candidate : candidates) {
+            if (invokeSingle(candidate, errorHandler)) count++;
         }
-        if (LOADED_IDS.contains(id)) {
-            return false;
-        }
+        return count;
+    }
+
+    private static boolean invokeSingle(Candidate candidate, BiConsumer<String, Throwable> errorHandler) {
+        String id = candidate.id();
+        if (LOADED_IDS.contains(id)) return false;
+        String previous = REGISTERING.get();
+        REGISTERING.set(id);
         try {
-            String previous = REGISTERING.get();
-            REGISTERING.set(id);
-            try {
-                provider.register(MoneteraExtensionContext.GLOBAL);
-            } finally {
-                if (previous == null) REGISTERING.remove();
-                else REGISTERING.set(previous);
-            }
+            RegistrationBatch.run(() -> candidate.provider().register(MoneteraExtensionContext.GLOBAL));
             LOADED_IDS.add(id);
             return true;
-        } catch (Throwable t) {
-            reportError(errorHandler, id, t);
+        } catch (Throwable error) {
+            reportError(errorHandler, id, error);
             return false;
+        } finally {
+            if (previous == null) REGISTERING.remove();
+            else REGISTERING.set(previous);
         }
     }
 

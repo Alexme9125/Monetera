@@ -124,8 +124,8 @@
         {
           "type": "bullets",
           "items": [
-            "When both Machinera and Ecolera are installed, Ecolera's §<link;ecera:iridium_ingot#overview;Iridium Ingot> (tagged `#c:ingots/iridium`) and Machinera iridium items both match the Iridium + Advanced Alloy recipe.",
-            "Greedy ATM change-making dispenses 1000x coins first for large cash withdrawals up to the 64-stack single withdrawal limit (4,096,000 UC). Minting each new 1000x coin adds 1,000 UC directly to global money supply M, so watch §<link;mnera:economy_overview#overview;Market CPI> before batch-pressing."
+            "When both Machinera and Ecolera are installed, Ecolera's §<link;ecera:iridium_ingot#overview;Iridium Ingot> (tagged #c:ingots/iridium) and Machinera iridium items both match the Iridium + Advanced Alloy recipe.",
+            "When withdrawing large amounts at an §<link;mnera:atm_machine#overview;Industrial ATM>, the machine dispenses 1000x coins first up to the 64-stack single withdrawal limit (4,096,000 UC). Minting each new 1000x coin adds 1,000 UC directly to global money supply M, so watch §<link;mnera:economy_overview#overview;Market CPI> before batch-pressing."
           ]
         }
       ]

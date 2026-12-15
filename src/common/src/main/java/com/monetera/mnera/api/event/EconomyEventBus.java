@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.event;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -61,7 +63,9 @@ public final class EconomyEventBus {
      * @param errorHandler error handler (nullable)
      */
     public void setErrorHandler(BiConsumer<EconomyEvent, Throwable> errorHandler) {
-        this.errorHandler = errorHandler;
+        if (this == GLOBAL) {
+            RegistrationBatch.publish(() -> this.errorHandler = errorHandler);
+        } else this.errorHandler = errorHandler;
     }
 
     /**
@@ -91,6 +95,20 @@ public final class EconomyEventBus {
         Objects.requireNonNull(eventType, "eventType must not be null");
         Objects.requireNonNull(listener, "listener must not be null");
         Entry<T> entry = new Entry<>(nextId.getAndIncrement(), priority, listener);
+        var cancelled = new AtomicBoolean();
+        Runnable install = () -> {
+            if (!cancelled.get()) install(eventType, entry);
+        };
+        if (this == GLOBAL) RegistrationBatch.publish(install);
+        else install.run();
+        return () -> {
+            cancelled.set(true);
+            var bucket = listenersByType.get(eventType);
+            if (bucket != null) bucket.remove(entry);
+        };
+    }
+
+    private void install(Class<?> eventType, Entry<?> entry) {
         CopyOnWriteArrayList<Entry<?>> bucket = listenersByType.computeIfAbsent(
                 eventType, k -> new CopyOnWriteArrayList<>());
         synchronized (bucket) {
@@ -100,7 +118,6 @@ public final class EconomyEventBus {
             bucket.clear();
             bucket.addAll(sorted);
         }
-        return () -> bucket.remove(entry);
     }
 
     /**

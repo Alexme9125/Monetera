@@ -54,52 +54,7 @@ public enum BiomeStyle {
      * @return matching {@link BiomeStyle}, defaulting to {@link #PLAINS}
      */
     public static BiomeStyle fromBiomeId(String biomeId) {
-        if (biomeId == null || biomeId.isBlank()) {
-            return PLAINS;
-        }
-        String normalized = biomeId.trim().toLowerCase(Locale.ROOT);
-        int colon = normalized.indexOf(':');
-        String path = colon >= 0 ? normalized.substring(colon + 1) : normalized;
-
-        if (path.contains("snow")
-                || path.contains("ice")
-                || path.contains("frozen")
-                || path.contains("glacier")
-                || path.contains("tundra")
-                || path.equals("grove")
-                || path.equals("jagged_peaks")) {
-            return SNOWY;
-        }
-        if (path.contains("desert")
-                || path.contains("badlands")
-                || path.contains("mesa")
-                || path.contains("dune")) {
-            return DESERT;
-        }
-        if (path.contains("savanna")) {
-            return SAVANNA;
-        }
-        if (path.contains("jungle")
-                || path.contains("bamboo")
-                || path.contains("rainforest")) {
-            return JUNGLE;
-        }
-        if (path.contains("swamp")
-                || path.contains("mangrove")
-                || path.contains("marsh")
-                || path.contains("bog")
-                || path.contains("bayou")) {
-            return SWAMP;
-        }
-        if (path.contains("taiga")
-                || path.contains("spruce")
-                || path.contains("pine")
-                || path.contains("boreal")
-                || path.contains("redwood")
-                || path.contains("windswept")) {
-            return TAIGA;
-        }
-        return PLAINS;
+        return VillageIds.biome(biomeId).legacyFallback();
     }
 
     /**

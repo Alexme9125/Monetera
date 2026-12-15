@@ -1,7 +1,9 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import com.monetera.mnera.village.BiomeStyle;
 import com.monetera.mnera.village.ProjectType;
+import com.monetera.mnera.village.StructureBlueprint;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,6 +43,7 @@ public final class ProjectTypeRegistry {
      * @param aidWorkplace {@code true} for player-funded aided workplaces
      * @param defaultBudgetCostUc default municipal budget sink cost in UC ({@code >= 0})
      * @param legacyType optional matching built-in {@link ProjectType} enum (nullable for custom projects)
+     * @param blueprintProvider optional north-facing custom layout, using the resolved biome and palette
      * @param materialsProvider function returning bill of quantities for a {@link BiomeStyle} (nullable -> empty)
      */
     public record ProjectTypeSpec(
@@ -54,7 +57,17 @@ public final class ProjectTypeRegistry {
             boolean aidWorkplace,
             long defaultBudgetCostUc,
             ProjectType legacyType,
-            Function<BiomeStyle, Map<String, Integer>> materialsProvider) {
+            Function<BiomeStyle, Map<String, Integer>> materialsProvider,
+            Function<BiomeStyleRegistry.BiomeStyleSpec, StructureBlueprint> blueprintProvider) {
+
+        /** Compatibility constructor for descriptors reusing an existing layout. */
+        public ProjectTypeSpec(String id, int minVillageLevel, int villagerSpawnCount, int animalSpawnCount,
+                boolean logisticsPad, boolean requiresWaterEdge, boolean requiresOpenSky, boolean aidWorkplace,
+                long defaultBudgetCostUc, ProjectType legacyType,
+                Function<BiomeStyle, Map<String, Integer>> materialsProvider) {
+            this(id, minVillageLevel, villagerSpawnCount, animalSpawnCount, logisticsPad, requiresWaterEdge,
+                    requiresOpenSky, aidWorkplace, defaultBudgetCostUc, legacyType, materialsProvider, null);
+        }
 
         public ProjectTypeSpec {
             if (id == null || id.isBlank()) {
@@ -82,6 +95,19 @@ public final class ProjectTypeRegistry {
             return legacyType != null ? legacyType.defaultRequiredMaterials(style) : Map.of();
         }
 
+        private record LegacyMaterials(ProjectType type) implements Function<BiomeStyle, Map<String, Integer>> {
+            @Override
+            public Map<String, Integer> apply(BiomeStyle style) {
+                return type.defaultRequiredMaterials(style);
+            }
+        }
+
+        /** Applies a registered theme to layouts whose bill is derived from the built-in geometry. */
+        public Map<String, Integer> materialsForStyle(BiomeStyleRegistry.BiomeStyleSpec style) {
+            return legacyType != null && (materialsProvider == null || materialsProvider instanceof LegacyMaterials)
+                    ? legacyType.materialsForPalette(style.palette()) : requiredMaterials(style.legacyFallback());
+        }
+
         /** Wraps a built-in {@link ProjectType} enum value. */
         public static ProjectTypeSpec fromLegacy(ProjectType type) {
             Objects.requireNonNull(type, "type");
@@ -96,7 +122,7 @@ public final class ProjectTypeRegistry {
                     type.isAidWorkplace(),
                     type.defaultBudgetCost(),
                     type,
-                    type::defaultRequiredMaterials);
+                    new LegacyMaterials(type));
         }
     }
 
@@ -125,7 +151,7 @@ public final class ProjectTypeRegistry {
     /** Registers or replaces a project type in the extension layer. */
     public synchronized void register(ProjectTypeSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
-        custom.put(spec.id(), spec);
+        custom().put(spec.id(), spec);
     }
 
     /** Unregisters a custom project type by ID. */
@@ -135,7 +161,7 @@ public final class ProjectTypeRegistry {
         }
         String norm = id.trim().toLowerCase(Locale.ROOT);
         norm = norm.contains(":") ? norm : ("mnera:" + norm);
-        return custom.remove(norm) != null;
+        return custom().remove(norm) != null;
     }
 
     /** Looks up a project type by ID (accepts enum name or namespaced ID). */
@@ -145,19 +171,23 @@ public final class ProjectTypeRegistry {
         }
         String norm = id.trim().toLowerCase(Locale.ROOT);
         norm = norm.contains(":") ? norm : ("mnera:" + norm);
-        ProjectTypeSpec found = custom.get(norm);
+        ProjectTypeSpec found = custom().get(norm);
         return found != null ? Optional.of(found) : Optional.ofNullable(builtIn.get(norm));
     }
 
     /** @return unmodifiable list of all registered project types */
     public synchronized List<ProjectTypeSpec> allProjectTypes() {
         Map<String, ProjectTypeSpec> merged = new LinkedHashMap<>(builtIn);
-        merged.putAll(custom);
+        merged.putAll(custom());
         return Collections.unmodifiableList(new ArrayList<>(merged.values()));
     }
 
     /** Resets custom entries back to built-in defaults (for test isolation). */
     public synchronized void resetToBuiltIn() {
-        custom.clear();
+        custom().clear();
+    }
+
+    private Map<String, ProjectTypeSpec> custom() {
+        return this == GLOBAL ? RegistrationBatch.view(this, custom) : custom;
     }
 }

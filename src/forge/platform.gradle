@@ -3,6 +3,7 @@ def forgeVerLocal = project.ext.forgeVer
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 base.archivesName = "mnera-forge-${mcVer}"
 sourceSets.main.java.srcDir('../shared/src/main/java')
+sourceSets.main.java.srcDir(rootProject.file('src/minecraft/shared/src/main/java'))
 
 def mheraVersion = rootProject.property('mhera_version')
 def mheraLibsDir = rootProject.file('.mhera-deps')

@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.network;
 
+import com.monetera.mnera.village.VillageIds;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.Season;
@@ -28,7 +29,6 @@ import com.monetera.mnera.village.WorkplaceSize;
 import com.monetera.mnera.village.WorkplaceSpec;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -507,7 +507,7 @@ public final class S2CHubSyncPacket {
                 nBal,
                 nSink,
                 exp != null,
-                exp == null ? "" : exp.projectType().name().toLowerCase(Locale.ROOT),
+                exp == null ? "" : VillageIds.displayKey(exp.projectTypeId()),
                 exp == null ? 0L : exp.constructionBudgetCost(),
                 exp != null && exp.autoFulfill(),
                 matDtos,

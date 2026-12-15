@@ -4,7 +4,6 @@ import com.monetera.mnera.api.currency.MintArbitrageRegistry;
 import com.monetera.mnera.api.event.EconomyEventBus;
 import com.monetera.mnera.api.ledger.LedgerService;
 import com.monetera.mnera.api.ledger.VillageAccountAdapter;
-import com.monetera.mnera.api.market.MacroEventRegistry;
 import com.monetera.mnera.api.market.PricingPipeline;
 import com.monetera.mnera.api.peripheral.CommercialPeripheralApi;
 import com.monetera.mnera.api.peripheral.DefaultCommercialPeripheralApi;
@@ -53,7 +52,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.world.level.ChunkPos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,7 +99,6 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         economy.setMintRecipeRegistry(MneraDataLoader.mintRecipes(), MneraNative::itemIdHasTag);
         economy.setMintArbitrageRegistry(MintArbitrageRegistry.global());
         economy.setPricingPipeline(PricingPipeline.global());
-        economy.setMacroEventRegistry(MacroEventRegistry.global());
         economy.setEventBus(EconomyEventBus.global());
         return economy;
     }
@@ -229,7 +226,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         putLargeString(root, "bank_json", bank.toJson());
         putLargeString(root, "economy_json", economy.toJson());
         putLargeString(root, "tiers_json", JsonLite.toJson(industrialTiers.toDataMap()));
-        putLargeString(root, "active_market_events_json", JsonLite.toJson(MacroEventRegistry.global().toActiveEventsDataList()));
+        putLargeString(root, "active_market_events_json", JsonLite.toJson(economy.macroEventRegistry().toActiveEventsDataList()));
         root.putLong("last_upkeep_day", lastUpkeepDay);
 
         ListTag villageList = new ListTag();
@@ -295,13 +292,13 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         if (!activeEventsJson.isBlank()) {
             try {
                 List<Object> parsedEvents = JsonLite.asArray(JsonLite.parse(activeEventsJson));
-                MacroEventRegistry.global().loadActiveEventsFromDataList(parsedEvents);
+                data.economy().macroEventRegistry().loadActiveEventsFromDataList(parsedEvents);
             } catch (Exception ex) {
                 LOGGER.warn("Failed to load Monetera active market events: {}", ex.getMessage());
-                MacroEventRegistry.global().clearActiveEvents();
+                data.economy().macroEventRegistry().clearActiveEvents();
             }
         } else {
-            MacroEventRegistry.global().clearActiveEvents();
+            data.economy().macroEventRegistry().clearActiveEvents();
         }
         data.ledgerService = null;
         data.lastUpkeepDay = MneraNbt.getLong(root, "last_upkeep_day", -1L);
@@ -348,6 +345,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         t.putInt("hy", v.getHubPos().y());
         t.putInt("hz", v.getHubPos().z());
         t.putString("biome", v.getBiomeStyle().name());
+        t.putString("biomeId", v.getBiomeStyleId());
         t.putBoolean("partnered", v.isPartnered());
         if (v.getOwnerPlayerUuid() != null) {
             t.putString("owner", v.getOwnerPlayerUuid().toString());
@@ -437,6 +435,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
             CompoundTag edTag = new CompoundTag();
             edTag.putString("id", ed.desireId());
             edTag.putString("type", ed.projectType().name());
+            edTag.putString("projectTypeId", ed.projectTypeId());
             edTag.putLong("budget", ed.constructionBudgetCost());
             edTag.putBoolean("done", ed.completed());
             edTag.putBoolean("auto", ed.autoFulfill());
@@ -479,7 +478,9 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
             CompoundTag jt = new CompoundTag();
             jt.putString("id", job.getJobId());
             jt.putString("type", job.getProjectType().name());
+            jt.putString("projectTypeId", job.getProjectTypeId());
             jt.putString("biome", job.getBiomeStyle().name());
+            jt.putString("biomeId", job.getBiomeStyleId());
             jt.putString("facing", job.getFacing().name());
             jt.putInt("ox", job.getOrigin().x());
             jt.putInt("oy", job.getOrigin().y());
@@ -530,6 +531,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
             at.putString("prof", ap.professionId());
             at.putString("block", ap.workstationBlockId());
             at.putString("arch", ap.archetype().name());
+            at.putString("archetypeId", ap.archetypeId());
             if (!ap.displayNameFallback().isEmpty()) {
                 at.putString("fallback", ap.displayNameFallback());
             }
@@ -657,7 +659,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                 ProjectType pt = ProjectType.valueOf(MneraNbt.getString(edTag, "type", "SMALL_COTTAGE"));
                 Map<String, Integer> req = parseIntMap(MneraNbt.getString(edTag, "req_json", "{}"));
                 Map<String, Integer> del = parseIntMap(MneraNbt.getString(edTag, "del_json", "{}"));
-                if (!req.isEmpty()) {
+                if (!req.isEmpty() || !MneraNbt.getString(edTag, "projectTypeId", "").isBlank()) {
                     expansion = new ExpansionDesire(
                             edId,
                             pt,
@@ -665,7 +667,8 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                             del,
                             MneraNbt.getLong(edTag, "budget", pt.defaultBudgetCost()),
                             MneraNbt.getBoolean(edTag, "done", false),
-                            MneraNbt.getBoolean(edTag, "auto", false)
+                            MneraNbt.getBoolean(edTag, "auto", false),
+                        MneraNbt.getString(edTag, "projectTypeId", "")
                     );
                 }
             }
@@ -733,7 +736,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                         Math.max(0, MneraNbt.getInt(jt, "next", 0)),
                         Math.max(0, MneraNbt.getInt(jt, "acc", 0)),
                         false
-                ));
+                ).withRegistryIds(MneraNbt.getString(jt, "projectTypeId", ""), MneraNbt.getString(jt, "biomeId", "")));
             } catch (Exception ignored) {
                 // Skip invalid job
             }
@@ -763,7 +766,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                 }
                 long paidIc = Math.max(0L, MneraNbt.getLong(at, "paid", 0L));
                 Map<String, Integer> reqMats = parseIntMap(MneraNbt.getString(at, "req_json", "{}"));
-                if (reqMats.isEmpty()) {
+                if (reqMats.isEmpty() && MneraNbt.getString(at, "archetypeId", "").isBlank()) {
                     WorkplaceSpec tmpSpec = new WorkplaceSpec(
                             profId, blockId, arch, Math.max(1L, paidIc),
                             size.defaultCostMultiplier(), 1, 3, List.of(), true, false, fallback
@@ -807,7 +810,8 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                         jobId,
                         payerUuid,
                         payerCo.isBlank() ? null : payerCo,
-                        paidCash
+                        paidCash,
+                    MneraNbt.getString(at, "archetypeId", "")
                 ));
             } catch (Exception ignored) {
                 // Skip invalid aid project entry cleanly
@@ -857,6 +861,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                 aidProjects,
                 employmentStats
         );
+        record.setBiomeStyleId(MneraNbt.getString(t, "biomeId", ""));
         try {
             record.finance().restore(getLargeString(t, "MunicipalFinance"), record.getVillageBalance());
             record.restoreSettledAid(getLargeString(t, "AidReceipts"));

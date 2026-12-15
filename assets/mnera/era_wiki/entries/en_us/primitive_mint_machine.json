@@ -37,7 +37,7 @@
             ],
             [
               "Inventory layout (4 slots)",
-              "Slots 0 and 1 metal inputs; slot 2 coin output; slot 3 burnable fuel"
+              "2 metal input slots, 1 coin output slot, and 1 fuel slot"
             ],
             [
               "Supported denominations",
@@ -118,7 +118,7 @@
         {
           "type": "bullets",
           "items": [
-            "Burn durations match standard furnace fuels: Overworld Planks or Logs last 300 ticks, Coal or Charcoal 1,600 ticks, Blaze Rods 2,400 ticks, Dried Kelp Blocks 4,000 ticks, Coal Blocks 16,000 ticks, and Lava Buckets 20,000 ticks (returning an empty Bucket).",
+            "Burn durations match standard furnace fuels. Overworld Planks or Logs last 300 ticks, Coal or Charcoal 1,600 ticks, Blaze Rods 2,400 ticks, Dried Kelp Blocks 4,000 ticks, Coal Blocks 16,000 ticks, and Lava Buckets 20,000 ticks (returning an empty Bucket).",
             "Inserting Diamonds, Netherite, or modded metals such as Tin or Bronze displays a Requires Industrial Mint notice and pauses ignition so fuel is never wasted."
           ]
         }

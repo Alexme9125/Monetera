@@ -1,5 +1,7 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.api.commerce.BiomeStyleRegistry;
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -51,6 +53,8 @@ public final class ConstructionJob {
     private final String jobId;
     private final ProjectType projectType;
     private final BiomeStyle biomeStyle;
+    private String projectTypeId;
+    private String biomeStyleId;
     private final Facing2D facing;
     private final BlockPos3i origin;
     private final Aabb3i boundingBox;
@@ -141,6 +145,7 @@ public final class ConstructionJob {
         this.jobId = jobId;
         this.projectType = Objects.requireNonNull(projectType, "projectType");
         this.biomeStyle = Objects.requireNonNull(biomeStyle, "biomeStyle");
+        withRegistryIds(null, null);
         this.facing = Objects.requireNonNull(facing, "facing");
         this.origin = Objects.requireNonNull(origin, "origin");
         this.boundingBox = Objects.requireNonNull(boundingBox, "boundingBox");
@@ -192,6 +197,25 @@ public final class ConstructionJob {
         return targets.get(pos);
     }
 
+    /** Binds exact identifiers when creating or restoring a job. Blank IDs mean a legacy save. */
+    public ConstructionJob withRegistryIds(String projectId, String styleId) {
+        this.projectTypeId = VillageIds.key(projectId, projectType);
+        this.biomeStyleId = VillageIds.key(styleId, biomeStyle);
+        return this;
+    }
+
+    /** Stable registry key for the queued project. */
+    public String getProjectTypeId() { return projectTypeId; }
+
+    /** Stable registry key for the building palette. */
+    public String getBiomeStyleId() { return biomeStyleId; }
+
+    /** Tests that a saved job still has the registry definitions required to resume. */
+    public boolean definitionsAvailable() {
+        return ProjectTypeRegistry.global().getById(projectTypeId).isPresent()
+                && BiomeStyleRegistry.global().getById(biomeStyleId).isPresent();
+    }
+
     /** A blocked job keeps its progress and retries without monopolizing other work. */
     public boolean isBlocked() {
         return blocked;
@@ -203,6 +227,8 @@ public final class ConstructionJob {
         for (ConstructionJob job : village.getConstructionQueue()) {
             // Stagger retries so a permanently obstructed first site cannot starve a second one.
             if (job.completed || (job.blocked && gameTime % 40L != retryOffset++ % 40)) continue;
+            if (!job.definitionsAvailable() || village.findAidProjectByJobId(job.jobId)
+                    .filter(aid -> !aid.toWorkplaceSpec().hasArchetype()).isPresent()) continue;
             Aabb3i area = job.workArea;
             boolean loaded = true;
             for (int cx = area.minX() >> 4; loaded && cx <= area.maxX() >> 4; cx++) {

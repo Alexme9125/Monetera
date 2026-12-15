@@ -1,5 +1,6 @@
 package com.monetera.mnera.api.commerce;
 
+import com.monetera.mnera.api.RegistrationBatch;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -39,9 +40,9 @@ public final class OrderExtensionRegistry {
     public synchronized void registerOrderSource(OrderSource source) {
         Objects.requireNonNull(source, "source must not be null");
         String norm = requireId(source.sourceId(), "sourceId");
-        sources.removeIf(s -> s.sourceId().trim().toLowerCase(Locale.ROOT).equals(norm));
-        sources.add(source);
-        sources.sort(SOURCE_ORDER);
+        sources().removeIf(s -> s.sourceId().trim().toLowerCase(Locale.ROOT).equals(norm));
+        sources().add(source);
+        sources().sort(SOURCE_ORDER);
     }
 
     /** Unregisters an {@link OrderSource} by ID. */
@@ -50,21 +51,21 @@ public final class OrderExtensionRegistry {
             return false;
         }
         String norm = sourceId.trim().toLowerCase(Locale.ROOT);
-        return sources.removeIf(s -> s.sourceId().trim().toLowerCase(Locale.ROOT).equals(norm));
+        return sources().removeIf(s -> s.sourceId().trim().toLowerCase(Locale.ROOT).equals(norm));
     }
 
     /** @return unmodifiable list of registered {@link OrderSource}s in priority order */
     public synchronized List<OrderSource> orderSources() {
-        return Collections.unmodifiableList(new ArrayList<>(sources));
+        return Collections.unmodifiableList(new ArrayList<>(sources()));
     }
 
     /** Registers or replaces an {@link OrderWeightModifier}. */
     public synchronized void registerWeightModifier(OrderWeightModifier modifier) {
         Objects.requireNonNull(modifier, "modifier must not be null");
         String norm = requireId(modifier.modifierId(), "modifierId");
-        modifiers.removeIf(m -> m.modifierId().trim().toLowerCase(Locale.ROOT).equals(norm));
-        modifiers.add(modifier);
-        modifiers.sort(MODIFIER_ORDER);
+        modifiers().removeIf(m -> m.modifierId().trim().toLowerCase(Locale.ROOT).equals(norm));
+        modifiers().add(modifier);
+        modifiers().sort(MODIFIER_ORDER);
     }
 
     /** Unregisters an {@link OrderWeightModifier} by ID. */
@@ -73,12 +74,12 @@ public final class OrderExtensionRegistry {
             return false;
         }
         String norm = modifierId.trim().toLowerCase(Locale.ROOT);
-        return modifiers.removeIf(m -> m.modifierId().trim().toLowerCase(Locale.ROOT).equals(norm));
+        return modifiers().removeIf(m -> m.modifierId().trim().toLowerCase(Locale.ROOT).equals(norm));
     }
 
     /** @return unmodifiable list of registered {@link OrderWeightModifier}s in priority order */
     public synchronized List<OrderWeightModifier> weightModifiers() {
-        return Collections.unmodifiableList(new ArrayList<>(modifiers));
+        return Collections.unmodifiableList(new ArrayList<>(modifiers()));
     }
 
     /**
@@ -91,10 +92,10 @@ public final class OrderExtensionRegistry {
     public double applyWeightModifiers(OrderWeightModifier.OrderWeightContext context, double baseWeight) {
         List<OrderWeightModifier> snapshot;
         synchronized (this) {
-            if (modifiers.isEmpty()) {
+            if (modifiers().isEmpty()) {
                 return baseWeight;
             }
-            snapshot = new ArrayList<>(modifiers);
+            snapshot = new ArrayList<>(modifiers());
         }
         double weight = baseWeight;
         for (OrderWeightModifier mod : snapshot) {
@@ -112,8 +113,8 @@ public final class OrderExtensionRegistry {
 
     /** Clears all sources and modifiers (for test isolation). */
     public synchronized void clear() {
-        sources.clear();
-        modifiers.clear();
+        sources().clear();
+        modifiers().clear();
     }
 
     private static String requireId(String raw, String field) {
@@ -121,5 +122,13 @@ public final class OrderExtensionRegistry {
             throw new IllegalArgumentException(field + " must not be blank");
         }
         return raw.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private List<OrderSource> sources() {
+        return this == GLOBAL ? RegistrationBatch.view(this, sources) : sources;
+    }
+
+    private List<OrderWeightModifier> modifiers() {
+        return this == GLOBAL ? RegistrationBatch.view(this, modifiers) : modifiers;
     }
 }

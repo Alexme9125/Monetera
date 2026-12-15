@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.client;
 
+import com.monetera.mnera.village.VillageIds;
 import com.monetera.mnera.forge.client.MneraUiWidgets.ButtonTheme;
 import com.monetera.mnera.forge.compat.TreraSoftBridge;
 import com.monetera.mnera.forge.gui.CooperationHubMenu;
@@ -907,10 +908,10 @@ public class CooperationHubScreen extends ForgeContainerScreen<CooperationHubMen
             if (sync.hasJob) {
                 pct = sync.jobTotal > 0 ? (int) (100L * sync.jobPlaced / sync.jobTotal) : 0;
                 heading = Component.translatable("gui.mnera.expansion.building",
-                        Component.translatable("project.mnera." + sync.jobProjectKey), pct).getString();
+                        Component.translatable(VillageIds.projectLabel(sync.jobProjectKey)), pct).getString();
             } else if (sync.hasExpansion) {
                 heading = Component.translatable("gui.mnera.expansion.project",
-                        Component.translatable("project.mnera." + sync.expProjectKey)).getString()
+                        Component.translatable(VillageIds.projectLabel(sync.expProjectKey))).getString()
                         + "  " + sync.expBudget + " UC";
                 details += "   " + Component.translatable(sync.expAutoFulfill
                         ? "gui.mnera.hub.auto_short.on" : "gui.mnera.hub.auto_short.off").getString();
