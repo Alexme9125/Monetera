@@ -209,15 +209,15 @@
 
 ### 放入编译期机电纪元参考 JAR
 
-先构建机电纪元 4.0.0，把下列五个 JAR 放到本仓的 `.mhera-deps/`。运行时机电纪元仍为可选依赖。
+先构建机电纪元 4.1.0，把下列五个 JAR 放到本仓的 `.mhera-deps/`。运行时机电纪元仍为可选依赖。
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-4.0.0.jar
-├── mhera-forge-1.20.1-4.0.0.jar
-├── mhera-neoforge-1.21.1-4.0.0.jar
-├── mhera-neoforge-26.1.2-4.0.0.jar
-└── mhera-neoforge-26.2-4.0.0.jar
+├── mhera-forge-1.19.2-4.1.0.jar
+├── mhera-forge-1.20.1-4.1.0.jar
+├── mhera-neoforge-1.21.1-4.1.0.jar
+├── mhera-neoforge-26.1.2-4.1.0.jar
+└── mhera-neoforge-26.2-4.1.0.jar
 ```
 
 ### 一键编译全部五个版本
@@ -231,11 +231,11 @@
 
 编译完成后，五个发行 JAR 分别落在各自模块的 `build/libs` 目录。
 
-- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-4.0.0.jar`
-- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-4.0.0.jar`
-- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-4.0.0.jar`
-- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-4.0.0.jar`
-- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-4.0.0.jar`
+- Forge 1.19.2：`src/forge/1.19.2/build/libs/mnera-forge-1.19.2-4.1.0.jar`
+- Forge 1.20.1：`src/forge/1.20.1/build/libs/mnera-forge-1.20.1-4.1.0.jar`
+- NeoForge 1.21.1：`src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-4.1.0.jar`
+- NeoForge 26.1.2：`src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-4.1.0.jar`
+- NeoForge 26.2：`src/neoforge/26.2/build/libs/mnera-neoforge-26.2-4.1.0.jar`
 
 ### 运行打包审计与实机测试（开发者可选）
 

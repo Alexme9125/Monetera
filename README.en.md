@@ -205,15 +205,15 @@ This repository builds all five targets from one unified Gradle 9.2.1 + ModDevGr
 
 ### Place compile-only Machinera JARs in `.mhera-deps/`
 
-Build Machinera 4.0.0 first and place the following five JARs in `.mhera-deps/`. Machinera remains optional at runtime.
+Build Machinera 4.1.0 first and place the following five JARs in `.mhera-deps/`. Machinera remains optional at runtime.
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-4.0.0.jar
-├── mhera-forge-1.20.1-4.0.0.jar
-├── mhera-neoforge-1.21.1-4.0.0.jar
-├── mhera-neoforge-26.1.2-4.0.0.jar
-└── mhera-neoforge-26.2-4.0.0.jar
+├── mhera-forge-1.19.2-4.1.0.jar
+├── mhera-forge-1.20.1-4.1.0.jar
+├── mhera-neoforge-1.21.1-4.1.0.jar
+├── mhera-neoforge-26.1.2-4.1.0.jar
+└── mhera-neoforge-26.2-4.1.0.jar
 ```
 
 ### Build all five targets
@@ -227,11 +227,11 @@ Run this single command from the repository root (on Windows, replace `./gradlew
 
 Built JARs appear at:
 
-- Forge 1.19.2: `src/forge/1.19.2/build/libs/mnera-forge-1.19.2-4.0.0.jar`
-- Forge 1.20.1: `src/forge/1.20.1/build/libs/mnera-forge-1.20.1-4.0.0.jar`
-- NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-4.0.0.jar`
-- NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-4.0.0.jar`
-- NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-4.0.0.jar`
+- Forge 1.19.2: `src/forge/1.19.2/build/libs/mnera-forge-1.19.2-4.1.0.jar`
+- Forge 1.20.1: `src/forge/1.20.1/build/libs/mnera-forge-1.20.1-4.1.0.jar`
+- NeoForge 1.21.1: `src/neoforge/1.21.1/build/libs/mnera-neoforge-1.21.1-4.1.0.jar`
+- NeoForge 26.1.2: `src/neoforge/26.1.2/build/libs/mnera-neoforge-26.1.2-4.1.0.jar`
+- NeoForge 26.2: `src/neoforge/26.2/build/libs/mnera-neoforge-26.2-4.1.0.jar`
 
 ### Run static audits and live QA (optional)
 
