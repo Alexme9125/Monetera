@@ -35,8 +35,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Client-side QA driver ({@code mnera.qa.clientDriver=true}) for real graphical
  * Client ↔ Dedicated Server live joint testing on NeoForge 1.21.1, 26.1.2, and 26.2.
- * Audits all 29 Mnera sprites/textures, connects over TCP, verifies packet sync &amp;
- * all 5 Mnera Screens (Mint, ATM, Hub, Comm Terminal, Mayor Negotiation), and captures PNGs.
+ * Checks the block and item atlases and GUI textures, connects to a dedicated server,
+ * exercises the live screens and captures screenshots.
  */
 public final class MneraClientDriver {
 
@@ -60,8 +60,9 @@ public final class MneraClientDriver {
             "mnera:block/cooperation_hub_front",
             "mnera:block/cooperation_hub_side",
             "mnera:block/cooperation_hub_top",
+            "mnera:block/cooperation_hub_bottom",
             "mnera:block/construction_beacon",
-            "mnera:block/cooperation_hub_bottom"
+            "mnera:block/relocation_beacon"
     );
 
     private static final List<String> REQUIRED_ITEM_SPRITES = List.of(

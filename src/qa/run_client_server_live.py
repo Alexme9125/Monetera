@@ -425,15 +425,16 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
     try:
         site = session.start()
 
-        # 1. Wait for client title screen ready, verify ALL 36 Monetera textures/sprites loaded
+        # Include new assets in the expected count even if the client checklist is stale.
+        expected_sprites = sum(1 for _ in (ROOT / "assets/mnera/textures").rglob("*.png"))
         session.wait_until("client_booted", lambda s: not s.get("overlay", True), timeout=120.0)
         sprites = session.act("check_sprites")
-        if not sprites.get("spritesOk") or sprites.get("spritesChecked") != 36:
+        if not sprites.get("spritesOk") or sprites.get("spritesChecked") != expected_sprites:
             raise AssertionError(
-                f"Missing Monetera sprites/textures on {mc_version}: checked={sprites.get('spritesChecked')}, "
+                f"Sprite audit on {mc_version}: checked={sprites.get('spritesChecked')}/{expected_sprites}, "
                 f"missing={sprites.get('missingSprites')}"
             )
-        print(f"[{mc_version}/{profile}] Sprite audit PASSED ({sprites['spritesChecked']}/36 textures)", flush=True)
+        print(f"[{mc_version}/{profile}] Sprite audit PASSED ({sprites['spritesChecked']}/{expected_sprites} textures)", flush=True)
 
         # 2. Connect real client to dedicated server over TCP
         session.act("connect")
@@ -831,7 +832,7 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
 
         srv_state = session.server_live_action("dump_state")
         land = verify_land(session, hub, lang, prefix, capture)
-        print(f"[{mc_version}/{profile}] 7 GUIs, torch relocation, CPI and 36/36 sprites passed", flush=True)
+        print(f"[{mc_version}/{profile}] 7 GUIs, torch relocation, CPI and {expected_sprites} sprites passed", flush=True)
     finally:
         client_rc, server_rc = session.stop()
         print(f"[{mc_version}/{profile}] Shutdown exits: client={client_rc}, server={server_rc}", flush=True)
@@ -846,7 +847,7 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         "guiScale": gui_scale,
         "status": "PASSED",
         "port": port,
-        "spritesChecked": 36,
+        "spritesChecked": sprites["spritesChecked"],
         "mayorNegotiationHoldVerified": True,
         "land": land,
         "netSettlements": basket_evidence,
