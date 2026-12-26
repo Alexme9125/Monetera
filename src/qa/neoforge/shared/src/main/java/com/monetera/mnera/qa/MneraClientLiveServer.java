@@ -460,6 +460,7 @@ public final class MneraClientLiveServer {
         obj.addProperty("villages", data.allVillages().size());
         data.getVillage(partneredVillageId).ifPresent(v -> {
             obj.addProperty("offerCount", v.projects().offers().size());
+            obj.addProperty("torchStock", v.getStorage().countInOutbound("minecraft:torch"));
             if (level.getBlockState(new BlockPos(28,surfaceY,10)).is(MneraRegistries.BEACON.get()) && player!=null) {
                 var survey = v.planning().snapshot(v,player.getUUID(),true);
                 obj.addProperty("pins",((java.util.List<?>)survey.get("plots")).size());
@@ -469,14 +470,14 @@ public final class MneraClientLiveServer {
                 obj.addProperty("work",v.getConstructionQueue().size());
                 obj.addProperty("fixed",level.getBlockState(new BlockPos(30,surfaceY,14)).is(Blocks.SOUL_TORCH));
                 obj.addProperty("built",!level.getBlockState(new BlockPos(34,surfaceY,16)).isAir());
-                int torches=v.getStorage().countInOutbound("minecraft:torch");
+                int torches = 0;
                 int stale=0;
                 for (int x=27; x<=41; x++) for (int z=9; z<=23; z++) {
                     if (level.getBlockState(new BlockPos(x,surfaceY,z)).is(Blocks.TORCH)) torches++;
                     if (x>=31 && x<=37 && z>=13 && z<=19
                             && data.isPlayerPlaced(MneraNative.dimensionId(level),x,surfaceY,z)) stale++;
                 }
-                obj.addProperty("lights",torches);
+                obj.addProperty("groundTorches", torches);
                 obj.addProperty("oldMarkers",stale);
             }
             obj.addProperty("tradeVolume", v.getCumulativeTradeVolume());

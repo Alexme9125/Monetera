@@ -337,7 +337,8 @@ def verify_land(session, hub, lang, prefix, capture):
         session.act("click_button_contains", text="土地勘察" if lang == "zh_cn" else "Land survey")
         time.sleep(.35)
 
-    session.server_live_action("prepare_land")
+    # A previous paid shift can already have delivered torches to outbound storage.
+    initial_stock = session.server_live_action("prepare_land")["torchStock"]
     time.sleep(.7)
     session.act("right_click_block",x=28,y=hub[1]-1,z=10,face="up")
     time.sleep(.8)
@@ -350,7 +351,8 @@ def verify_land(session, hub, lang, prefix, capture):
     time.sleep(.6)
     capture(f"{prefix}_08_beacon.png")
     first = session.server_live_action("dump_state")
-    if first["lightPlan"] != "16" or first["pins"] != 0 or first["lights"] != 16:
+    if (first["lightPlan"] != "16" or first["pins"] or first["groundTorches"] != 16
+            or first["oldMarkers"] != 16 or not first["fixed"] or first["torchStock"] != initial_stock):
         raise AssertionError(f"Standing lights wrongly blocked or moved during preview: {first}")
     click("rotate")
     capture(f"{prefix}_08_rotation.png")
@@ -390,11 +392,15 @@ def verify_land(session, hub, lang, prefix, capture):
     while live["work"] and time.monotonic()<deadline:
         time.sleep(1)
         live=session.server_live_action("dump_state")
-    if (live["work"] or live["pins"] or not live["built"] or not live["fixed"] or live["lights"]!=16
-            or live["oldMarkers"] or live["villageBalance"]!=280):
+    recovered = live["torchStock"] - initial_stock
+    lights = live["groundTorches"] + recovered
+    if (live["work"] or live["pins"] or not live["built"] or not live["fixed"]
+            or recovered < 0 or lights != 16 or live["oldMarkers"] or live["villageBalance"] != 280):
         raise AssertionError(f"Beacon job did not preserve all lights and consume one budget: {live}")
     capture(f"{prefix}_08_complete.png")
-    return {k:live[k] for k in ("pins","work","lights","oldMarkers","fixed","built","villageBalance")}
+    report = {k: live[k] for k in ("pins", "work", "groundTorches", "oldMarkers", "fixed", "built", "villageBalance")}
+    report.update(lights=lights, initialTorchStock=initial_stock, recoveredTorches=recovered)
+    return report
 
 
 def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Path | None, gui_scale: int = 3) -> dict:
