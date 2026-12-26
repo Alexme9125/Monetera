@@ -1,5 +1,7 @@
 package com.monetera.mnera.village;
 
+import com.monetera.mnera.village.TerminalLayout.Box;
+
 /**
  * Hub geometry in logical GUI pixels, shared by Forge and NeoForge. The frame grows around the
  * original 18-pixel slots, never scaling item icons, clicks, the hotbar or the texture atlas.
@@ -26,7 +28,7 @@ public record HubLayout(int width, int height) {
                 Math.max(232, Math.min(screenHeight - 8, MAX_HEIGHT)));
     }
 
-    /** Content width after the bronze frame and inner gutters. */
+    /** Content width after the steel frame and inner gutters. */
     public int bodyWidth() { return width - 23; }
 
     /** Height available under the page toolbar. */
@@ -56,20 +58,35 @@ public record HubLayout(int width, int height) {
         return height - (index < 3 ? 80 : index < 30 ? 82 - (index - 3) / 9 * 18 : 24);
     }
 
-    /** Number of rows whose items, price, progress bar and button fit at this height. */
-    public int rows() { return Math.min(MAX_ROWS, (bodyHeight() + 2) / 25); }
+    /** Only the filters live above the orders. Payment, quantity and paging sit below. */
+    public Box filters() { return new Box(BODY_X, 51, bodyWidth(), 14); }
 
-    /** Top edge of a row, including the two-pixel gap separating adjacent orders. */
-    public int rowY(int row) { return BODY_Y + row * (bodyHeight() + 2) / rows(); }
+    /** The bottom strip remains clear of the physical inventory and utility slots. */
+    public Box orderFooter() { return new Box(BODY_X, bottom() - 14, bodyWidth(), 14); }
 
-    /** Actual card height, distributing spare pixels among the rows. */
-    public int rowHeight(int row) { return rowY(row + 1) - rowY(row) - 2; }
+    /** At minimum GUI size the three single-line rows each have 20 pixels. */
+    public Box orderList() { return new Box(BODY_X, 67, bodyWidth(), bodyHeight() - 14); }
+
+    /** Number of visible trades at this GUI scale. */
+    public int rows() { return Math.max(3, Math.min(MAX_ROWS, (orderList().h() + 2) / 25)); }
+
+    /** Distribute spare pixels without splitting an icon or squeezing an action target. */
+    public Box orderRow(int row) {
+        Box list = orderList();
+        return list.band(row, rows(), list.h() < 3 * 24 ? 0 : 2);
+    }
+
+    /** Top edge of this order. */
+    public int rowY(int row) { return orderRow(row).y(); }
+
+    /** Height of this order. */
+    public int rowHeight(int row) { return orderRow(row).h(); }
 
     /** Y coordinate of the 16-pixel item or clickable control within a ledger row. */
     public int rowContentY(int row) { return rowY(row) + (rowHeight(row) - 16) / 2; }
 
     /** Width reserved for the trade action, enlarging for longer translations. */
-    public int actionWidth() { return Math.min(98, bodyWidth() / 4); }
+    public int actionWidth() { return Math.min(62, bodyWidth() / 6); }
 
     /** Left edge of the row button. */
     public int actionX() { return width - 16 - actionWidth(); }
@@ -79,10 +96,25 @@ public record HubLayout(int width, int height) {
         return x >= actionX() && x < actionX() + actionWidth() && y >= rowContentY(row) && y < rowContentY(row) + 15;
     }
 
-    /** The separate icon to the left of a trade button when automatic delivery is available. */
-    public boolean onAuto(int row, double x, double y) {
-        return x >= actionX() - 18 && x < actionX() - 4 && y >= rowContentY(row) && y < rowContentY(row) + 14;
+    /** Adds an order locally. This hit target never intersects the immediate trade button. */
+    public Box cartButton(int row) {
+        int w = Math.min(60, bodyWidth() / 6);
+        return new Box(actionX() - w - 2, rowContentY(row), w, 15);
     }
+
+    /** Content ends before the first visible button, even at the minimum GUI size. */
+    public int informationEnd(int row, boolean picking, boolean buying) {
+        return picking ? actionX() : buying ? autoButton(row).x() : cartButton(row).x();
+    }
+
+    /** Text switch for automatic warehouse deliveries, separate from the player action. */
+    public Box autoButton(int row) {
+        int w = Math.min(48, bodyWidth() / 8);
+        return new Box(cartButton(row).x() - w - 2, rowContentY(row), w, 15);
+    }
+
+    /** Pointer test uses the same rectangle as both loaders' automatic delivery buttons. */
+    public boolean onAuto(int row, double x, double y) { return autoButton(row).contains(x, y); }
 
     /** Whether there is an inventory summary rail beside the grid. */
     public boolean stockRail() { return bodyWidth() >= 390; }
@@ -145,7 +177,7 @@ public record HubLayout(int width, int height) {
 
     /** Patches of the original texture, extending only plain areas and keeping each corner intact. */
     public void paintFrame(Slice d) {
-        // Repeat the inset blue paper and its side trim vertically. Never sample sprite rows.
+        // Repeat the inset display and its side trim vertically. Never sample sprite rows.
         int lower = height - 108;
         strip(d, 0, 0, Math.min(128, lower), 14);
         for (int y = 128; y < lower; y += 55) strip(d, y, 68, Math.min(55, lower - y), 14);

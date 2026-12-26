@@ -12,7 +12,7 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 /**
- * Physical client bootstrap registering all 6 Mnera container screens and item model predicates
+ * Physical client bootstrap registering all seven Monetera container screens and item model predicates
  * ({@code mnera:empty} and {@code mnera:charged}) for {@code mnera:comm_terminal}.
  */
 public final class MneraForgeClient {
@@ -23,9 +23,11 @@ public final class MneraForgeClient {
     public static void install(IEventBus modBus) {
         modBus.addListener(MneraForgeClient::onClientSetup);
         MinecraftForge.EVENT_BUS.addListener(MneraForgeClient::onClientLogout);
+        MinecraftForge.EVENT_BUS.addListener(LandRenderer::draw);
     }
 
     private static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        com.monetera.mnera.village.Projection.clear();
         MneraRuntimeData.clearClientCatalogSync();
     }
 
@@ -35,6 +37,7 @@ public final class MneraForgeClient {
             MenuScreens.register(MneraForgeRegistries.MINT_MACHINE_MENU.get(), MintMachineScreen::new);
             MenuScreens.register(MneraForgeRegistries.ATM_MACHINE_MENU.get(), AtmMachineScreen::new);
             MenuScreens.register(MneraForgeRegistries.COOPERATION_HUB_MENU.get(), CooperationHubScreen::new);
+            MenuScreens.register(MneraForgeRegistries.BEACON_MENU.get(), BeaconScreen::new);
             MenuScreens.register(MneraForgeRegistries.COMM_TERMINAL_MENU.get(), CommTerminalScreen::new);
             MenuScreens.register(MneraForgeRegistries.MAYOR_NEGOTIATION_MENU.get(), MayorNegotiationScreen::new);
 

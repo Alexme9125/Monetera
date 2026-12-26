@@ -1,0 +1,56 @@
+{
+  "id": "construction_beacon",
+  "category": "machines",
+  "order": 45,
+  "title": "Construction Beacon",
+  "summary": "Preview a building, reserve a specific site and facing, or mark out districts and no-build zones.",
+  "icon": "mnera:construction_beacon",
+  "tags": [
+    "mnera",
+    "construction_beacon",
+    "village",
+    "Construction Beacon"
+  ],
+  "item_bindings": [
+    "mnera:construction_beacon"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Choosing a site",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "The northwest corner is three blocks east and three blocks south of the post. Use the beacon to select a village and a project. Sneak-use to rotate. Green means ready, amber means preparation, red shows conflicts and blue marks reservations."
+        },
+        {
+          "type": "recipe",
+          "item": "mnera:construction_beacon",
+          "title": "Crafting the beacon"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Reserve the loaded site in Growth / Land survey on the Hub or terminal. Reservations are free. Locate or release them under My plots.",
+            "Supply ordinary projects with materials and village funds. For a workplace or commissioned building, order the matching project and size under Aid. Automatic surveys need no beacon.",
+            "Switch the top-left category to Zoning. Districts are squares of 9, 17, 25 or 33 blocks centered on the beacon. Housing, industry, farming, commerce and logistics districts attract matching projects. No-build zones prevent new construction. The village can save 24 plots."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rules",
+      "title": "Construction permissions",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Standing torches and soul torches do not block paths. Builders move them to nearby ground or return them to Outbound storage. Wall and redstone torches stay protected.",
+            "You can allow clearing natural trees and bamboo, or building over player-laid ground without removing it. Both are off by default.",
+            "Optional grading supports slopes, shallow banks and new connecting paths. An ordinary project adds 5 UC per block of foundation height and 1 UC per submerged pile segment or new path block. Commissions retain their quoted price."
+          ]
+        }
+      ]
+    }
+  ]
+}

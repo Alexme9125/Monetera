@@ -1,7 +1,6 @@
 package com.monetera.mnera.world;
 
 import com.monetera.mnera.MneraConstants;
-import com.monetera.mnera.currency.CashTransactions;
 import com.monetera.mnera.MneraRegistries;
 import com.monetera.mnera.api.MoneteraApi;
 import com.monetera.mnera.api.commerce.NegotiationRequirementRegistry;
@@ -41,6 +40,7 @@ import com.monetera.mnera.core.MintRecipe;
 import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.core.Season;
 import com.monetera.mnera.core.TriModePowerMath;
+import com.monetera.mnera.currency.CashTransactions;
 import com.monetera.mnera.item.CommTerminalItem;
 import com.monetera.mnera.item.CooperationHubBlockItem;
 import com.monetera.mnera.menu.AtmMachineMenu;
@@ -57,8 +57,8 @@ import com.monetera.mnera.platform.MneraNbt;
 import com.monetera.mnera.progress.CommerceProgress;
 import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
-import com.monetera.mnera.village.VillageIds;
-import com.monetera.mnera.village.VillageResources;
+import com.monetera.mnera.village.BasketSettlement;
+import com.monetera.mnera.village.BeaconMenu;
 import com.monetera.mnera.village.BlockPos3i;
 import com.monetera.mnera.village.CivicPlanner;
 import com.monetera.mnera.village.CivicProject;
@@ -69,32 +69,24 @@ import com.monetera.mnera.village.ExpansionPlanner;
 import com.monetera.mnera.village.MayorElectionRules;
 import com.monetera.mnera.village.OrderSide;
 import com.monetera.mnera.village.ProjectType;
+import com.monetera.mnera.village.ServerSurvey;
 import com.monetera.mnera.village.SlotStack;
 import com.monetera.mnera.village.SpawnMarker;
 import com.monetera.mnera.village.SupplyCycleClock;
+import com.monetera.mnera.village.SurveyDesk;
 import com.monetera.mnera.village.VillageEmploymentStats;
-import com.monetera.mnera.village.VillageLevelTable;
+import com.monetera.mnera.village.VillageIds;
 import com.monetera.mnera.village.VillageIndustry;
-import com.monetera.mnera.village.BasketSettlement;
 import com.monetera.mnera.village.VillageLabor;
+import com.monetera.mnera.village.VillageLevelTable;
 import com.monetera.mnera.village.VillageRecord;
+import com.monetera.mnera.village.VillageResources;
 import com.monetera.mnera.village.VillageTradeOrder;
 import com.monetera.mnera.village.WorkplaceArchetype;
 import com.monetera.mnera.village.WorkplaceCatalog;
 import com.monetera.mnera.village.WorkplaceSize;
 import com.monetera.mnera.village.WorkplaceSpec;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Random;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -132,8 +124,22 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * Central server-side orchestrator for Monetera.
@@ -216,6 +222,8 @@ public final class MneraWorldManager {
                         data.recordPlayerPlaced(dimensionId, part.getPos());
                     }
                 }
+                if (event.getPlacedBlock().is(MneraRegistries.BEACON.get()))
+                    readBeacon(player,serverLevel,event.getPos(),null,"open");
                 String placedId = MneraNative.blockId(event.getPlacedBlock());
                 if (data.industrialTiers().recordItemMilestone(
                         player.getUUID(), placedId, MneraNative::isModLoaded, MneraNative::itemIdHasTag)) {
@@ -244,6 +252,7 @@ public final class MneraWorldManager {
             return false;
         });
 
+        gameBus.addListener(PlayerInteractEvent.RightClickBlock.class, MneraWorldManager::onBeaconUse);
         gameBus.addListener(PlayerInteractEvent.EntityInteract.class, MneraWorldManager::onEntityInteract);
         gameBus.addListener(LivingDeathEvent.class, MneraWorldManager::onLivingDeath);
         gameBus.addListener(PlayerTickEvent.Post.class, MneraWorldManager::onPlayerTick);
@@ -277,6 +286,7 @@ public final class MneraWorldManager {
             }
             MoneteraSavedData data = getData(overworld);
             for (VillageRecord v : data.allVillages()) {
+                if (v.inTransit()) continue;
                 if (v.isPartnered() && v.isChunkLoaderInstalled()) {
                     ServerLevel targetLevel = resolveDimensionLevel(server, v.getDimensionId(), overworld);
                     ChunkPos cp = new ChunkPos(v.getHubPos().x() >> 4, v.getHubPos().z() >> 4);
@@ -293,7 +303,123 @@ public final class MneraWorldManager {
         });
     }
 
+    public static void onBeaconUse(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND
+                || !(event.getEntity() instanceof ServerPlayer player)
+                || !(player.level() instanceof ServerLevel level)) return;
+        BlockPos pos = event.getPos();
+        if (!level.hasChunkAt(pos)) return;
+        Block block = level.getBlockState(pos).getBlock();
+        boolean moving = block == MneraRegistries.MOVE_BEACON.get();
+        if (!moving && block != MneraRegistries.BEACON.get()) return;
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS);
+        if (!moving && player.isShiftKeyDown()) {
+            readBeacon(player, level, pos, null, "rotate");
+            return;
+        }
+        var provider =
+                new SimpleMenuProvider(
+                        (id, inv, user) ->
+                                new BeaconMenu(
+                                        MneraRegistries.BEACON_MENU.get(), id, level, pos, block),
+                        Component.translatable(
+                                moving
+                                        ? "block.mnera.relocation_beacon"
+                                        : "block.mnera.construction_beacon"));
+        player.openMenu(provider, buf -> buf.writeBlockPos(pos));
+    }
+
+    private static String readBeacon(
+            ServerPlayer player, ServerLevel level, BlockPos pos, BeaconMenu menu, String cmd) {
+        var data = getData(level);
+        if (menu != null && level.getBlockState(pos).is(MneraRegistries.MOVE_BEACON.get())) {
+            String dim = MneraNative.dimensionId(level);
+            var world =
+                    new com.monetera.mnera.village.RelocationService.World(
+                            dim,
+                            MneraNative.biomeId(level, pos),
+                            data.allVillages(),
+                            v -> canManageVillage(player, data, v),
+                            v -> {
+                                var where = v.getHubPos();
+                                return level.getBlockEntity(
+                                                        new BlockPos(
+                                                                where.x(), where.y(), where.z()))
+                                                instanceof CooperationHubBlockEntity hub
+                                        && v.getVillageId().equals(hub.getVillageId())
+                                        && hub.localContainer().isEmpty();
+                            },
+                            data.bank(),
+                            data.ledgerService(),
+                            new LevelTerrainProbe(level, data),
+                            MneraDataLoader.workplaceCatalog(),
+                            stack -> MneraNative.toSlotStack(stack, level.registryAccess()),
+                            MneraNative::itemIdHasTag,
+                            BlockStateSpecParser::parse,
+                            MneraNative::blockId,
+                            MneraNative.villageHouses(level),
+                            MneraRegistries.MOVE_BEACON.get(),
+                            MneraRegistries.COOPERATION_HUB_BLOCK.get(),
+                            (p, id) -> {
+                                if (!(level.getBlockEntity(p)
+                                        instanceof CooperationHubBlockEntity hub)) return false;
+                                hub.setVillageId(id);
+                                return true;
+                            },
+                            p -> data.removePlayerPlaced(dim, p),
+                            () -> {
+                                data.syncMacroAccountTotals();
+                                data.setDirty();
+                            });
+            return menu.relocation().action(level, player, pos, world, cmd);
+        }
+        return ServerSurvey.beacon(
+                player,
+                pos,
+                menu,
+                data.allVillages(),
+                MneraNative.dimensionId(level),
+                v -> canManageVillage(player, data, v),
+                cmd,
+                new LevelTerrainProbe(level, data),
+                MneraDataLoader.workplaceCatalog(),
+                MneraNative::blockExists,
+                level.getGameTime());
+    }
+
+    /** Handle a physical construction or relocation beacon. */
+    public static void beaconAction(ServerPlayer player, BeaconMenu menu, String command) {
+        if (player.containerMenu != menu
+                || !menu.stillValid(player)
+                || !(player.level() instanceof ServerLevel level)) return;
+        if (!menu.inLevel(level)) return;
+        var json = readBeacon(player, level, menu.pos, menu, command);
+        MneraNative.sendToPlayer(player, new MneraSyncPayload("BEACON", menu.pos, json));
+    }
+
+    private static void drawSites(ServerPlayer player, ServerLevel level) {
+        var data = getData(level);
+        boolean holding =
+                player.getMainHandItem().is(MneraRegistries.BEACON_ITEM.get())
+                        || player.getOffhandItem().is(MneraRegistries.BEACON_ITEM.get());
+        String frame =
+                ServerSurvey.project(
+                        player,
+                        level,
+                        MneraNative.dimensionId(level),
+                        holding,
+                        data.allVillages(),
+                        v -> canManageVillage(player, data, v));
+        if (!frame.isEmpty())
+            MneraNative.sendToPlayer(player, new MneraSyncPayload("OUTLINE", BlockPos.ZERO, frame));
+    }
+
     private static void registerBuiltInActionHandlers() {
+        MneraActionRegistry.register("BEACON","PLAN", ctx -> {
+            if (ctx.player().containerMenu instanceof BeaconMenu menu && menu.pos.equals(ctx.blockPos()))
+                beaconAction(ctx.player(),menu,JsonLite.getString(ctx.args(),"request",""));
+        });
         MneraActionRegistry.registerScreenFallback("ATM", ctx ->
                 handleAtmAction(ctx.player(), ctx.level(), ctx.blockPos(), ctx.action(), ctx.args()));
         MneraActionRegistry.registerScreenFallback("HUB", ctx ->
@@ -399,6 +525,7 @@ public final class MneraWorldManager {
     public static Optional<VillageRecord> findVillageByHubPos(ServerLevel level, BlockPos pos) {
         String dim = MneraNative.dimensionId(level);
         for (VillageRecord v : getData(level).allVillages()) {
+            if (v.inTransit()) continue;
             if (dim.equals(v.getDimensionId())
                     && v.getHubPos().x() == pos.getX()
                     && v.getHubPos().y() == pos.getY()
@@ -416,6 +543,7 @@ public final class MneraWorldManager {
         VillageRecord best = null;
         long bestDistSq = Long.MAX_VALUE;
         for (VillageRecord v : getData(level).allVillages()) {
+            if (v.inTransit()) continue;
             if (!dim.equals(v.getDimensionId())) {
                 continue;
             }
@@ -491,6 +619,7 @@ public final class MneraWorldManager {
      * coordinates (used by OP recovery command {@code /mnera restore_hub}).
      */
     public static BlockPos restoreHubBlock(ServerLevel fallbackLevel, VillageRecord v) {
+        if (v.inTransit()) throw new IllegalStateException("Village in transit");
         ServerLevel targetLevel = resolveDimensionLevel(fallbackLevel.getServer(), v.getDimensionId(), fallbackLevel);
         BlockPos hubPos = new BlockPos(v.getHubPos().x(), v.getHubPos().y(), v.getHubPos().z());
         targetLevel.setBlock(hubPos, MneraRegistries.COOPERATION_HUB_BLOCK.get().defaultBlockState(), Block.UPDATE_ALL);
@@ -521,6 +650,7 @@ public final class MneraWorldManager {
         // Gradual construction ticker for villages belonging to this dimension
         String dimId = MneraNative.dimensionId(level);
         for (VillageRecord v : data.allVillages()) {
+            if (v.inTransit()) continue;
             if (!dimId.equals(v.getDimensionId())) {
                 continue;
             }
@@ -620,6 +750,7 @@ public final class MneraWorldManager {
 
     private static void tickMayorPlazaAnchors(ServerLevel level, MoneteraSavedData data, String dimId) {
         for (VillageRecord v : data.allVillages()) {
+            if (v.inTransit()) continue;
             if (!dimId.equals(v.getDimensionId())) {
                 continue;
             }
@@ -665,6 +796,7 @@ public final class MneraWorldManager {
             if (Double.isFinite(rate) && rate > 0.0) {
                 double clampedRate = Math.min(0.25, rate);
                 for (VillageRecord v : data.allVillages()) {
+                    if (v.inTransit()) continue;
                     long bal = v.getVillageBalance();
                     double target = VillageLevelTable.targetReserve(v.getLevel());
                     if (bal > target) {
@@ -708,6 +840,7 @@ public final class MneraWorldManager {
         boolean runAidTick = (gameTime % 20L) == 0L;
 
         for (VillageRecord v : data.allVillages()) {
+            if (v.inTransit()) continue;
             if (!v.isPartnered()) {
                 continue;
             }
@@ -902,7 +1035,7 @@ public final class MneraWorldManager {
 
     private static void tickVillageConstruction(ServerLevel level, MoneteraSavedData data, VillageRecord v) {
         if (v.getConstructionQueue().isEmpty()) return;
-        LevelTerrainProbe probe = new LevelTerrainProbe(level, data);
+        var probe = v.planning().terrain(v, new LevelTerrainProbe(level, data));
         ConstructionJob job = ConstructionJob.runnable(v, probe, level.getGameTime()).orElse(null);
         if (job == null) return;
         boolean wasBlocked = job.isBlocked();
@@ -1057,6 +1190,7 @@ public final class MneraWorldManager {
 
         // 1. Update already-tracked villages whose hub chunk is loaded
         for (VillageRecord v : new ArrayList<>(data.allVillages())) {
+            if (v.inTransit()) continue;
             if (!dimId.equals(v.getDimensionId())) {
                 continue;
             }
@@ -1381,6 +1515,7 @@ public final class MneraWorldManager {
         }
         if (village == null) {
             for (VillageRecord v : data.allVillages()) {
+                if (v.inTransit()) continue;
                 if (entity.getUUID().equals(v.getMayorState().getMayorEntityUuid())) {
                     village = v;
                     break;
@@ -1456,6 +1591,7 @@ public final class MneraWorldManager {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        if (player.tickCount % 10 == 0 && player.level() instanceof ServerLevel current) drawSites(player,current);
         if (player.tickCount % 100 != 0) {
             return;
         }
@@ -1507,6 +1643,7 @@ public final class MneraWorldManager {
             long gameTime,
             ServerPlayer feedbackPlayer
     ) {
+        if (v.inTransit()) return false;
         ExpansionDesire desire = v.getActiveExpansion();
         if (desire == null || !RESOURCES.supports(v, desire) || !desire.allMaterialsDelivered()) {
             return false;
@@ -1544,11 +1681,13 @@ public final class MneraWorldManager {
             return false;
         }
 
-        if (desire.constructionBudgetCost() > 0L) {
+        if (Long.MAX_VALUE - desire.constructionBudgetCost() < plan.job().earthworksCost()) return false;
+        long totalCost = desire.constructionBudgetCost() + plan.job().earthworksCost();
+        if (totalCost > 0L) {
             LedgerReceipt receipt = data.ledgerService().execute(LedgerTransaction.sink(
                     null,
                     AccountId.village(v.getVillageId()),
-                    desire.constructionBudgetCost(),
+                    totalCost,
                     TransactionKind.SYSTEM_ADJUST,
                     gameTime,
                     "Village Expansion: " + desire.projectTypeId()
@@ -1559,7 +1698,7 @@ public final class MneraWorldManager {
                             feedbackPlayer,
                             Component.translatable(
                                     "status.mnera.expansion.low_funds",
-                                    desire.constructionBudgetCost(),
+                                    totalCost,
                                     v.getVillageBalance()
                             ).withStyle(ChatFormatting.RED)
                     );
@@ -1880,10 +2019,16 @@ public final class MneraWorldManager {
 
         if (!"REQUEST_SYNC".equals(action) && !canAccessVillage(player, data, village)) {
             MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.not_owner").withStyle(ChatFormatting.RED));
-            sendHubSync(player, level, pos, hub, args);
+            sendHubSync(player, level, pos, hub, args, "SETTLE_BASKET".equals(action) ? "denied" : "");
             return;
         }
 
+        if ("SETTLE_BASKET".equals(action)) {
+            String result = settleBasket(player, level, data, village, JsonLite.getString(args, "request", ""),
+                    false, ItemStack.EMPTY);
+            sendHubSync(player, level, pos, hub, args, result);
+            return;
+        }
         if ("WAREHOUSE_CLICK".equals(action)) {
             int slot = JsonLite.getInt(args, "slot", -1);
             boolean shift = JsonLite.getBoolean(args, "shift", false);
@@ -2057,6 +2202,13 @@ public final class MneraWorldManager {
             sendTerminalSync(player, level, term);
             return;
         }
+        if ("SETTLE_BASKET".equals(action)) {
+            String result = CommTerminalItem.getBoundVillageIds(term).contains(selectedId)
+                    ? settleBasket(player, level, data, villageOpt.get(), JsonLite.getString(args, "request", ""), true, term)
+                    : "denied";
+            sendTerminalSync(player, level, term, result);
+            return;
+        }
         if (!"REQUEST_SYNC".equals(action) && !canAccessVillage(player, data, villageOpt.get())) {
             MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.not_owner").withStyle(ChatFormatting.RED));
             sendTerminalSync(player, level, term);
@@ -2086,11 +2238,11 @@ public final class MneraWorldManager {
         v.industry().updateWorkforce(eligible);
     }
 
-    private static void settleBasket(ServerPlayer player, ServerLevel level, MoneteraSavedData data,
+    private static String settleBasket(ServerPlayer player, ServerLevel level, MoneteraSavedData data,
             VillageRecord village, String request, boolean remote, ItemStack terminal) {
         if (!canAccessVillage(player, data, village)) {
             MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.not_owner"));
-            return;
+            return "denied";
         }
         var result = BasketSettlement.settle(village, player.getUUID(), request, data.bank(), data.ledgerService(),
                 data.economy(), MneraDataLoader.goodsCatalog(), overworldDayTime(level), level.getGameTime(),
@@ -2104,10 +2256,11 @@ public final class MneraWorldManager {
         if (result.success()) {
             syncMacroAccountTotals(data);
             data.setDirty();
-            CommerceProgress.basket(player, remote);
+            CommerceProgress.cart(player, remote, result);
         }
         MneraNative.sendActionBar(player, Component.translatable("status.mnera.basket." + result.status(), result.net())
                 .withStyle(result.success() ? ChatFormatting.GREEN : ChatFormatting.RED));
+        return result.status();
     }
 
     private static void executeVillageAction(
@@ -2128,16 +2281,13 @@ public final class MneraWorldManager {
         BankAccountManager.AccountRef activeRef = bank.resolveSettlementAccount(player.getUUID());
 
         switch (action) {
-            case "SETTLE_BASKET" -> {
-                if (isTerminal && (!village.getVillageId().equals(CommTerminalItem.getSelectedVillage(terminalStack))
-                        || !CommTerminalItem.getBoundVillageIds(terminalStack).contains(village.getVillageId()))) {
-                    MneraNative.sendActionBar(player, Component.translatable("status.mnera.hub.not_owner"));
-                    return;
-                }
-                String request = JsonLite.getString(args, "request", "");
-                if (request.length() <= 4096) {
-                    settleBasket(player, level, data, village, request, isTerminal, terminalStack);
-                }
+            case "PLAN" -> {
+                if (!canManageVillage(player,data,village) || isTerminal &&
+                        !CommTerminalItem.getBoundVillageIds(terminalStack).contains(village.getVillageId())) return;
+                ServerLevel target = resolveDimensionLevel(level.getServer(),village.getDimensionId(),null);
+                if (target != null && SurveyDesk.action(village,player.getUUID(),JsonLite.getString(args,"request",""),
+                        new LevelTerrainProbe(target,data),MneraDataLoader.workplaceCatalog(),
+                        MneraNative::blockExists,target.getGameTime(),false)) data.setDirty();
             }
             case "SET_INDUSTRY" -> {
                 boolean authorized = canManageVillage(player, data, village)
@@ -3300,6 +3450,11 @@ public final class MneraWorldManager {
             CooperationHubBlockEntity hub,
             Map<String, Object> clientViewArgs
     ) {
+        sendHubSync(player, level, pos, hub, clientViewArgs, "");
+    }
+
+    private static void sendHubSync(ServerPlayer player, ServerLevel level, BlockPos pos,
+            CooperationHubBlockEntity hub, Map<String, Object> clientViewArgs, String cartResult) {
         VillageRecord village = hub.resolveVillage(level);
         if (village == null) {
             return;
@@ -3312,6 +3467,7 @@ public final class MneraWorldManager {
         String search = JsonLite.getString(clientViewArgs, "search", "");
 
         Map<String, Object> root = buildVillageSnapshotMap(player, level, data, village, zone, page, search);
+        if (!cartResult.isEmpty()) root.put("cartResult", cartResult);
         root.put("chunkLoaderActive", hub.isChunkLoaderActive());
         root.put("canManage", canManageVillage(player, data, village));
         root.put("treraStations", TreraSoftBridge.findNearbyLogisticsStations(level, pos, 64));
@@ -3321,11 +3477,16 @@ public final class MneraWorldManager {
     }
 
     public static void sendTerminalSync(ServerPlayer player, ServerLevel level, ItemStack terminalStack) {
+        sendTerminalSync(player, level, terminalStack, "");
+    }
+
+    private static void sendTerminalSync(ServerPlayer player, ServerLevel level, ItemStack terminalStack, String cartResult) {
         MoneteraSavedData data = getData(level);
         Map<UUID, String> bound = CommTerminalItem.getBoundVillages(terminalStack);
         UUID selected = CommTerminalItem.getSelectedVillage(terminalStack);
 
         Map<String, Object> root = new LinkedHashMap<>();
+        if (!cartResult.isEmpty()) root.put("cartResult", cartResult);
         root.put("energyFe", CommTerminalItem.getEnergyFe(terminalStack));
         root.put("maxFe", TriModePowerMath.TERMINAL_MAX_CAPACITY_FE);
         root.put("selectedId", selected == null ? "" : selected.toString());
@@ -4061,6 +4222,7 @@ public final class MneraWorldManager {
      * server OP, or any player while unpartnered).
      */
     public static boolean canAccessVillage(ServerPlayer player, MoneteraSavedData data, VillageRecord village) {
+        if (village != null && village.inTransit()) return false;
         if (player == null || village == null) {
             return false;
         }

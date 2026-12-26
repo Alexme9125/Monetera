@@ -82,7 +82,7 @@ public final class VillageFinance {
     }
 
     /** Reserve room for all variants of one mixed delivery before removing any inventory. */
-    boolean canAcquire(Map<String, Integer> items, long unitPrice) {
+    boolean canAcquire(Map<String, Integer> items, Map<String, Long> costs) {
         int types = inventory.size();
         for (var entry : items.entrySet()) {
             Stock old = inventory.get(entry.getKey());
@@ -91,8 +91,9 @@ public final class VillageFinance {
                 old = new Stock(0, 0);
             }
             int count = entry.getValue();
-            if (count <= 0 || unitPrice <= 0 || old.units > Long.MAX_VALUE - count
-                    || unitPrice > (Long.MAX_VALUE - old.cost) / count) return false;
+            long cost = costs.getOrDefault(entry.getKey(), 0L);
+            if (count <= 0 || cost <= 0 || old.units > Long.MAX_VALUE - count
+                    || cost > Long.MAX_VALUE - old.cost) return false;
         }
         return true;
     }

@@ -37,7 +37,7 @@ public final class C2STerminalActionPacket {
         CANCEL_AID,
         SELECT_PROJECT,
         SET_INDUSTRY,
-        SETTLE_BASKET
+        SETTLE_BASKET, PLAN
     }
 
     public final Action action;
@@ -127,6 +127,9 @@ public final class C2STerminalActionPacket {
                     );
                     feedback = res.toComponent();
                 }
+            }
+            case PLAN -> {
+                if (activeVillageId != null) MoneteraForgeWorldManager.planLand(player,activeVillageId,pkt.textArg);
             }
             case SETTLE_BASKET -> {
                 if (activeVillageId != null) {

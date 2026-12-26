@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
  */
 public final class MneraForgeNetwork {
 
-    private static final String PROTOCOL_VERSION = "6";
+    private static final String PROTOCOL_VERSION = "7";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MneraIds.id("main"),
@@ -89,6 +89,9 @@ public final class MneraForgeNetwork {
                 .consumerMainThread(S2CServiceSyncPacket::handle)
                 .add();
 
+        CHANNEL.messageBuilder(S2CBeaconPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CBeaconPacket::encode).decoder(S2CBeaconPacket::decode)
+                .consumerMainThread(S2CBeaconPacket::handle).add();
         CHANNEL.messageBuilder(S2CCatalogSyncPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(S2CCatalogSyncPacket::encode)
                 .decoder(S2CCatalogSyncPacket::decode)

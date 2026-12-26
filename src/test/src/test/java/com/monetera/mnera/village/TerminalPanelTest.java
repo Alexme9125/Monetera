@@ -31,7 +31,7 @@ final class TerminalPanelTest {
             ui.draw();
             assertNotNull(ui.panel.projectActionPoint(3));
             if (size[0] >= 640) assertNotNull(ui.panel.projectActionPoint(9));
-            ui.press("gui.mnera.hub.filter.buy");
+            ui.press("gui.mnera.hub.filter.sell");
             ui.draw();
             ui.press("gui.mnera.terminal.tab.stock");
             ui.draw();
@@ -55,6 +55,7 @@ final class TerminalPanelTest {
     void villagePickerReachesTheLastVillageAtAllSizesAndDropsAnyDraft() {
         for (var size : SIZES) {
             Client ui = new Client(size, 16);
+            ui.pressAt(ui.panel.basketActionPoint("add", 0));
             ui.press("gui.mnera.basket.open");
             ui.basket("check", 0);
             TerminalLayout layout = ui.panel.layout();
@@ -71,10 +72,48 @@ final class TerminalPanelTest {
     }
 
     @Test
+    void bothTerminalColumnsSpellOutTheVillageDirection() {
+        var ui = new Client(SIZES[4], 1);
+        ui.draw();
+        assertTrue(ui.writes.contains("gui.mnera.hub.filter.buy"));
+        assertTrue(ui.writes.contains("gui.mnera.hub.filter.sell"));
+        assertTrue(ui.writes.contains("gui.mnera.order.delivered"));
+        assertTrue(ui.writes.contains("gui.mnera.order.purchased"));
+    }
+
+    @Test
+    void buyingAndSellingSendPlayerCommandsOnlyForTheVisibleSide() {
+        for (int[] size : SIZES) {
+            var ui = new Client(size, 1);
+            ui.wheel();
+            ui.press("gui.mnera.hub.filter.buy");
+            ui.draw();
+            assertFalse(ui.actions.containsKey("gui.mnera.order.buy"));
+            ui.pressAt(ui.panel.projectActionPoint(0));
+            assertEquals("d0", ui.sent);
+            ui.press("gui.mnera.projects.long");
+            ui.draw();
+            assertNull(ui.panel.projectActionPoint(0));
+            assertTrue(ui.writes.contains("gui.mnera.projects.no_contracts"));
+            ui.press("gui.mnera.projects.pick");
+            assertFalse(ui.actions.containsKey("gui.mnera.basket.open"));
+            assertFalse(ui.actions.containsKey("gui.mnera.hub.filter.all"));
+            ui.pressAt(ui.panel.projectActionPoint(0));
+            ui.press("gui.mnera.hub.filter.sell");
+            ui.press("gui.mnera.projects.back");
+            ui.press("gui.mnera.projects.seasonal");
+            assertFalse(ui.actions.containsKey("gui.mnera.order.sell"));
+            ui.pressAt(ui.panel.projectActionPoint(0));
+            assertEquals("b0", ui.sent);
+            assertEquals(List.of(TerminalPanel.Command.SELL_ORDER, TerminalPanel.Command.BUY_ORDER), ui.commands);
+        }
+    }
+
+    @Test
     void twoClicksCommitOnlyTheIntendedOfferOnTheCurrentSide() {
         var ui = new Client(SIZES[4], 1);
         ui.press("gui.mnera.projects.pick");
-        ui.press("gui.mnera.hub.filter.buy");
+        ui.press("gui.mnera.hub.filter.sell");
         int[] point = ui.panel.projectActionPoint(3);
         ui.pressAt(point);
         assertTrue(ui.commands.isEmpty());
@@ -87,11 +126,13 @@ final class TerminalPanelTest {
     void remoteBasketCommitsAfterExplicitReviewEvenWhenResized() {
         for (var size : SIZES) {
             var ui = new Client(size, 1);
+            for (int i = 0; i < 3; i++) ui.press("gui.mnera.hub.qty_preset");
+            ui.press("gui.mnera.hub.filter.buy");
+            ui.pressAt(ui.panel.basketActionPoint("add", 0));
+            ui.press("gui.mnera.hub.filter.sell");
+            ui.pressAt(ui.panel.basketActionPoint("add", 1));
+            ui.pressAt(ui.panel.basketActionPoint("add", 0));
             ui.press("gui.mnera.basket.open");
-            ui.basket("check", 0);
-            ui.basket("buy", 0);
-            ui.basket("check", 0);
-            ui.basket("check", 1);
             ui.basket("plus", 1);
             ui.panel.resize(320, 240);
             ui.rebuild();
@@ -104,8 +145,8 @@ final class TerminalPanelTest {
             assertEquals(List.of(TerminalPanel.Command.SETTLE_BASKET), ui.commands);
             var request = JsonLite.parseObject(ui.sent);
             assertEquals(-20, JsonLite.getLong(request, "net", 0));
-            assertEquals("d0", request.get("deliver"));
-            assertEquals(2, JsonLite.getInt(JsonLite.asObject(request.get("buy")), "b1", 0));
+            assertEquals(1, JsonLite.getInt(JsonLite.asObject(JsonLite.asObject(request.get("sell")).get("d0")), "qty", 0));
+            assertEquals(2, JsonLite.getInt(JsonLite.asObject(JsonLite.asObject(request.get("buy")).get("b1")), "qty", 0));
             assertNull(ui.panel.basketActionPoint("confirm", 0));
         }
     }

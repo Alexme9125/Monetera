@@ -572,23 +572,24 @@ public final class MneraQaHarness {
                     checks.check("reg.block." + b, MneraQaChecks.hasBlock(b));
                     checks.check("reg.be." + b, MneraQaChecks.hasBlockEntity(b));
                 }
+                checks.check("reg.block.mnera:construction_beacon", MneraQaChecks.hasBlock("mnera:construction_beacon"));
                 for (String it : List.of(
                         "mnera:primitive_mint_machine", "mnera:mint_machine", "mnera:atm_machine",
-                        "mnera:cooperation_hub", "mnera:comm_terminal",
+                        "mnera:cooperation_hub", "mnera:comm_terminal", "mnera:construction_beacon",
                         "mnera:coin_1", "mnera:coin_5", "mnera:coin_10", "mnera:coin_20", "mnera:coin_50",
                         "mnera:coin_100", "mnera:coin_200", "mnera:coin_500", "mnera:coin_1000")) {
                     checks.check("reg.item." + it, MneraQaChecks.hasItem(it));
                 }
                 for (String m : List.of(
                         "mnera:primitive_mint_machine", "mnera:mint_machine", "mnera:atm_machine",
-                        "mnera:cooperation_hub", "mnera:comm_terminal", "mnera:mayor_negotiation")) {
+                        "mnera:cooperation_hub", "mnera:comm_terminal", "mnera:construction_beacon", "mnera:mayor_negotiation")) {
                     checks.check("reg.menu." + m, MneraQaChecks.hasMenu(m));
                 }
 
                 Set<String> recipes = MneraQaPlatform.allRecipeIds(server);
                 for (String r : List.of(
                         "mnera:primitive_mint_machine", "mnera:mint_machine_standalone",
-                        "mnera:atm_machine", "mnera:comm_terminal")) {
+                        "mnera:atm_machine", "mnera:comm_terminal", "mnera:construction_beacon")) {
                     checks.check("recipe.present." + r, recipes.contains(r), "in RecipeManager");
                 }
                 checks.check("recipe.absent.mnera:mint_machine_mhera",

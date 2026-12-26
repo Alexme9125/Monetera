@@ -49,9 +49,9 @@ public final class MneraUiWidgets {
     public static final int HUB_BADGE_V = 248;
 
     public static final int HUB_BIOME_V = 266;
-    public static final int HUB_TAG_BIOME_U = 86;
-    public static final int HUB_TAG_SEASON_U = 96;
-    public static final int HUB_TAG_V = 268;
+    public static final int HUB_TAG_BIOME_U = 160;
+    public static final int HUB_TAG_SEASON_U = 180;
+    public static final int HUB_TAG_V = 280;
 
     // --- Comm Terminal (comm_terminal.png, 256x256) Sprite Atlas UVs ---
     public static final int PDA_BATTERY_GREEN_V = 216;
@@ -63,14 +63,14 @@ public final class MneraUiWidgets {
     public static final int PDA_ICON_V = 216;
 
     public static final int PDA_BIOME_V = 236;
-    public static final int PDA_TAG_BIOME_U = 150;
-    public static final int PDA_TAG_SEASON_U = 160;
-    public static final int PDA_TAG_V = 238;
+    public static final int PDA_TAG_BIOME_U = 160;
+    public static final int PDA_TAG_SEASON_U = 180;
+    public static final int PDA_TAG_V = 248;
 
     private MneraUiWidgets() {
     }
 
-    /** Theme presets matching Cooperation Hub (Gilded Bronze), Comm Terminal (Tactical PDA), and Machinera ATM. */
+    /** Steel controls and inset displays shared by the hub, terminal and ATM. */
     public enum ButtonTheme {
         DEFAULT,
         HUB_TAB,
@@ -89,7 +89,7 @@ public final class MneraUiWidgets {
         ATM_TAB
     }
 
-    /** Returns the U coordinate of the 10x10 biome emblem in {@code cooperation_hub.png} (at {@code v=244}). */
+    /** Returns the U coordinate of the 10x10 biome emblem in {@code cooperation_hub.png} (at {@code v=266}). */
     public static int hubBiomeU(String biomeId) {
         return biomeIndex(biomeId) * 12;
     }
@@ -114,7 +114,7 @@ public final class MneraUiWidgets {
         };
     }
 
-    /** Returns the U coordinate of the 12x12 season sprite in {@code cooperation_hub.png} (at {@code v=226}), or {@code -1}. */
+    /** Returns the U coordinate of the 12x12 season sprite in {@code cooperation_hub.png} (at {@code v=248}), or {@code -1}. */
     public static int hubSeasonU(String seasonKey) {
         if (seasonKey == null) {
             return -1;
@@ -467,20 +467,15 @@ public final class MneraUiWidgets {
                 }
                 boolean pda = theme.name().startsWith("PDA_");
                 return pda
-                        ? new Palette(0xFF0E1924, 0xFF192A3A, 0xFF152534, 0xFF070E15, 0, 0, 0, 0x5B7387)
-                        : new Palette(0xFF282E38, 0xFF1B2028, 0xFF343B47, 0xFF191D24, 0, 0, 0, 0x7A8390);
+                        ? new Palette(0xFF0E1924, 0xFF192A3A, 0xFF152534, 0xFF070E15, 0, 0, 0, 0x94A7B8)
+                        : new Palette(0xFF282E38, 0xFF1B2028, 0xFF343B47, 0xFF191D24, 0, 0, 0, 0x94A7B8);
             }
             return switch (theme) {
-                case HUB_TAB -> this.highlighted
-                        ? new Palette(0xFF213756, 0xFFD9A630, 0, 0xFF121F33, 0xFFD99E26, 0xFFFFEE96, 0x44FFE07A, 0xFFF5D0)
-                        : (hover
-                        ? new Palette(0xFF253850, 0xFFB88A30, 0xFF365070, 0xFF142030, 0, 0, 0x33F0C246, 0xFFF2D6)
-                        : new Palette(0xFF182433, 0xFF3E3524, 0xFF24344A, 0xFF0F1722, 0, 0, 0, 0xC6BFA8));
-                case HUB_SUBTAB -> this.highlighted
-                        ? new Palette(0xFF233D5C, 0xFFD9A836, 0, 0xFF132236, 0xFFFFE57A, 0, 0x33FFE57A, 0xFFF4CC)
-                        : (hover
-                        ? new Palette(0xFF213349, 0xFF8C774E, 0xFF324A68, 0xFF121C29, 0, 0, 0x28FFD866, 0xECEFF4)
-                        : new Palette(0xFF16212F, 0xFF2C3B4E, 0xFF203044, 0xFF0D141E, 0, 0, 0, 0xA8B8CA));
+                case HUB_SUBTAB, PDA_SUBTAB -> highlighted
+                        ? new Palette(0xFF175064, 0xFF6DE0ED, 0xFF66E5F2, 0xFF0C313E, 0, 0, 0, 0xE9FFFF)
+                        : hover
+                                ? new Palette(0xFF34475A, 0xFF9BBCCD, 0xFF587085, 0xFF192535, 0, 0, 0, 0xFFFFFF)
+                                : new Palette(0xFF202E3D, 0xFF465F73, 0xFF36495C, 0xFF131E2B, 0, 0, 0, 0xC9DBEB);
                 case HUB_ACTION -> {
                     if (this.highlighted) {
                         int base = customAccent ? accentColor : 0xFF245282;
@@ -502,16 +497,6 @@ public final class MneraUiWidgets {
                     int bg = hover ? brighten(base, 20) : base;
                     yield new Palette(bg, hover || this.highlighted ? 0xFFFF7A80 : 0xFFB04046, brighten(bg, 26), darken(bg, 30), 0, 0, 0x44FF7A80, 0xFFF0F0);
                 }
-                case PDA_TAB -> this.highlighted
-                        ? new Palette(0xFF12364E, 0xFF34E2FF, 0, 0xFF091D2B, 0xFF20B5D8, 0xFF8FF7FF, 0x445CEEFF, 0xE8FDFF)
-                        : (hover
-                        ? new Palette(0xFF132C40, 0xFF2EAAC8, 0xFF1F4663, 0xFF091622, 0, 0, 0x334CEEFF, 0xD6F7FF)
-                        : new Palette(0xFF0C1A27, 0xFF1B384F, 0xFF13273A, 0xFF071018, 0, 0, 0, 0x8CB2C9));
-                case PDA_SUBTAB -> this.highlighted
-                        ? new Palette(0xFF123850, 0xFF32DEFF, 0, 0xFF091D2B, 0xFF7AF4FF, 0, 0x3360F0FF, 0xFFFFFF)
-                        : (hover
-                        ? new Palette(0xFF132B3E, 0xFF2D9DB8, 0xFF1E4460, 0xFF08141F, 0, 0, 0x2855EEFF, 0xDCF8FF)
-                        : new Palette(0xFF0B1824, 0xFF1A3448, 0xFF122536, 0xFF060E16, 0, 0, 0, 0x88ADC4));
                 case PDA_ACTION -> {
                     if (this.highlighted) {
                         int base = customAccent ? accentColor : 0xFF134B69;
@@ -544,7 +529,7 @@ public final class MneraUiWidgets {
                 case ATM_DANGER -> hover
                         ? new Palette(0xFFD4AAAA, 0xFF181D24, 0xFFF4DADA, 0xFF8C5C5C, 0, 0, 0, 0x2B0D0D, false)
                         : new Palette(0xFFC49B9B, 0xFF181D24, 0xFFE6C8C8, 0xFF7A5050, 0, 0, 0, 0x3B1616, false);
-                case ATM_TAB -> this.highlighted
+                case ATM_TAB, HUB_TAB, PDA_TAB -> this.highlighted
                         ? new Palette(0xFF1A2B38, 0xFF22D3EE, 0, 0xFF0E1B24, 0xFF22D3EE, 0xFF8DE6EE, 0, 0x8DE6EE, false)
                         : (hover
                         ? new Palette(0xFFB8C4D0, 0xFF181D24, 0xFFE8F0F8, 0xFF687788, 0, 0, 0, 0x1B2632, false)

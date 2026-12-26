@@ -1,5 +1,7 @@
 package com.monetera.mnera.village;
 
+import static com.monetera.mnera.village.VillageRoofs.window;
+
 import java.util.List;
 import java.util.Objects;
 
@@ -110,7 +112,7 @@ public final class WorkplaceArchitectureCatalog {
         for (int y = 1; y <= 3; y++) {
             String mat = (y == 1) ? lowerWall : upperWall;
             for (int x = 1; x <= 5; x++) {
-                b.set(x, y, 0, mat);
+                b.set(x, y, 1, mat);
                 b.set(x, y, 6, mat);
             }
             for (int z = 1; z <= 5; z++) {
@@ -126,37 +128,27 @@ public final class WorkplaceArchitectureCatalog {
         b.pillar(0, 1, 3, 6, cornerMat);
         b.pillar(6, 1, 3, 6, cornerMat);
 
-        // Front entrance & default windows
-        b.setDoor(3, 1, 0, p.door(), Facing2D.NORTH);
+        // Recess the front wall to leave a covered counter and a two-block-high entrance.
+        b.setDoor(3, 1, 1, p.door(), Facing2D.NORTH);
         String windowBlock = windowBlockFor(arch, p);
-        b.set(1, 2, 0, windowBlock);
-        b.set(5, 2, 0, windowBlock);
-        b.set(0, 2, 3, windowBlock);
-        b.set(6, 2, 3, windowBlock);
-        b.set(3, 2, 6, windowBlock);
-
-        // Ceiling deck & pitched gable roof (dy=4..5)
-        b.fill(2, 4, 1, 4, 4, 5, p.planks());
-        for (int x = 2; x <= 4; x++) {
-            b.set(x, 4, 0, stoneHeavy ? p.accentStone() : p.planks());
-            b.set(x, 4, 6, stoneHeavy ? p.accentStone() : p.planks());
+        for (int x : new int[] {1, 5}) {
+            b.set(x, 2, 1, window(windowBlock, false));
+            b.set(x, 1, 0, p.stairs() + "[facing=south,half=top]");
         }
-        for (int z = 0; z <= 6; z++) {
-            b.set(0, 4, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(1, 4, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(5, 4, z, p.roofStairs() + "[facing=west,half=bottom]");
-            b.set(6, 4, z, p.roofStairs() + "[facing=west,half=bottom]");
+        b.pillar(2, 1, 2, 1, p.strippedLog()).pillar(4, 1, 2, 1, p.strippedLog());
+        b.set(1, 2, 0, p.lampLight());
+        b.set(5, 2, 0, stoneHeavy ? "minecraft:flower_pot" : "minecraft:potted_fern");
+        b.set(0, 2, 3, window(windowBlock, true));
+        b.set(6, 2, 3, window(windowBlock, true));
+        b.set(3, 2, 6, window(windowBlock, false));
 
-            b.set(2, 5, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(3, 5, z, p.roofSlab() + "[type=bottom]");
-            b.set(4, 5, z, p.roofStairs() + "[facing=west,half=bottom]");
-        }
+        VillageRoofs.workshop(b, style, p, 7, stoneHeavy);
 
         // Interior lighting
-        b.set(3, 3, 1, "minecraft:wall_torch[facing=south]");
+        b.set(3, 3, 2, "minecraft:wall_torch[facing=south]");
         b.set(3, 3, 3, p.lampLight() + "[hanging=true]");
 
-        // Archetype-specific exterior/interior styling (never blocking central aisle x=3, z=1..4)
+        // Keep both sides of the door and the approach to the workstation clear.
         decorateSmallArchetype(b, arch, p);
 
         // Exact profession workstation & WORKSTATION marker at accessible center-rear (3, 1, 4)
@@ -181,12 +173,6 @@ public final class WorkplaceArchitectureCatalog {
         b.fill(1, 0, 1, 7, 0, 8, stoneHeavy ? p.accentStone() : p.baseStone());
         b.fill(2, 0, 2, 6, 0, 7, stoneHeavy ? p.baseStone() : p.floorBlock());
         b.fill(2, 0, 0, 6, 0, 0, p.baseStone());
-
-        // Front porch lanterns
-        b.set(2, 1, 0, p.lampPost());
-        b.set(2, 2, 0, p.lampLight() + "[hanging=false]");
-        b.set(6, 1, 0, p.lampPost());
-        b.set(6, 2, 0, p.lampLight() + "[hanging=false]");
 
         // Main perimeter walls (dx=1..7, dz=1..8, dy=1..4)
         String lowerWall = stoneHeavy ? p.baseStone() : p.accentStone();
@@ -213,34 +199,16 @@ public final class WorkplaceArchitectureCatalog {
         // Front entrance & windows
         b.setDoor(4, 1, 1, p.door(), Facing2D.NORTH);
         String windowBlock = windowBlockFor(arch, p);
-        b.set(2, 2, 1, windowBlock);
-        b.set(6, 2, 1, windowBlock);
-        b.set(1, 2, 3, windowBlock);
-        b.set(1, 2, 6, windowBlock);
-        b.set(7, 2, 3, windowBlock);
-        b.set(7, 2, 6, windowBlock);
-        b.set(3, 2, 8, windowBlock);
-        b.set(5, 2, 8, windowBlock);
+        b.set(2, 2, 1, window(windowBlock, false));
+        b.set(6, 2, 1, window(windowBlock, false));
+        b.set(1, 2, 3, window(windowBlock, true));
+        b.set(1, 2, 6, window(windowBlock, true));
+        b.set(7, 2, 3, window(windowBlock, true));
+        b.set(7, 2, 6, window(windowBlock, true));
+        b.set(3, 2, 8, window(windowBlock, false));
+        b.set(5, 2, 8, window(windowBlock, false));
 
-        // Ceiling deck (dy=4) & gable walls (dy=5)
-        b.fill(2, 4, 2, 6, 4, 7, p.planks());
-        b.fill(2, 5, 1, 6, 5, 1, stoneHeavy ? p.accentStone() : p.planks());
-        b.fill(2, 5, 8, 6, 5, 8, stoneHeavy ? p.accentStone() : p.planks());
-
-        // Overhanging pitched workshop roof (dy=4..6)
-        for (int z = 0; z <= 8; z++) {
-            b.set(0, 4, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(8, 4, z, p.roofStairs() + "[facing=west,half=bottom]");
-
-            b.set(1, 5, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(7, 5, z, p.roofStairs() + "[facing=west,half=bottom]");
-
-            b.set(2, 6, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(3, 6, z, p.roofSlab() + "[type=bottom]");
-            b.set(4, 6, z, p.roofSlab() + "[type=bottom]");
-            b.set(5, 6, z, p.roofSlab() + "[type=bottom]");
-            b.set(6, 6, z, p.roofStairs() + "[facing=west,half=bottom]");
-        }
+        VillageRoofs.workshop(b, style, p, 9, stoneHeavy);
 
         // Interior lighting
         b.set(4, 3, 2, "minecraft:wall_torch[facing=south]");
@@ -331,10 +299,10 @@ public final class WorkplaceArchitectureCatalog {
             }
             case CARTOGRAPHER -> {
                 // Wide daylight windows, reference bookshelves, and drafting table
-                b.set(0, 2, 2, p.glassPane());
-                b.set(0, 2, 4, p.glassPane());
-                b.set(6, 2, 2, p.glassPane());
-                b.set(6, 2, 4, p.glassPane());
+                b.set(0, 2, 2, window(p.glassPane(), true));
+                b.set(0, 2, 4, window(p.glassPane(), true));
+                b.set(6, 2, 2, window(p.glassPane(), true));
+                b.set(6, 2, 4, window(p.glassPane(), true));
                 b.set(1, 1, 5, "minecraft:bookshelf");
                 b.set(1, 2, 5, "minecraft:bookshelf");
                 b.set(5, 1, 5, "minecraft:bookshelf");
@@ -342,8 +310,8 @@ public final class WorkplaceArchitectureCatalog {
             }
             case TOOLSMITH -> {
                 // Semi-open forge screen, anvil, furnace hearth, and stone chimney
-                b.set(0, 2, 2, "minecraft:iron_bars");
-                b.set(6, 2, 2, "minecraft:iron_bars");
+                b.set(0, 2, 2, window("minecraft:iron_bars", true));
+                b.set(6, 2, 2, window("minecraft:iron_bars", true));
                 b.set(1, 1, 5, "minecraft:furnace[facing=east]");
                 b.set(5, 1, 5, "minecraft:anvil[facing=west]");
                 b.set(5, 1, 4, "minecraft:chest[facing=west]");
@@ -353,10 +321,10 @@ public final class WorkplaceArchitectureCatalog {
             }
             case WEAPONSMITH -> {
                 // Fortified iron-bar armory with anvil, weapon rack chest, and stone hearth
-                b.set(0, 2, 2, "minecraft:iron_bars");
-                b.set(0, 2, 4, "minecraft:iron_bars");
-                b.set(6, 2, 2, "minecraft:iron_bars");
-                b.set(6, 2, 4, "minecraft:iron_bars");
+                b.set(0, 2, 2, window("minecraft:iron_bars", true));
+                b.set(0, 2, 4, window("minecraft:iron_bars", true));
+                b.set(6, 2, 2, window("minecraft:iron_bars", true));
+                b.set(6, 2, 4, window("minecraft:iron_bars", true));
                 b.set(1, 1, 5, "minecraft:anvil[facing=east]");
                 b.set(5, 1, 5, "minecraft:furnace[facing=west]");
                 b.set(5, 1, 2, "minecraft:chest[facing=west]");
@@ -369,11 +337,11 @@ public final class WorkplaceArchitectureCatalog {
                 b.set(1, 1, 5, "minecraft:anvil[facing=east]");
                 b.set(2, 1, 5, "minecraft:smooth_stone");
                 b.set(5, 1, 4, "minecraft:chest[facing=west]");
-                b.set(3, 4, 0, "minecraft:iron_bars");
+                b.set(3, 4, 0, window("minecraft:iron_bars", false));
             }
             case CLERIC -> {
                 // Stained-glass apothecary chapel with altar steps and pinnacle ridge
-                b.set(3, 4, 0, "minecraft:magenta_stained_glass_pane");
+                b.set(3, 4, 0, window("minecraft:magenta_stained_glass_pane", false));
                 b.set(3, 5, 3, p.accentStone());
                 b.set(1, 1, 5, p.accentStone());
                 b.set(1, 2, 5, p.lampLight() + "[hanging=false]");
@@ -489,10 +457,10 @@ public final class WorkplaceArchitectureCatalog {
             }
             case CARTOGRAPHER -> {
                 // Panoramic studio windows and archival bookshelves
-                b.set(1, 2, 4, p.glassPane());
-                b.set(1, 2, 5, p.glassPane());
-                b.set(7, 2, 4, p.glassPane());
-                b.set(7, 2, 5, p.glassPane());
+                b.set(1, 2, 4, window(p.glassPane(), true));
+                b.set(1, 2, 5, window(p.glassPane(), true));
+                b.set(7, 2, 4, window(p.glassPane(), true));
+                b.set(7, 2, 5, window(p.glassPane(), true));
                 b.set(2, 1, 7, "minecraft:bookshelf");
                 b.set(2, 2, 7, "minecraft:bookshelf");
                 b.set(6, 1, 7, "minecraft:bookshelf");
@@ -513,8 +481,8 @@ public final class WorkplaceArchitectureCatalog {
             }
             case WEAPONSMITH -> {
                 // Armory hall with dual iron grilles, twin anvils, and forge hearth
-                b.set(1, 2, 4, "minecraft:iron_bars");
-                b.set(7, 2, 4, "minecraft:iron_bars");
+                b.set(1, 2, 4, window("minecraft:iron_bars", true));
+                b.set(7, 2, 4, window("minecraft:iron_bars", true));
                 b.set(2, 1, 7, "minecraft:anvil[facing=east]");
                 b.set(6, 1, 7, "minecraft:anvil[facing=west]");
                 b.set(3, 1, 7, "minecraft:furnace[facing=north]");
@@ -528,7 +496,7 @@ public final class WorkplaceArchitectureCatalog {
                 for (int y = 1; y <= 6; y++) {
                     b.set(8, y, 5, p.baseStone());
                 }
-                b.set(4, 5, 1, "minecraft:iron_bars");
+                b.set(4, 5, 1, window("minecraft:iron_bars", false));
                 b.set(2, 1, 7, "minecraft:anvil[facing=east]");
                 b.set(6, 1, 7, "minecraft:smooth_stone");
                 b.set(3, 1, 7, "minecraft:smooth_stone");
@@ -538,8 +506,9 @@ public final class WorkplaceArchitectureCatalog {
             }
             case CLERIC -> {
                 // Stained-glass apothecary hall with stone altar columns and ridge lantern
-                b.set(4, 5, 1, "minecraft:magenta_stained_glass_pane");
-                b.set(4, 6, 4, p.accentStone());
+                b.set(4, 5, 1, window("minecraft:magenta_stained_glass_pane", false));
+                b.set(4, 5, 4, p.accentStone());
+                b.set(4, 6, 4, p.lampLight());
                 b.set(2, 1, 7, p.accentStone());
                 b.set(2, 2, 7, p.lampLight() + "[hanging=false]");
                 b.set(6, 1, 7, p.accentStone());

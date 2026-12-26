@@ -148,7 +148,8 @@ public abstract class MneraScreenBase<M extends AbstractContainerMenu>
             int availW = Math.max(4, w - 4);
             int rawW = font.width(label);
             float scale = rawW <= availW ? 1.0F : Math.max(0.50F, availW / (float) rawW);
-            String rendered = rawW <= availW
+            // Rounding the inverse scale can otherwise lose the last glyph of a fitted label.
+            String rendered = rawW * scale <= availW + 0.25F
                     ? label
                     : font.plainSubstrByWidth(label, Math.max(1, (int) Math.floor(availW / scale)));
             float drawW = font.width(rendered) * scale;
@@ -255,8 +256,9 @@ public abstract class MneraScreenBase<M extends AbstractContainerMenu>
                 if (text == null || text.isEmpty() || maxWidth <= 0 || scale <= 0.0F) {
                     return;
                 }
-                int scaledMax = Math.max(1, (int) Math.floor(maxWidth / scale));
-                String rendered = font.plainSubstrByWidth(text, scaledMax);
+                String rendered = font.width(text) * scale <= maxWidth + 0.25F
+                        ? text
+                        : font.plainSubstrByWidth(text, Math.max(1, (int) Math.floor(maxWidth / scale)));
                 g.pose().pushPose();
                 g.pose().translate(leftPos + x, topPos + y, 0.0F);
                 g.pose().scale(scale, scale, 1.0F);

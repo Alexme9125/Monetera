@@ -12,7 +12,9 @@ When [Machinera (`mhera`)](https://github.com/Alexme9125/Machinera) or [Transite
 
 ## Gallery
 
-Click an image to view it at full size.
+Click an image to view it at full size. The [village architecture gallery](docs/VILLAGE_ARCHITECTURE.md) shows all 21 cottage designs across seven biome styles, along with homes built in naturally generated villages. Use the [Relocation Beacon](docs/VILLAGE_FINANCE.md#村庄搬迁) to move a partnered village of level 1 to 5 and choose between the local biome and the original building style.
+
+Use a Construction Beacon to survey a site, rotate the building and mark districts. Confirm reservations in **Growth / Land survey** on the Hub or the handheld terminal. Standing torches can move to nearby ground or return to Outbound storage. Clearing trees, extra grading and building on player-laid ground are opt-in.
 
 <table>
   <tr>
@@ -60,7 +62,7 @@ Monetera detects optional companion mods at startup and skips any that are not i
 ## Core features
 
 1. Minting and commercial banking: Provides a fuel-burning Primitive Minting Machine and an FE-powered Industrial Minting Machine producing nine Universal Currency (`UC`) denominations from `1x` to `1000x`. The Industrial ATM handles fee-free deposits, withdrawals, denomination exchange, personal and shared company accounts, direct transfers, transaction history, and Commerce Comm Terminal charging.
-2. Village Cooperation Hubs and remote trade: Signing a partnership with an elected village Mayor converts the village Bell into a Cooperation Hub managing long-term contracts and weekly seasonal bulk orders. Its `1,000`-slot warehouse separates inbound deliveries from outbound purchases for pipe and freight automation, supports auto-fulfillment and net basket settlement, and binds to the handheld Commerce Comm Terminal for remote trading across dimensions or unloaded chunks.
+2. Village Cooperation Hubs and remote trade: Signing a partnership with an elected village Mayor converts the village Bell into a Cooperation Hub managing long-term contracts and weekly seasonal bulk orders. Its `1,000`-slot warehouse separates inbound deliveries from outbound purchases for pipe and freight automation, supports auto-fulfillment and binds to the handheld Commerce Comm Terminal for remote trading across dimensions or unloaded chunks. Both screens let you add purchases and sales to a cart. Once you confirm the selected items, the bank settles the difference and the Hub sends purchases to Outbound.
 3. Macro price index and seasonal markets: The global Consumer Price Index (`CPI`) updates weekly from money supply and net player trade volume, plotted on a 48-period market chart in the Hub and terminal. Installing season or cooking mods adjusts crop supply and pricing by season and adds modded produce, canned goods, brewed drinks, and cooked meals to village catalogs.
 4. Village levels, employment, and civic construction: Partnered villages advance from level `1` to `10` as population, trade volume, and treasury reserves grow, unlocking higher-tier goods. Partners can hire adult villagers for daily mining, farming, craft, or manufacturing shifts, supply materials for treasury-funded expansion, or commission aided housing, workshops, factories, roads, and street lighting.
 

@@ -366,6 +366,42 @@ public final class MneraClientLiveServer {
                     showcaseTime = 12500;
                     lockDaytimeAndWeather(level.getServer());
                 }
+                case "prepare_land" -> {
+                    var data = MneraWorldManager.getData(level);
+                    var village = data.getVillage(partneredVillageId).orElseThrow();
+                    village.setVillageBalance(500);
+                    village.setExpansionPaused(false);
+                    village.setExpansionRadiusBounds(10,30);
+                    village.setActiveExpansion(null);
+                    player.getInventory().setItem(7,player.getMainHandItem().copy());
+                    player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(MneraRegistries.BEACON_ITEM.get()));
+                    for (int x=31; x<=37; x+=2) for (int z=13; z<=19; z+=2) {
+                        var p = new BlockPos(x,surfaceY,z);
+                        level.setBlockAndUpdate(p,Blocks.TORCH.defaultBlockState());
+                        data.recordPlayerPlaced(MneraNative.dimensionId(level),p);
+                    }
+                    var margin = new BlockPos(30,surfaceY,14);
+                    level.setBlockAndUpdate(margin,Blocks.SOUL_TORCH.defaultBlockState());
+                    data.recordPlayerPlaced(MneraNative.dimensionId(level),margin);
+                    MneraQaPlatform.teleportPlayer(player,level,28.5,surfaceY,12.5,180F,24F);
+                    data.setDirty();
+                }
+                case "land_terminal" -> {
+                    player.setItemInHand(InteractionHand.MAIN_HAND,player.getInventory().getItem(7));
+                    player.getInventory().setItem(7,ItemStack.EMPTY);
+                }
+                case "view_land" -> MneraQaPlatform.teleportPlayer(player,level,43.5,surfaceY,10.5,56F,-6F);
+                case "launch_land" -> {
+                    var data = MneraWorldManager.getData(level);
+                    var village = data.getVillage(partneredVillageId).orElseThrow();
+                    var exp = village.getActiveExpansion();
+                    if (exp != null) {
+                        for (var material : exp.remainingMaterials().entrySet())
+                            exp = exp.withDelivered(material.getKey(),material.getValue());
+                        village.setActiveExpansion(exp);
+                        MneraWorldManager.tryLaunchExpansionFromDesire(level,data,village,level.getGameTime(),player);
+                    }
+                }
                 case "prepare_basket" -> {
                     // Set up a shortfall after the ordinary trading, signing and payroll checks.
                     MoneteraSavedData data = MneraWorldManager.getData(level);
@@ -373,14 +409,19 @@ public final class MneraClientLiveServer {
                     long now = MneraNative.dayTime(level);
                     var orders = new ArrayList<VillageTradeOrder>();
                     orders.add(new VillageTradeOrder("qa_basket_gold", OrderSide.VILLAGE_BUYS,
-                            "minecraft:gold_ingot", "", "", 4, 0, 30, now, now + 168000, false, false));
+                            "minecraft:gold_ingot", "", "", 8, 0, 30, now, now + 168000, false, false));
                     orders.add(new VillageTradeOrder("qa_basket_paper", OrderSide.VILLAGE_SELLS,
-                            "minecraft:paper", "", "", 10, 0, 4, now, now + 168000, false, false));
+                            "minecraft:paper", "", "", 40, 0, 4, now, now + 168000, false, false));
                     orders.add(new VillageTradeOrder("qa_basket_book", OrderSide.VILLAGE_SELLS,
                             "minecraft:book", "", "", 10, 0, 11, now, now + 168000, false, false));
+                    // Exercise seasonal and combined badges without requiring an external seasons mod.
+                    orders.add(new VillageTradeOrder("qa_harvest", OrderSide.VILLAGE_SELLS,
+                            "minecraft:pumpkin", "", "", 64, 0, 3, now, now + 168000, false, true, true));
+                    orders.add(new VillageTradeOrder("qa_demand", OrderSide.VILLAGE_BUYS,
+                            "minecraft:carrot", "", "", 64, 0, 4, now, now + 168000, false, true));
                     orders.addAll(village.getActiveOrders());
                     village.setActiveOrders(orders);
-                    village.getStorage().insertExternal("minecraft:gold_ingot", 4, "");
+                    village.getStorage().insertExternal("minecraft:gold_ingot", 8, "");
                     village.setVillageBalance(5);
                     data.syncMacroAccountTotals();
                     data.setDirty();
@@ -419,6 +460,25 @@ public final class MneraClientLiveServer {
         obj.addProperty("villages", data.allVillages().size());
         data.getVillage(partneredVillageId).ifPresent(v -> {
             obj.addProperty("offerCount", v.projects().offers().size());
+            if (level.getBlockState(new BlockPos(28,surfaceY,10)).is(MneraRegistries.BEACON.get()) && player!=null) {
+                var survey = v.planning().snapshot(v,player.getUUID(),true);
+                obj.addProperty("pins",((java.util.List<?>)survey.get("plots")).size());
+                obj.addProperty("lightPlan",String.valueOf(survey.get("lights")));
+                obj.addProperty("reason",String.valueOf(survey.get("reason")));
+                obj.addProperty("plannedFace",String.valueOf(survey.get("face")));
+                obj.addProperty("work",v.getConstructionQueue().size());
+                obj.addProperty("fixed",level.getBlockState(new BlockPos(30,surfaceY,14)).is(Blocks.SOUL_TORCH));
+                obj.addProperty("built",!level.getBlockState(new BlockPos(34,surfaceY,16)).isAir());
+                int torches=v.getStorage().countInOutbound("minecraft:torch");
+                int stale=0;
+                for (int x=27; x<=41; x++) for (int z=9; z<=23; z++) {
+                    if (level.getBlockState(new BlockPos(x,surfaceY,z)).is(Blocks.TORCH)) torches++;
+                    if (x>=31 && x<=37 && z>=13 && z<=19
+                            && data.isPlayerPlaced(MneraNative.dimensionId(level),x,surfaceY,z)) stale++;
+                }
+                obj.addProperty("lights",torches);
+                obj.addProperty("oldMarkers",stale);
+            }
             obj.addProperty("tradeVolume", v.getCumulativeTradeVolume());
             obj.addProperty("goldIn", v.getStorage().countInInbound("minecraft:gold_ingot"));
             obj.addProperty("paperOut", v.getStorage().countInOutbound("minecraft:paper"));
@@ -466,7 +526,7 @@ public final class MneraClientLiveServer {
             obj.addProperty("payrollReserve", data.bank().payrollReserve(
                     com.monetera.mnera.api.ledger.AccountId.personal(player.getUUID())).amount());
             if (player.getMainHandItem().getItem() instanceof CommTerminalItem) {
-                obj.addProperty("terminalEu", CommTerminalItem.getEnergyFe(player.getMainHandItem()));
+                obj.addProperty("terminalFe", CommTerminalItem.getEnergyFe(player.getMainHandItem()));
             }
         }
         if (level.getBlockEntity(mintPos) instanceof MintMachineBlockEntity mint) {

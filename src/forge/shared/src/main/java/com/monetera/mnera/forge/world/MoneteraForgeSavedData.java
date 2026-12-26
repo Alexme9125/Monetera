@@ -201,7 +201,7 @@ public final class MoneteraForgeSavedData extends SavedData {
         VillageRecord best = null;
         long bestDistSq = (long) maxDistance * maxDistance;
         for (VillageRecord v : villages.values()) {
-            if (!v.getDimensionId().equals(dimensionId)) {
+            if (v.inTransit() || !v.getDimensionId().equals(dimensionId)) {
                 continue;
             }
             long dx = v.getHubPos().x() - pos.getX();
@@ -218,7 +218,7 @@ public final class MoneteraForgeSavedData extends SavedData {
     /** Finds a village whose exact Hub position matches {@code pos} in {@code dimensionId}. */
     public Optional<VillageRecord> findVillageAtHub(String dimensionId, BlockPos pos) {
         for (VillageRecord v : villages.values()) {
-            if (v.getDimensionId().equals(dimensionId)
+            if (!v.inTransit() && v.getDimensionId().equals(dimensionId)
                     && v.getHubPos().x() == pos.getX()
                     && v.getHubPos().y() == pos.getY()
                     && v.getHubPos().z() == pos.getZ()) {
@@ -440,6 +440,8 @@ public final class MoneteraForgeSavedData extends SavedData {
         putLargeString(t, "VillageProjects", JsonLite.toJson(v.projects().save()));
         putLargeString(t, "VillageIndustry", JsonLite.toJson(v.industry().save()));
         putLargeString(t, "AidReceipts", v.settledAidJson());
+        putLargeString(t, "LandUse", v.planning().save());
+        if (v.inTransit()) putLargeString(t, "Relocation", v.saveRelocation());
         putLargeString(t, "MunicipalFinance", v.finance().save());
         t.put("Orders", orderList);
 
@@ -872,6 +874,7 @@ public final class MoneteraForgeSavedData extends SavedData {
         );
         rec.setBiomeStyleId(t.getString("biomeId"));
         try {
+            rec.planning().restore(getLargeString(t, "LandUse"));
             rec.finance().restore(getLargeString(t, "MunicipalFinance"), rec.getVillageBalance());
             rec.restoreSettledAid(getLargeString(t, "AidReceipts"));
             rec.industry().restore(getLargeString(t, "VillageIndustry"));
@@ -917,6 +920,7 @@ public final class MoneteraForgeSavedData extends SavedData {
                 LOGGER.warn("Failed to restore Mnera village extensions for {}: {}", id, e.getMessage());
             }
         }
+        rec.loadRelocation(getLargeString(t,"Relocation"));
         return rec;
     }
 

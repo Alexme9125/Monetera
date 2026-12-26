@@ -2,13 +2,14 @@ package com.monetera.mnera.village;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.junit.jupiter.api.Test;
+
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
 
 final class ConstructionSafetyTest {
     private final ExpansionPlanner planner = new ExpansionPlanner();
@@ -20,7 +21,7 @@ final class ConstructionSafetyTest {
         return village;
     }
 
-    private static final class World implements TerrainProbe {
+    private static class World implements TerrainProbe {
         final Map<BlockPos3i, String> placed = new HashMap<>();
         final Set<BlockPos3i> playerBlocks = new HashSet<>();
         final Set<BlockPos3i> holes = new HashSet<>();
@@ -115,6 +116,9 @@ final class ConstructionSafetyTest {
                 if (type.requiresWaterEdge()) continue;
                 checkBuilding(v, VillageArchitectureCatalog.getBlueprint(style, type), type.name());
             }
+            for (var type : new ProjectType[]{ProjectType.MEDIUM_RESIDENCE,ProjectType.MULTI_STORY_TOWNHOUSE}) {
+                checkBuilding(v,VillageArchitectureCatalog.compactHouse(style,style.palette(),type),type.name()+" compact");
+            }
             for (WorkplaceSpec spec : workplaces.allConfiguredWorkplaces()) {
                 for (WorkplaceSize size : WorkplaceSize.values()) {
                     checkBuilding(v, WorkplaceArchitectureCatalog.getBlueprint(spec, size, style),
@@ -122,6 +126,94 @@ final class ConstructionSafetyTest {
                 }
             }
         }
+    }
+
+    @Test
+    void cottageVariantsKeepTheirFootprintAndRotateWithTheReservation() {
+        for (BiomeStyle style : BiomeStyle.values()) {
+            var family = VillageArchitectureCatalog.getBlueprint(style, ProjectType.SMALL_COTTAGE);
+            var layouts = new HashSet<StructureBlueprint>();
+            var profiles = new HashSet<Set<BlockPos3i>>();
+            for (int x = -44; x <= 44; x += 11) {
+                for (int z = -44; z <= 44; z += 11) {
+                    var bp = family.forSite(x, z);
+                    if (!layouts.add(bp)) continue;
+                    assertEquals(7, bp.width());
+                    assertEquals(7, bp.depth());
+                    assertEquals(6, bp.height());
+                    assertEquals(1, bp.spawnMarkers().size());
+                    assertEquals(
+                            2,
+                            bp.placements().stream()
+                                    .filter(b -> b.blockStateSpec().contains("_bed["))
+                                    .count());
+                    assertTrue(
+                            bp.placements().stream()
+                                    .noneMatch(b -> b.blockStateSpec().endsWith("glass_pane")));
+                    Set<BlockPos3i> shape = new HashSet<>();
+                    for (var p : bp.placements()) {
+                        if (p.dy() >= 3) shape.add(new BlockPos3i(p.dx(), p.dy(), p.dz()));
+                    }
+                    profiles.add(shape);
+                    for (Facing2D facing : Facing2D.values()) {
+                        var turned = family.rotated(facing).forSite(x, z);
+                        assertEquals(bp.rotated(facing).placements(), turned.placements());
+                        checkLayout(turned, style + " cottage " + x + "," + z + " " + facing);
+                    }
+
+                    // A reserved site must produce the same cells as the selected blueprint.
+                    var town =
+                            new VillageRecord(
+                                    UUID.randomUUID(),
+                                    "minecraft:overworld",
+                                    "House",
+                                    new BlockPos3i(x, 65, z - 16),
+                                    style);
+                    town.setExpansionRadiusBounds(10, 32);
+                    var exact = Aabb3i.fromOriginAndSize(new BlockPos3i(x - 3, 65, z - 3), 7, 6, 7);
+                    var plan =
+                            planner.planBlueprintIgnoringZone(
+                                    town, family, new World(), "lot", true, exact);
+                    assertTrue(plan.success());
+                    assertEquals(exact, plan.reservedZone());
+                    var job = plan.job();
+                    for (var p : bp.rotated(job.getFacing()).placements()) {
+                        var at = job.getOrigin().offset(p.dx(), p.dy(), p.dz());
+                        assertTrue(
+                                job.getPlacements()
+                                        .contains(new WorldBlockPlacement(at, p.blockStateSpec())));
+                    }
+                    finish(job, new World());
+                }
+            }
+            assertEquals(3, layouts.size(), style.toString());
+            assertEquals(3, profiles.size(), style.toString());
+        }
+    }
+
+    @Test
+    void exposedFoundationHasAStoneFootAndFramedUpperCourses() {
+        var world =
+                new World() {
+                    @Override
+                    public int getSurfaceY(int x, int z) {
+                        return x < 16 ? 64 : 68;
+                    }
+                };
+        var family =
+                VillageArchitectureCatalog.getBlueprint(
+                        BiomeStyle.PLAINS, ProjectType.SMALL_COTTAGE);
+        var exact = Aabb3i.fromOriginAndSize(new BlockPos3i(13, 65, -3), 7, 10, 7);
+        var result =
+                planner.planBlueprintIgnoringZone(
+                        village(BiomeStyle.PLAINS), family, world, "cliff", true, exact);
+        assertTrue(result.success());
+        var job = result.job();
+        assertEquals(exact, job.getBoundingBox());
+        assertEquals("minecraft:cobblestone", job.targetAt(new BlockPos3i(13, 65, -1)));
+        assertEquals("minecraft:oak_log", job.targetAt(new BlockPos3i(13, 67, -1)));
+        assertEquals("minecraft:stripped_oak_log", job.targetAt(new BlockPos3i(13, 68, 0)));
+        finish(job, world);
     }
 
     private void checkBuilding(VillageRecord v, StructureBlueprint bp, String name) {
@@ -132,7 +224,11 @@ final class ConstructionSafetyTest {
         }
         World world = new World();
         world.slope = true;
-        var plan = planner.planBlueprint(v, bp, world, name, true);
+        // Force the hillside. A ranked free survey correctly prefers an adjacent flat plot.
+        var west = bp.rotated(Facing2D.WEST);
+        var slope = Aabb3i.fromOriginAndSize(new BlockPos3i(16-west.width()/2,65,-west.depth()/2),
+                west.width(),west.height(),west.depth());
+        var plan = planner.planBlueprintIgnoringZone(v, bp, world, name, true, slope);
         assertTrue(plan.success(), name);
         ConstructionJob job = plan.job();
         StructureBlueprint rotated = bp.rotated(job.getFacing());
@@ -151,6 +247,8 @@ final class ConstructionSafetyTest {
         }
         BlockPos3i sill = new BlockPos3i(bp.roadAttachDx(), 0, bp.roadAttachDz());
         assertTrue(blocks.containsKey(sill), name);
+        assertFalse(blocks.containsValue("minecraft:glass_pane"), name + " unconnected glass");
+        assertFalse(blocks.containsValue("minecraft:iron_bars"), name + " unconnected grille");
 
         // Flood from the ground through face-adjacent blocks to catch detached roof and trim.
         Set<BlockPos3i> disconnected = new HashSet<>(blocks.keySet());
@@ -195,6 +293,10 @@ final class ConstructionSafetyTest {
                 if (!sill.equals(p.below())) {
                     assertTrue(visited.contains(p.below().offset(bp.facing(), 1)), name + ": outdoor " + p);
                 }
+            }
+            if (p.y() == 1 && spec.contains("_stairs[") && spec.contains("half=bottom")
+                    && bp.projectType() == ProjectType.MULTI_STORY_TOWNHOUSE) {
+                assertNull(blocks.get(p.above(3)), name + ": first riser ceiling " + p);
             }
             if (spec.contains("_bed[") && spec.contains("part=foot")) {
                 assertTrue(accessibleFrom(visited, p.below()), name + ": bed " + p);

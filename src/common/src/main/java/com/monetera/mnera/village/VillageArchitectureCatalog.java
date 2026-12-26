@@ -1,6 +1,9 @@
 package com.monetera.mnera.village;
 
+import static com.monetera.mnera.village.VillageRoofs.window;
+
 import com.monetera.mnera.api.commerce.ProjectTypeRegistry.ProjectTypeSpec;
+
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -82,7 +85,7 @@ public final class VillageArchitectureCatalog {
             case ROAD_AND_LAMPS -> buildRoadAndLamps(style, p);
             case CROP_FARM -> buildCropFarm(style, p);
             case ANIMAL_RANCH -> buildAnimalRanch(style, p);
-            case SMALL_COTTAGE -> buildSmallCottage(style, p);
+            case SMALL_COTTAGE -> RegionalCottages.build(style, p);
             case MEDIUM_RESIDENCE -> buildMediumResidence(style, p);
             case MULTI_STORY_TOWNHOUSE -> buildMultiStoryTownhouse(style, p);
             case TRERA_WATERFRONT_PIER -> buildTreraWaterfrontPier(style, p);
@@ -245,83 +248,88 @@ public final class VillageArchitectureCatalog {
         return b.roadAttach(4, 0).build();
     }
 
-    /**
-     * Cozy 7x6x7 starter cottage with stone foundation, timber-framed walls, windows, front door,
-     * pitched gable roof, interior lighting, crafting table, chest, and 1 bed (+1 villager).
-     */
-    private static StructureBlueprint buildSmallCottage(BiomeStyle style, BiomePalette p) {
-        StructureBlueprint.Builder b = StructureBlueprint.builder(ProjectType.SMALL_COTTAGE, style, 7, 6, 7);
-
-        // Foundation & floor
-        b.fill(0, 0, 0, 6, 0, 6, p.baseStone());
-        b.fill(1, 0, 1, 5, 0, 5, p.floorBlock());
-
-        // Walls (dy=1..3)
-        for (int y = 1; y <= 3; y++) {
-            String wallMat = (y == 1) ? p.accentStone() : p.wallBlock();
-            for (int x = 1; x <= 5; x++) {
-                b.set(x, y, 0, wallMat);
-                b.set(x, y, 6, wallMat);
+    /** Small footprint townhouse with three usable beds and an interior stair to the upper pair. */
+    static StructureBlueprint compactHouse(BiomeStyle style, BiomePalette p, ProjectType type) {
+        if (type == ProjectType.MEDIUM_RESIDENCE) return narrowResidence(style, p);
+        var b = StructureBlueprint.builder(ProjectType.MULTI_STORY_TOWNHOUSE, style, 7, 11, 9);
+        for (int y : new int[] {0, 4}) {
+            b.fill(0, y, 1, 6, y, 7, p.accentStone()).fill(1, y, 2, 5, y, 6, p.floorBlock());
+            for (int x : new int[] {0, 6}) {
+                b.fill(x, y + 1, 1, x, y + 3, 7, p.wallBlock());
+                for (int z : new int[] {1, 4, 7}) b.pillar(x, y + 1, y + 3, z, p.log());
+                for (int z : new int[] {3, 5}) b.set(x, y + 2, z, window(p.glassPane(), true));
             }
-            for (int z = 1; z <= 5; z++) {
-                b.set(0, y, z, wallMat);
-                b.set(6, y, z, wallMat);
+            for (int z : new int[] {1, 7}) {
+                b.fill(1, y + 1, z, 5, y + 3, z, p.planks());
+                for (int x : new int[] {1, 3, 5}) b.set(x, y + 2, z, window(p.glassPane(), false));
             }
+            b.setBed(1, y + 1, 5, p.bed(), Facing2D.SOUTH);
+            b.addMarker(SpawnMarker.MarkerKind.VILLAGER, 2, y + 1, 5, "minecraft:villager");
+            b.set(1, y + 1, 2, p.planks()).set(1, y + 2, 2, p.lampLight());
         }
-        // Corner pillars
-        b.pillar(0, 1, 3, 0, p.log());
-        b.pillar(6, 1, 3, 0, p.log());
-        b.pillar(0, 1, 3, 6, p.log());
-        b.pillar(6, 1, 3, 6, p.log());
-
-        // Door & windows
-        b.setDoor(3, 1, 0, p.door(), Facing2D.NORTH);
-        b.set(1, 2, 0, p.glassPane());
-        b.set(5, 2, 0, p.glassPane());
-        b.set(0, 2, 3, p.glassPane());
-        b.set(6, 2, 3, p.glassPane());
-        b.set(3, 2, 6, p.glassPane());
-
-        // Interior furnishings & bed
-        b.setBed(1, 1, 4, p.bed(), Facing2D.SOUTH);
-        b.set(5, 1, 5, "minecraft:crafting_table");
-        b.set(5, 1, 4, "minecraft:chest[facing=west]");
-        b.set(3, 3, 1, "minecraft:wall_torch[facing=south]");
-        b.set(3, 3, 3, p.lampLight() + "[hanging=true]");
-
-        // Pitched gable roof (dy=4..5)
-        b.fill(2, 4, 1, 4, 4, 5, p.planks()); // ceiling deck supporting hanging lantern
-        for (int x = 2; x <= 4; x++) {
-            b.set(x, 4, 0, p.planks());
-            b.set(x, 4, 6, p.planks());
+        b.setBed(3, 5, 5, p.bed(), Facing2D.SOUTH);
+        b.addMarker(SpawnMarker.MarkerKind.VILLAGER, 4, 5, 5, "minecraft:villager");
+        b.fill(2, 0, 0, 4, 0, 0, p.baseStone()).setDoor(3, 1, 1, p.door(), Facing2D.NORTH);
+        // Leave a full landing in front of both the first riser and the upper turn.
+        for (int i = 0; i < 4; i++) {
+            b.clear(5, 4, i + 3);
+            if (i > 0) b.fill(5, 1, i + 3, 5, i, i + 3, p.planks());
+            b.set(5, i + 1, i + 3, p.stairs() + "[facing=south,half=bottom]");
         }
-        for (int z = 0; z <= 6; z++) {
-            b.set(0, 4, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(1, 4, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(5, 4, z, p.roofStairs() + "[facing=west,half=bottom]");
-            b.set(6, 4, z, p.roofStairs() + "[facing=west,half=bottom]");
+        b.fill(4, 4, 7, 5, 4, 8, p.planks());
+        b.fill(4, 5, 8, 5, 7, 8, p.planks());
+        b.set(5, 6, 8, window(p.glassPane(), false));
+        for (int x : new int[] {4, 5}) for (int y = 5; y < 7; y++) b.clear(x, y, 7);
+        VillageRoofs.entry(b, style, p, 3, 1);
+        b.fill(1, 4, 0, 5, 4, 0, VillageRoofs.beam(p.log(), false));
+        b.fill(2, 5, 0, 4, 5, 0, p.fence() + "[east=true,west=true]");
+        b.set(1, 5, 0, p.strippedLog()).set(5, 5, 0, p.strippedLog());
+        VillageRoofs.residence(b, style, p, 7, 9, 7, false);
+        return b.roadAttach(3, 0).build();
+    }
 
-            b.set(2, 5, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(3, 5, z, p.roofSlab() + "[type=bottom]");
-            b.set(4, 5, z, p.roofStairs() + "[facing=west,half=bottom]");
+    /** Narrow two-bedroom house for gaps between streets. Rotation also provides an 11x7 footprint. */
+    static StructureBlueprint narrowResidence(BiomeStyle style, BiomePalette p) {
+        var b = StructureBlueprint.builder(ProjectType.MEDIUM_RESIDENCE, style, 7, 8, 11);
+        b.fill(0, 0, 1, 6, 0, 9, p.baseStone())
+                .fill(1, 0, 2, 5, 0, 8, p.floorBlock())
+                .fill(2, 0, 0, 4, 0, 0, p.accentStone());
+        for (int x : new int[] {0, 6}) {
+            b.fill(x, 1, 1, x, 4, 9, p.wallBlock());
+            for (int z : new int[] {1, 5, 9}) b.pillar(x, 1, 4, z, p.log());
+            for (int z : new int[] {3, 7}) b.fill(x, 2, z, x, 3, z, window(p.glassPane(), true));
         }
-
-        b.addMarker(SpawnMarker.MarkerKind.VILLAGER, 3, 1, 3, "minecraft:villager");
+        for (int z : new int[] {1, 9}) {
+            b.fill(1, 1, z, 5, 4, z, p.planks());
+            for (int x : new int[] {1, 5}) b.set(x, 2, z, window(p.glassPane(), false));
+            for (int x : new int[] {2, 4}) b.pillar(x, 1, 3, z, p.strippedLog());
+        }
+        VillageRoofs.entry(b, style, p, 3, 1);
+        VillageRoofs.residence(b, style, p, 7, 11, 4, false);
+        b.setDoor(3, 1, 1, p.door(), Facing2D.NORTH);
+        for (int x : new int[] {1, 5}) {
+            b.setBed(x, 1, 7, p.bed(), Facing2D.SOUTH);
+            b.set(x, 1, 5, p.planks()).set(x, 2, 5, p.lampLight());
+            b.addMarker(
+                    SpawnMarker.MarkerKind.VILLAGER, x == 1 ? 2 : 4, 1, 6, "minecraft:villager");
+        }
+        b.set(1, 1, 2, "minecraft:crafting_table").set(5, 1, 2, "minecraft:barrel");
         return b.roadAttach(3, 0).build();
     }
 
     /**
-     * 9x8x9 two-room medium residence with front porch lanterns, side stone chimney, pitched
+     * 9x8x9 two-room medium residence with porch lanterns, a side window box, a regional
      * overhang roof, windows, door, furnace/chest/crafting decor, and 2 beds (+2 villagers).
      */
     private static StructureBlueprint buildMediumResidence(BiomeStyle style, BiomePalette p) {
-        StructureBlueprint.Builder b = StructureBlueprint.builder(ProjectType.MEDIUM_RESIDENCE, style, 9, 8, 9);
+        StructureBlueprint.Builder b =
+                StructureBlueprint.builder(ProjectType.MEDIUM_RESIDENCE, style, 9, 8, 9);
 
-        // Foundation, floor, front porch, and chimney base
+        // Foundation, floor, front porch and side plinth
         b.fill(1, 0, 1, 7, 0, 7, p.baseStone());
         b.fill(2, 0, 2, 6, 0, 6, p.floorBlock());
         b.fill(2, 0, 0, 6, 0, 0, p.baseStone());
-        b.set(8, 0, 5, p.accentStone());
+        b.set(8, 0, 5, p.baseStone());
 
         // Main body walls (dx=1..7, dz=1..7, dy=1..4)
         for (int y = 1; y <= 4; y++) {
@@ -341,21 +349,24 @@ public final class VillageArchitectureCatalog {
         b.pillar(1, 1, 4, 7, p.log());
         b.pillar(7, 1, 4, 7, p.log());
 
-        // Front porch lantern posts
-        b.set(2, 1, 0, p.lampPost());
-        b.set(2, 2, 0, p.lampLight() + "[hanging=false]");
-        b.set(6, 1, 0, p.lampPost());
-        b.set(6, 2, 0, p.lampLight() + "[hanging=false]");
+        VillageRoofs.entry(b, style, p, 4, 2);
+        for (int x : new int[] {3, 5}) {
+            b.pillar(x, 1, 3, 1, p.strippedLog());
+        }
+        for (int x : new int[] {1, 7}) {
+            b.pillar(x, 1, 3, 4, p.log());
+            b.fill(x, 3, 2, x, 3, 6, VillageRoofs.beam(p.strippedLog(), true));
+        }
 
         // Door & windows
         b.setDoor(4, 1, 1, p.door(), Facing2D.NORTH);
-        b.set(2, 2, 1, p.glassPane());
-        b.set(6, 2, 1, p.glassPane());
-        b.set(1, 2, 3, p.glassPane());
-        b.set(1, 2, 5, p.glassPane());
-        b.set(7, 2, 3, p.glassPane());
-        b.set(3, 2, 7, p.glassPane());
-        b.set(5, 2, 7, p.glassPane());
+        b.set(2, 2, 1, window(p.glassPane(), false));
+        b.set(6, 2, 1, window(p.glassPane(), false));
+        b.set(1, 2, 3, window(p.glassPane(), true));
+        b.set(1, 2, 5, window(p.glassPane(), true));
+        b.set(7, 2, 3, window(p.glassPane(), true));
+        b.set(3, 2, 7, window(p.glassPane(), false));
+        b.set(5, 2, 7, window(p.glassPane(), false));
 
         // Two-room interior divider & furnishings
         b.fill(4, 1, 5, 4, 3, 6, p.planks());
@@ -365,37 +376,27 @@ public final class VillageArchitectureCatalog {
         b.set(2, 1, 2, "minecraft:crafting_table");
         b.set(2, 1, 3, "minecraft:chest[facing=east]");
 
-        // Ceiling deck & hanging lanterns
-        b.fill(2, 4, 2, 6, 4, 6, p.planks());
+        VillageRoofs.residence(b, style, p, 9, 9, 4, false);
         b.set(3, 3, 3, p.lampLight() + "[hanging=true]");
         b.set(5, 3, 3, p.lampLight() + "[hanging=true]");
-
-        // Pitched overhang roof (dy=4..7)
-        for (int z = 0; z <= 8; z++) {
-            b.set(0, 4, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(8, 4, z, p.roofStairs() + "[facing=west,half=bottom]");
-
-            b.set(1, 5, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(7, 5, z, p.roofStairs() + "[facing=west,half=bottom]");
-
-            b.set(2, 6, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(6, 6, z, p.roofStairs() + "[facing=west,half=bottom]");
-
-            b.set(3, 7, z, p.roofStairs() + "[facing=east,half=bottom]");
-            b.set(4, 7, z, p.roofSlab() + "[type=bottom]");
-            b.set(5, 7, z, p.roofStairs() + "[facing=west,half=bottom]");
+        b.fill(0, 0, 2, 0, 0, 4, p.baseStone());
+        b.fill(0, 1, 2, 0, 1, 4, p.stairs() + "[facing=east,half=top]");
+        b.set(
+                0,
+                2,
+                2,
+                style == BiomeStyle.DESERT ? "minecraft:potted_cactus" : "minecraft:potted_fern");
+        if (style == BiomeStyle.DESERT
+                || style == BiomeStyle.SAVANNA
+                || style == BiomeStyle.JUNGLE) {
+            b.set(7, 2, 5, window(p.glassPane(), true));
+            b.set(8, 1, 5, p.log()).set(8, 2, 5, p.lampLight());
+        } else {
+            String flue = style == BiomeStyle.PLAINS ? "minecraft:bricks" : p.baseStone();
+            b.fill(8, 1, 5, 8, 5, 5, flue);
+            b.set(8, 6, 5, "minecraft:cobblestone_wall");
+            b.set(8, 7, 5, "minecraft:cobblestone_slab");
         }
-        // Gable triangles at dz=1 and dz=7
-        b.fill(2, 5, 1, 6, 5, 1, p.planks());
-        b.fill(2, 5, 7, 6, 5, 7, p.planks());
-        b.fill(3, 6, 1, 5, 6, 1, p.planks());
-        b.fill(3, 6, 7, 5, 6, 7, p.planks());
-
-        // Exterior stone chimney rising above the roof
-        for (int y = 1; y <= 6; y++) {
-            b.set(8, y, 5, p.accentStone());
-        }
-        b.set(8, 7, 5, p.baseStone());
 
         b.addMarker(SpawnMarker.MarkerKind.VILLAGER, 3, 1, 4, "minecraft:villager");
         b.addMarker(SpawnMarker.MarkerKind.VILLAGER, 5, 1, 3, "minecraft:villager");
@@ -403,13 +404,12 @@ public final class VillageArchitectureCatalog {
     }
 
     /**
-     * Impressive 11x13x9 multi-story townhouse with ground-floor stone arcade & shopfront,
-     * interior staircase to second floor, cantilevered front balcony, pitched roof with front
-     * dormer & lanterns, and 3 beds (+3 villagers).
+     * 11x13x9 multi-story townhouse with ground-floor stone arcade & shopfront,
+     * interior staircase to second floor, cantilevered front balcony, regional roof, and 3 beds (+3 villagers).
      */
     private static StructureBlueprint buildMultiStoryTownhouse(BiomeStyle style, BiomePalette p) {
-        StructureBlueprint.Builder b = StructureBlueprint.builder(
-                ProjectType.MULTI_STORY_TOWNHOUSE, style, 11, 13, 9);
+        StructureBlueprint.Builder b =
+                StructureBlueprint.builder(ProjectType.MULTI_STORY_TOWNHOUSE, style, 11, 13, 9);
 
         // Ground foundation & interior floor (dy=0)
         b.fill(1, 0, 0, 9, 0, 7, p.accentStone());
@@ -426,7 +426,7 @@ public final class VillageArchitectureCatalog {
                 b.set(9, y, z, mat);
             }
         }
-        // Front arcade columns & shopfront facade (dz=1)
+        // Front arcade columns and shopfront (dz=1)
         int[] arcadeCols = {1, 3, 7, 9};
         for (int colX : arcadeCols) {
             for (int y = 1; y <= 3; y++) {
@@ -436,17 +436,17 @@ public final class VillageArchitectureCatalog {
         b.fill(2, 3, 1, 8, 3, 1, p.accentStone());
         b.fill(4, 1, 1, 4, 2, 1, p.baseStone());
         b.fill(6, 1, 1, 6, 2, 1, p.baseStone());
-        b.set(2, 1, 1, p.glassPane());
-        b.set(2, 2, 1, p.glassPane());
-        b.set(8, 1, 1, p.glassPane());
-        b.set(8, 2, 1, p.glassPane());
+        b.set(2, 1, 1, window(p.glassPane(), false));
+        b.set(2, 2, 1, window(p.glassPane(), false));
+        b.set(8, 1, 1, window(p.glassPane(), false));
+        b.set(8, 2, 1, window(p.glassPane(), false));
         b.setDoor(5, 1, 1, p.door(), Facing2D.NORTH);
 
         // Ground-floor side & back windows
-        b.set(1, 2, 4, p.glassPane());
-        b.set(9, 2, 4, p.glassPane());
-        b.set(3, 2, 7, p.glassPane());
-        b.set(7, 2, 7, p.glassPane());
+        b.set(1, 2, 4, window(p.glassPane(), true));
+        b.set(9, 2, 4, window(p.glassPane(), true));
+        b.set(3, 2, 7, window(p.glassPane(), false));
+        b.set(7, 2, 7, window(p.glassPane(), false));
 
         // Shopfront interior counters & fixtures
         b.set(2, 1, 3, "minecraft:crafting_table");
@@ -460,19 +460,21 @@ public final class VillageArchitectureCatalog {
         b.fill(1, 4, 1, 9, 4, 7, p.floorBlock());
         b.fill(2, 4, 0, 8, 4, 0, p.planks());
 
-        // Interior staircase along back wall dz=6 rising to second floor
+        // Villager navigation needs overhead clearance starting at the first riser.
         for (int step = 1; step <= 3; step++) {
             b.fill(3 + step, 1, 6, 3 + step, step, 6, p.planks());
         }
         b.set(3, 1, 6, p.stairs() + "[facing=east,half=bottom]");
         b.set(4, 2, 6, p.stairs() + "[facing=east,half=bottom]");
         b.set(5, 3, 6, p.stairs() + "[facing=east,half=bottom]");
+        b.clear(3, 4, 6);
         b.clear(4, 4, 6);
         b.clear(5, 4, 6);
         b.set(6, 4, 6, p.stairs() + "[facing=east,half=bottom]");
 
         // Balcony railing & corner lanterns (dy=5..6)
-        b.fill(2, 5, 0, 8, 5, 0, p.fence());
+        b.fill(3, 5, 0, 7, 5, 0, p.fence() + "[east=true,west=true]");
+        b.set(2, 5, 0, p.log()).set(8, 5, 0, p.log());
         b.set(2, 6, 0, p.lampLight() + "[hanging=false]");
         b.set(8, 6, 0, p.lampLight() + "[hanging=false]");
 
@@ -498,12 +500,10 @@ public final class VillageArchitectureCatalog {
         b.clear(5, 6, 1);
         b.fill(4, 5, 2, 6, 7, 2, p.wallBlock());
         b.setDoor(5, 5, 2, p.door(), Facing2D.NORTH);
-        b.set(3, 6, 1, p.glassPane());
-        b.set(7, 6, 1, p.glassPane());
-        b.set(1, 6, 4, p.glassPane());
-        b.set(9, 6, 4, p.glassPane());
-        b.set(3, 6, 7, p.glassPane());
-        b.set(7, 6, 7, p.glassPane());
+        b.set(3, 6, 1, window(p.glassPane(), false));
+        b.set(7, 6, 1, window(p.glassPane(), false));
+        b.set(3, 6, 7, window(p.glassPane(), false));
+        b.set(7, 6, 7, window(p.glassPane(), false));
 
         // Three resident beds & upper furnishings
         b.setBed(2, 5, 2, p.bed(), Facing2D.EAST);
@@ -513,41 +513,31 @@ public final class VillageArchitectureCatalog {
         b.set(4, 7, 3, p.lampLight() + "[hanging=true]");
         b.set(6, 7, 3, p.lampLight() + "[hanging=true]");
 
-        // Attic ceiling & pitched gable roof (dy=8..12)
-        b.fill(1, 8, 1, 9, 8, 7, p.planks());
-        for (int x = 0; x <= 10; x++) {
-            b.set(x, 8, 0, p.roofStairs() + "[facing=south,half=bottom]");
-            b.set(x, 8, 8, p.roofStairs() + "[facing=north,half=bottom]");
-
-            b.set(x, 9, 1, p.roofStairs() + "[facing=south,half=bottom]");
-            b.set(x, 9, 7, p.roofStairs() + "[facing=north,half=bottom]");
-
-            b.set(x, 10, 2, p.roofStairs() + "[facing=south,half=bottom]");
-            b.set(x, 10, 6, p.roofStairs() + "[facing=north,half=bottom]");
-
-            b.set(x, 11, 3, p.roofStairs() + "[facing=south,half=bottom]");
-            b.set(x, 11, 5, p.roofStairs() + "[facing=north,half=bottom]");
-
-            b.set(x, 12, 4, p.roofSlab() + "[type=bottom]");
+        // Timber bays above the arcade, with brackets under the projecting balcony.
+        for (int x : new int[] {2, 4, 6, 8}) {
+            b.pillar(x, 5, 7, 1, p.strippedLog());
+            b.set(x, 3, 0, p.stairs() + "[facing=south,half=top]");
         }
-        // Side gable walls (dx=1 and dx=9)
-        b.fill(1, 9, 2, 1, 9, 6, p.wallBlock());
-        b.fill(9, 9, 2, 9, 9, 6, p.wallBlock());
-        b.fill(1, 10, 3, 1, 10, 5, p.wallBlock());
-        b.fill(9, 10, 3, 9, 10, 5, p.wallBlock());
-        b.set(1, 11, 4, p.wallBlock());
-        b.set(9, 11, 4, p.wallBlock());
-
-        // Front dormer window & overhanging dormer lantern
-        b.set(4, 9, 1, p.planks());
-        b.set(6, 9, 1, p.planks());
-        b.set(4, 10, 1, p.planks());
-        b.set(6, 10, 1, p.planks());
-        b.set(5, 9, 1, p.glassPane());
-        b.set(5, 10, 1, p.glassPane());
-        b.fill(4, 11, 1, 6, 11, 2, p.roofSlab() + "[type=bottom]");
-        b.set(5, 10, 0, p.roofSlab() + "[type=top]");
-        b.set(5, 9, 0, p.lampLight() + "[hanging=true]");
+        // Paired windows and sills break up the long walls along the street.
+        for (int x : new int[] {1, 9}) {
+            int outer = x == 1 ? 0 : 10;
+            String bracket =
+                    p.stairs() + (x == 1 ? "[facing=east,half=top]" : "[facing=west,half=top]");
+            b.fill(x, 4, 1, x, 4, 7, VillageRoofs.beam(p.log(), true));
+            b.fill(x, 6, 3, x, 6, 5, window(p.glassPane(), true));
+            b.fill(outer, 5, 3, outer, 5, 5, bracket);
+            b.set(
+                    outer,
+                    6,
+                    3,
+                    style == BiomeStyle.DESERT
+                            ? "minecraft:potted_cactus"
+                            : "minecraft:potted_poppy");
+            b.set(outer, 6, 5, p.lampLight());
+            for (int z : new int[] {2, 6}) b.pillar(x, 5, 7, z, p.strippedLog());
+        }
+        b.fill(2, 7, 1, 8, 7, 1, VillageRoofs.beam(p.log(), false));
+        VillageRoofs.residence(b, style, p, 11, 9, 8, true);
 
         // 3 villager spawn markers
         b.addMarker(SpawnMarker.MarkerKind.VILLAGER, 5, 1, 3, "minecraft:villager");

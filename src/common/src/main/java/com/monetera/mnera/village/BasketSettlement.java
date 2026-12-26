@@ -11,6 +11,7 @@ import com.monetera.mnera.core.GoodsCatalog;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,15 +19,18 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/** One confirmed delivery against up to sixteen selected village sales, paid by a single net transfer. */
+/** Checks the complete cart, then settles its net balance and warehouse movements together. */
 public final class BasketSettlement {
+    static final int MAX_PER_SIDE = 16;
+    static final int MAX_REQUEST_LENGTH = 4096;
+
     private BasketSettlement() {}
 
     /** Metadata and stack limit derived from a server-created sample of a village sale. */
     public record Product(String metadata, int limit) {}
 
     /** Positive net is the player's receipt, negative net is the player's charge. */
-    public record Result(String status, long net) {
+    public record Result(String status, long net, boolean purchased, boolean delivered) {
         /** Whether the entire basket committed. */
         public boolean success() {
             return "ok".equals(status);
@@ -36,15 +40,24 @@ public final class BasketSettlement {
     private record Line(VillageTradeOrder order, int count, long total) {}
 
     private static Result fail(String reason) {
-        return new Result(reason, 0);
+        return new Result(reason, 0, false, false);
     }
 
-    private static Line line(VillageRecord v, String id, Object amount, OrderSide side,
-            Map<String, Object> prices, long dayTime) {
-        VillageTradeOrder order = v.findOrder(id).orElse(null);
-        if (order == null || order.side() != side || order.isExpired(dayTime)
-                || !(amount instanceof Long count) || count <= 0 || count > order.remainingQty()
-                || !Long.valueOf(order.unitPrice()).equals(prices.get(id))) return null;
+    private static Line line(VillageRecord v, Map.Entry<String, Object> entry, OrderSide side,
+            Map<String, Object> legacyPrices, long dayTime) {
+        var order = v.findOrder(entry.getKey()).orElse(null);
+        if (order == null || order.side() != side || order.isExpired(dayTime)) return null;
+        Object amount = entry.getValue(), price;
+        if (legacyPrices == null) {
+            var quote = JsonLite.asObject(amount);
+            if (quote == null || !Long.valueOf(order.remainingQty()).equals(quote.get("left"))) return null;
+            amount = quote.get("qty");
+            price = quote.get("price");
+        } else {
+            price = legacyPrices.get(entry.getKey());
+        }
+        if (!(amount instanceof Long count) || count <= 0 || count > order.remainingQty()
+                || !Long.valueOf(order.unitPrice()).equals(price)) return null;
         return new Line(order, count.intValue(), order.totalPriceFor(count.intValue()));
     }
 
@@ -54,38 +67,47 @@ public final class BasketSettlement {
             long dayTime, long gameTime, Function<VillageTradeOrder, Predicate<SlotStack>> matcher,
             Function<VillageTradeOrder, Product> product, BooleanSupplier power) {
         if (!village.canGenerateOrders() || !village.isHubDeployed() || player == null
-                || request == null || request.length() > 4096) return fail("changed");
-        // This protocol only needs two levels of objects and no arrays.
-        if (request.indexOf('[') >= 0 || request.chars().filter(c -> c == '{').count() != 3) return fail("changed");
+                || request == null || request.length() > MAX_REQUEST_LENGTH) return fail("changed");
+        // Bound nesting before parsing. One root, two sides and a quote per order.
+        if (request.indexOf('[') >= 0 || request.chars().filter(c -> c == '{').count() > 3 + 2 * MAX_PER_SIDE) return fail("changed");
         List<Line> lines = new ArrayList<>();
         long purchases = 0;
         long net;
         long balance = village.getVillageBalance();
         long volume = village.getCumulativeTradeVolume();
         long revision = village.getStorage().getRevision();
-        Line delivery;
+        long deliveries = 0;
         try {
             var input = JsonLite.parseObject(request);
             var buy = JsonLite.asObject(input.get("buy"));
-            var prices = JsonLite.asObject(input.get("prices"));
-            if (!village.getVillageId().toString().equals(input.get("village")) || buy == null
-                    || buy.isEmpty() || buy.size() > 16 || prices == null || prices.size() != buy.size() + 1) {
-                return fail("changed");
+            var sell = JsonLite.asObject(input.get("sell"));
+            if (!village.getVillageId().toString().equals(input.get("village")) || buy == null) return fail("changed");
+            Map<String, Object> legacyPrices = null;
+            // Older clients submitted one mandatory delivery plus at least one purchase.
+            if (!input.containsKey("sell") && !buy.isEmpty()
+                    && input.get("deliver") instanceof String id && input.get("qty") instanceof Long quantity) {
+                sell = Map.of(id, quantity);
+                legacyPrices = JsonLite.asObject(input.get("prices"));
+                if (legacyPrices == null || legacyPrices.size() != buy.size() + 1) return fail("changed");
             }
-            delivery = line(village, JsonLite.getString(input, "deliver", ""), input.get("qty"),
-                    OrderSide.VILLAGE_BUYS, prices, dayTime);
-            if (delivery == null) return fail("changed");
-            lines.add(delivery);
+            if (sell == null || sell.size() > MAX_PER_SIDE || buy.size() > MAX_PER_SIDE
+                    || sell.isEmpty() && buy.isEmpty()) return fail("changed");
+            for (var entry : sell.entrySet()) {
+                Line delivery = line(village, entry, OrderSide.VILLAGE_BUYS, legacyPrices, dayTime);
+                if (delivery == null) return fail("changed");
+                deliveries = Math.addExact(deliveries, delivery.total);
+                lines.add(delivery);
+            }
             for (var entry : buy.entrySet()) {
-                Line sale = line(village, entry.getKey(), entry.getValue(), OrderSide.VILLAGE_SELLS, prices, dayTime);
+                Line sale = line(village, entry, OrderSide.VILLAGE_SELLS, legacyPrices, dayTime);
                 if (sale == null) return fail("changed");
                 purchases = Math.addExact(purchases, sale.total);
                 lines.add(sale);
             }
-            net = delivery.total - purchases;
+            net = deliveries - purchases;
             if (!Long.valueOf(net).equals(input.get("net"))) return fail("changed");
             Math.addExact(balance, purchases);
-            Math.addExact(Math.addExact(volume, purchases), delivery.total);
+            Math.addExact(Math.addExact(volume, purchases), deliveries);
         } catch (IllegalArgumentException | JsonLite.JsonParseException | ArithmeticException ex) {
             return fail("changed");
         }
@@ -94,19 +116,28 @@ public final class BasketSettlement {
         if (account.isCompany()) {
             var company = bank.getCompany(account.key()).orElse(null);
             if (company == null || !CompanyPermissionPolicy.Holder.evaluate(null, company, player,
-                    CompanyPermissionPolicy.CompanyAction.TRADE, Math.max(purchases, delivery.total)).allowed()) {
+                    CompanyPermissionPolicy.CompanyAction.TRADE, Math.max(purchases, deliveries)).allowed()) {
                 return fail("denied");
             }
         }
         long wallet = bank.getBalance(account);
         if (wallet < -net || net > Long.MAX_VALUE - wallet) return fail("bank");
         var staged = village.getStorage().copy();
-        var inbound = matcher.apply(delivery.order);
-        if (staged.countInInbound(inbound) < delivery.count) return fail("inbound");
-        PayrollDelivery plan = PayrollDelivery.plan(village, inbound, delivery.count, delivery.order.unitPrice(), purchases);
-        if (plan.quantity() != delivery.count) return fail("payroll");
-        for (int i = 1; i < lines.size(); i++) {
-            var row = lines.get(i);
+        var plan = new PayrollDelivery();
+        Map<String, PayrollDelivery.Part> delivered = new LinkedHashMap<>();
+        for (Line row : lines) {
+            if (row.order.side() == OrderSide.VILLAGE_BUYS) {
+                var inbound = matcher.apply(row.order);
+                if (!plan.available(village, inbound, row.count)) return fail("inbound");
+                try {
+                    var part = plan.reserve(village, inbound, row.count, row.order.unitPrice(), purchases);
+                    if (part.quantity() != row.count) return fail("payroll");
+                    delivered.put(row.order.orderId(), part);
+                } catch (ArithmeticException ex) {
+                    return fail("changed");
+                }
+                continue;
+            }
             Product sample = product.apply(row.order);
             if (sample == null || sample.limit <= 0 || staged.depositToOutbound(row.order.itemId(), row.count,
                     sample.metadata, sample.limit, false) != 0) return fail("outbound");
@@ -121,7 +152,7 @@ public final class BasketSettlement {
                         || pre.unitPriceUc() != o.unitPrice()) return fail("changed");
             }
         }
-        final long sales = purchases;
+        final long sales = purchases, gross = purchases + deliveries;
         String[] failure = {"changed"};
         BooleanSupplier exchange = () -> {
             if (village.getVillageBalance() != balance || village.getStorage().getRevision() != revision
@@ -143,7 +174,7 @@ public final class BasketSettlement {
                 if (!stack.equals(storage.getSlot(i))) storage.setSlotRaw(i, stack.orElse(null));
             }
             for (Line row : lines) village.updateOrder(row.order.withAddedFulfillment(row.count));
-            village.addTradeVolume(sales + delivery.total);
+            village.addTradeVolume(gross);
             return true;
         };
         if (net == 0) {
@@ -161,13 +192,13 @@ public final class BasketSettlement {
             boolean buying = o.side() == OrderSide.VILLAGE_BUYS;
             long base = goods.findOrderGood(o.displayHint(), o.itemId(), buying)
                     .map(g -> g.basePrice()).orElse(o.unitPrice());
-            if (buying) plan.recordTrade(economy, base);
+            if (buying) delivered.get(o.orderId()).recordTrade(economy, base);
             else economy.recordTrade(o.itemId(), row.count, base, false, row.total);
             if (bus.hasListeners(TradeSettlementEvent.Post.class)) {
                 bus.post(new TradeSettlementEvent.Post(village.getVillageId(), o.orderId(), o.side(), o.itemId(),
                         row.count, o.unitPrice(), row.total, List.of(), account, gameTime));
             }
         }
-        return new Result("ok", net);
+        return new Result("ok", net, purchases > 0, deliveries > 0);
     }
 }

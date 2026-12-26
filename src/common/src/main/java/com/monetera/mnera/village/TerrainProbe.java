@@ -84,11 +84,28 @@ public interface TerrainProbe {
         };
     }
 
+    /** Only freestanding, non-redstone torches are movable. Never generalize this to a tag. */
+    static boolean standingTorch(String id) {
+        return "minecraft:torch".equals(id) || "minecraft:soul_torch".equals(id);
+    }
+
+    /** The loader verifies that a canopy is unmodified, non-persistent and dry. */
+    default boolean wildLeaf(int x, int y, int z) { return false; }
+
+    /** Atomically rechecks a bounded set of natural logs and foliage before clearing it. */
+    default boolean clearVegetation(java.util.Map<BlockPos3i, String> cells) { return cells.isEmpty(); }
+
+    /** Only a live adapter with a relocation or storage fallback can consume a light. */
+    default boolean replaceTorch(ConstructionJob job, WorldBlockPlacement block, VillageRecord village,
+            java.util.function.Predicate<WorldBlockPlacement> writer) { return false; }
+
     /** Free walking height above a landing, including a clear upper half of the entry. */
     default boolean hasHeadroom(int x, int floorY, int z) {
         for (int y = floorY + 1; y <= floorY + 2; y++) {
-            if (isProtectedOrOccupied(x, y, z) || !isNaturalReplaceable(x, y, z)) return false;
+            if (!isLoaded(x, y, z)) return false;
             String id = blockId(x, y, z);
+            if (standingTorch(id)) continue;
+            if (isProtectedOrOccupied(x, y, z) || !isNaturalReplaceable(x, y, z)) return false;
             if ("minecraft:sweet_berry_bush".equals(id)) return false;
         }
         return true;
@@ -115,7 +132,7 @@ public interface TerrainProbe {
     /** Shared whitelist of incidental surface vegetation. Logs, crops and saplings are preserved. */
     static boolean isGroundCover(String id) {
         return switch (id) {
-            case "minecraft:grass", "minecraft:short_grass", "minecraft:tall_grass",
+            case "minecraft:vine", "minecraft:grass", "minecraft:short_grass", "minecraft:tall_grass",
                     "minecraft:fern", "minecraft:large_fern", "minecraft:dead_bush",
                     "minecraft:short_dry_grass", "minecraft:tall_dry_grass", "minecraft:snow",
                     "minecraft:moss_carpet", "minecraft:leaf_litter", "minecraft:pink_petals",

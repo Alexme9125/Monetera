@@ -26,8 +26,8 @@ TARGETS = ("forge-1.19.2", "forge-1.20.1", "neoforge-1.21.1", "neoforge-26.1.2",
 MOD_ID = "mnera"
 MARKER_NAME = ".mnera-generated-output"
 
-BLOCK_ITEMS = ("primitive_mint_machine", "mint_machine", "atm_machine", "cooperation_hub")
-MINEABLE_BLOCKS = ("primitive_mint_machine", "mint_machine", "atm_machine")
+BLOCK_ITEMS = ("primitive_mint_machine", "mint_machine", "atm_machine", "cooperation_hub", "construction_beacon", "relocation_beacon")
+MINEABLE_BLOCKS = ("primitive_mint_machine", "mint_machine", "atm_machine", "construction_beacon", "relocation_beacon")
 COIN_ITEMS = (
     "coin_1",
     "coin_5",
@@ -113,6 +113,20 @@ SHAPED_RECIPES: dict[str, tuple[str, list[str], dict[str, str], int]] = {
             "C": "#common:chests/wooden",
             "R": "#common:dusts/redstone",
         },
+        1,
+    ),
+    "relocation_beacon": (
+        "relocation_beacon",
+        [" G ", "EBE", "III"],
+        {"G": "minecraft:compass", "E": "minecraft:emerald",
+         "B": "mnera:construction_beacon", "I": "#common:ingots/iron"},
+        1,
+    ),
+    "construction_beacon": (
+        "construction_beacon",
+        [" G ", "CRC", "III"],
+        {"G": "#common:glass_panes", "C": "#common:ingots/copper",
+         "R": "#common:dusts/redstone", "I": "#common:ingots/iron"},
         1,
     ),
     "comm_terminal": (
@@ -1001,6 +1015,44 @@ def generate(target: str, destination: Path) -> int:
         )
 
         # ---------------------------------------------------------------------
+        # Raised steel feet, warning tape, an inset lens and two side rails.
+        def post_part(low, high, uv):
+            return {"from": low, "to": high, "faces": {
+                side: {"texture": "#post", "uv": uv} for side in ("north","east","south","west","up","down")
+            }}
+
+        asset("blockstates/construction_beacon", {"variants":{"":{"model":mod("block/construction_beacon")}}})
+        asset("models/block/construction_beacon", {
+            "parent": "minecraft:block/block",
+            "textures": {"post":mod("block/construction_beacon"),"particle":mod("block/construction_beacon")},
+            "elements": [
+                post_part([1,0,1],[15,2,15],[0,0,16,3]),
+                post_part([2,2,2],[14,4,14],[0,3,16,6]),
+                post_part([4,4,4],[12,8,12],[0,6,8,10]),
+                post_part([3,8,3],[13,9,13],[0,1,16,3]),
+                post_part([5,9,5],[11,14,11],[0,10,6,16]),
+                post_part([4,14,4],[12,15,12],[0,0,16,3]),
+                post_part([6,15,6],[10,16,10],[1,11,5,15]),
+                *[post_part([x,9,z],[x+1,14,z+1],[8,6,10,10]) for x in (4,11) for z in (4,11)]
+            ]
+        })
+
+        # A pair of amber guide rails, a compass lens and a broad transit case.
+        asset("blockstates/relocation_beacon", {"variants":{"":{"model":mod("block/relocation_beacon")}}})
+        asset("models/block/relocation_beacon", {
+            "parent":"minecraft:block/block",
+            "textures":{"post":mod("block/relocation_beacon"),"particle":mod("block/relocation_beacon")},
+            "elements":[
+                post_part([1,0,1],[15,2,15],[0,0,16,3]),
+                post_part([2,2,2],[14,4,14],[0,3,16,6]),
+                post_part([3,4,3],[13,10,13],[0,6,10,12]),
+                post_part([4,10,4],[12,11,12],[0,0,16,3]),
+                post_part([5,11,5],[11,15,11],[10,6,16,12]),
+                post_part([4,15,4],[12,16,12],[2,12,14,16]),
+                *[post_part([x,4,z],[x+1,14,z+1],[0,12,2,16]) for x in (3,12) for z in (3,12)]
+            ]
+        })
+
         # 2. Item Models & 26.x Client Item Definitions
         # ---------------------------------------------------------------------
         for block_name in BLOCK_ITEMS:

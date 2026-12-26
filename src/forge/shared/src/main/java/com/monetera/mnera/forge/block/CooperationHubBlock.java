@@ -131,7 +131,7 @@ public class CooperationHubBlock extends Block implements EntityBlock {
                 return;
             }
             VillageRecord existing = existingOpt.get();
-            if (!existing.isPartnered()) {
+            if (existing.inTransit() || !existing.isPartnered()) {
                 serverLevel.removeBlock(pos, false);
                 if (placer instanceof ServerPlayer sp) {
                     sp.displayClientMessage(

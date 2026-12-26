@@ -13,6 +13,7 @@ import com.monetera.mnera.core.GoodsCatalog;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MneraConfig;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -65,6 +66,124 @@ class MunicipalSettlementTest {
         return BasketSettlement.settle(port, player, request, bank, ledger, economy, new GoodsCatalog(),
                 1, 1, o -> slot -> slot.matchesItem(o.itemId()), o -> new BasketSettlement.Product("", 64),
                 () -> power.incrementAndGet() > 0);
+    }
+
+    private String cart(Map<String, Integer> sell, Map<String, Integer> buy) {
+        Map<String, Object> purchases = new LinkedHashMap<>(), deliveries = new LinkedHashMap<>();
+        long net = 0;
+        for (var order : port.getActiveOrders()) {
+            String id = order.orderId();
+            if (!sell.containsKey(id) && !buy.containsKey(id)) continue;
+            int n = sell.getOrDefault(id, buy.getOrDefault(id, 0));
+            (sell.containsKey(id) ? deliveries : purchases).put(id,
+                    Map.of("qty", n, "price", order.unitPrice(), "left", order.remainingQty()));
+            net += order.unitPrice() * (sell.containsKey(id) ? n : -n);
+        }
+        return JsonLite.toJson(Map.of("village", port.getVillageId().toString(), "buy", purchases,
+                "sell", deliveries, "net", net));
+    }
+
+    @Test
+    void oneSidedCartsShipOnlyAfterSettlementAndRejectTheSameReceiptTwice() {
+        port.setVillageBalance(0);
+        String checkout = cart(Map.of(), Map.of("out", 4));
+        assertEquals("bank", commit(checkout).status());
+        assertEquals(0, port.getStorage().countInOutbound(LOG));
+        assertTrue(bank.deposit(player, 24, 1, "test").success());
+        var purchase = commit(checkout);
+        assertTrue(purchase.purchased());
+        assertFalse(purchase.delivered());
+        assertEquals(-24, purchase.net());
+        assertEquals("changed", commit(checkout).status());
+        assertEquals(4, port.getStorage().countInOutbound(LOG));
+        port.getStorage().insertExternal(FOOD, 3, "");
+        assertEquals("village", commit(cart(Map.of("in", 3), Map.of())).status());
+        var delivery = commit(cart(Map.of("in", 2), Map.of()));
+        assertTrue(delivery.delivered());
+        assertFalse(delivery.purchased());
+        assertEquals(20, delivery.net());
+        assertEquals(20, bank.getActiveBalance(player));
+        assertEquals(4, port.getVillageBalance());
+        assertEquals(1, port.getStorage().countInInbound(FOOD));
+        assertEquals(2, power.get());
+    }
+
+    @Test
+    void multipleDeliveriesShareInventoryAndOneEnergyChargeWithNoWorkingCapital() {
+        port.setVillageBalance(0);
+        port.addOrder(new VillageTradeOrder("in2", OrderSide.VILLAGE_BUYS, FOOD, "in2",
+                "", 5, 0, 8L, 0, WEEK, false, false));
+        String checkout = cart(Map.of("in", 1, "in2", 1), Map.of("out", 3));
+        port.getStorage().insertExternal(FOOD, 1, "");
+        assertEquals("inbound", commit(checkout).status());
+        assertEquals(0, power.get());
+        assertEquals(1, port.getStorage().countInInbound(FOOD));
+        assertEquals(0, port.getStorage().countInOutbound(LOG));
+        port.getStorage().insertExternal(FOOD, 1, "");
+        var result = commit(checkout);
+        assertTrue(result.success());
+        assertTrue(result.purchased() && result.delivered());
+        assertEquals(0, result.net());
+        assertEquals(1, power.get());
+        assertEquals(0, bank.getActiveBalance(player));
+        assertEquals(0, port.getVillageBalance());
+        assertEquals(2, port.finance().held(FOOD));
+        assertEquals(0, port.getStorage().countInInbound(FOOD));
+        assertEquals(3, port.getStorage().countInOutbound(LOG));
+        assertEquals(36, port.getCumulativeTradeVolume());
+    }
+
+    @Test
+    void fullCartRechecksAllThirtyTwoQuotesEvenIfTheNetAmountIsUnchanged() {
+        port.setVillageBalance(0);
+        Map<String, Integer> deliveries = new LinkedHashMap<>(), purchases = new LinkedHashMap<>();
+        for (int i = 0; i < 16; i++) {
+            String sale = "contract_" + UUID.randomUUID(), purchase = "contract_" + UUID.randomUUID();
+            port.addOrder(new VillageTradeOrder(sale, OrderSide.VILLAGE_BUYS, FOOD, sale,
+                    "", 10, 0, 12L, 0, WEEK, false, false));
+            port.addOrder(new VillageTradeOrder(purchase, OrderSide.VILLAGE_SELLS, LOG, purchase,
+                    "", 10, 0, 12L, 0, WEEK, false, false));
+            deliveries.put(sale, 1);
+            purchases.put(purchase, 1);
+        }
+        port.getStorage().insertExternal(FOOD, 16, "");
+        String request = cart(deliveries, purchases);
+        assertTrue(request.length() <= 4096);
+        var changed = JsonLite.parseObject(request);
+        for (String side : new String[]{"buy", "sell"}) {
+            var quotes = JsonLite.asObject(changed.get(side));
+            JsonLite.asObject(quotes.values().iterator().next()).put("price", 13L);
+        }
+        assertEquals("changed", commit(JsonLite.toJson(changed)).status());
+        assertEquals(16, port.getStorage().countInInbound(FOOD));
+        assertEquals(0, port.getStorage().countInOutbound(LOG));
+        assertEquals(0, power.get());
+        assertTrue(commit(request).success());
+        assertEquals(0, port.getStorage().countInInbound(FOOD));
+        assertEquals(16, port.getStorage().countInOutbound(LOG));
+        assertEquals(384, port.getCumulativeTradeVolume());
+        assertEquals(1, power.get());
+        assertEquals("changed", commit(request).status());
+        assertEquals(1, power.get());
+    }
+
+    @Test
+    void multipleDeliveriesCannotRecoverTheSamePayrollTwice() {
+        port.setVillageBalance(100);
+        port.addOrder(new VillageTradeOrder("in2", OrderSide.VILLAGE_BUYS, FOOD, "in2",
+                "", 5, 0, 10L, 0, WEEK, false, false));
+        port.getStorage().insertExternal(FOOD, 2, PayrollDelivery.marker(farm.getVillageId()));
+        farm.finance().payroll(FOOD, 10);
+        String request = cart(Map.of("in", 1, "in2", 1), Map.of("out", 1));
+        assertEquals("payroll", commit(request).status());
+        assertEquals(10, farm.finance().recoverable(FOOD));
+        assertEquals(2, port.getStorage().countInInbound(FOOD));
+        assertEquals(0, power.get());
+        farm.finance().payroll(FOOD, 4);
+        assertTrue(commit(request).success());
+        assertEquals(0, farm.finance().recoverable(FOOD));
+        assertEquals(0, port.finance().commercialBalance());
+        assertEquals(1, power.get());
     }
 
     @Test

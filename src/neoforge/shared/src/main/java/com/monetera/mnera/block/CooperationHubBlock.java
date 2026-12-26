@@ -87,7 +87,7 @@ public final class CooperationHubBlock extends MneraBlockBase {
             if (existingOpt.isPresent()) {
                 VillageRecord v = existingOpt.get();
                 String curDim = MneraNative.dimensionId(serverLevel);
-                if (!v.isPartnered()) {
+                if (v.inTransit() || !v.isPartnered()) {
                     // Never allow placing a bound Hub item for an unpartnered/terminated village
                     serverLevel.removeBlock(pos, false);
                     if (placer instanceof Player p) {

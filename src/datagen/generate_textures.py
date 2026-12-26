@@ -9,11 +9,11 @@ Generates all original CC BY-SA 4.0 textures under assets/mnera/textures/:
       * mint_machine_{front,front_active,side,top,bottom}
       * atm_machine_{front,side,top,bottom}
       * cooperation_hub_{front,side,top,bottom}
-  - 6 Industrial GUI atlases (256x256):
+  - 6 Industrial GUI atlases:
       * gui/primitive_mint_machine.png (panel 176x166 + sprites at u=176..202)
       * gui/mint_machine.png           (panel 176x176 + sprites at u=176..210)
       * gui/atm_machine.png            (panel 220x214 + sprites at u=224..255)
-      * gui/cooperation_hub.png        (panel 248x222 + sprites at v=226..254)
+      * gui/cooperation_hub.png        (332x236 panel + sprites at v=248..287 in 512x512)
       * gui/comm_terminal.png          (panel 248x210 + sprites at v=216..248)
       * gui/mayor_negotiation.png      (panel 220x192 + sprites at v=196..240)
 
@@ -77,120 +77,30 @@ def vline(px, x: int, y0: int, y1: int, col):
 
 
 def draw_steel_casing(tone: str = "standard") -> Image.Image:
-    """Create a crisp 16x16 industrial steel machine block face."""
-    im = Image.new("RGBA", (16, 16), (0, 0, 0, 255))
+    """Sixteen-pixel chassis with a raised rim, corner fasteners and a recessed face."""
+    palettes = {
+        "standard": ("#344257", "#D9E6EF", "#8396AC", "#55677D", "#202D3B"),
+        "sleek": ("#344257", "#E4F1FA", "#9AABBC", "#65778B", "#202D3B"),
+        "dark": ("#2C394B", "#9AABBC", "#65778B", "#415066", "#16212E"),
+        "iron": ("#393B40", "#B8B5AC", "#858482", "#575A61", "#26282C"),
+    }
+    edge, light, panel, shade, recess = map(rgba, palettes[tone])
+    im = Image.new("RGBA", (16, 16), edge)
     px = im.load()
-    if tone == "dark":
-        c_out = rgba("#141920")
-        c_hi = rgba("#8E9FB4")
-        c_mid = rgba("#5D6E82")
-        c_base = rgba("#455365")
-        c_sh = rgba("#2A3442")
-        c_deep = rgba("#1C232D")
-        c_spec = rgba("#B4C6DA")
-    elif tone == "sleek":
-        # Brushed silver-steel for Industrial ATM
-        c_out = rgba("#171E26")
-        c_hi = rgba("#C4D4E4")
-        c_mid = rgba("#92A5B8")
-        c_base = rgba("#728599")
-        c_sh = rgba("#475666")
-        c_deep = rgba("#29333E")
-        c_spec = rgba("#E4EFFA")
-    else:
-        # Heavy industrial steel for Minting Machine
-        c_out = rgba("#161B23")
-        c_hi = rgba("#A9B9CC")
-        c_mid = rgba("#7B8B9E")
-        c_base = rgba("#5E6F83")
-        c_sh = rgba("#3A4656")
-        c_deep = rgba("#232B36")
-        c_spec = rgba("#CFE0F2")
-
-    fill_rect(px, 0, 0, 15, 15, c_out)
-    fill_rect(px, 1, 1, 14, 14, c_mid)
-    hline(px, 1, 14, 1, c_hi)
-    vline(px, 1, 1, 14, c_hi)
-    hline(px, 1, 14, 14, c_sh)
-    vline(px, 14, 1, 14, c_sh)
-    px[1, 1] = c_spec
-    px[14, 1] = c_mid
-    px[1, 14] = c_mid
-    px[14, 14] = c_deep
-
-    fill_rect(px, 2, 2, 13, 13, c_base)
-    hline(px, 2, 13, 2, c_sh)
-    vline(px, 2, 2, 13, c_sh)
-    hline(px, 2, 13, 13, c_hi)
-    vline(px, 13, 2, 13, c_hi)
-
-    for y in range(3, 13):
-        for x in range(3, 13):
-            if (x * 7 + y * 13) % 11 == 0:
-                px[x, y] = c_mid
-            elif (x * 5 + y * 3) % 13 == 0:
-                px[x, y] = c_sh
-
-    for bx, by in ((2, 2), (13, 2), (2, 13), (13, 13)):
-        px[bx, by] = c_deep
-    px[1, 2] = c_spec
-    px[2, 1] = c_spec
-    return im
-
-
-def draw_hub_masonry_frame() -> Image.Image:
-    """Create a 16x16 monumental reinforced-stone + gilded-bronze frame for Cooperation Hub."""
-    im = Image.new("RGBA", (16, 16), (0, 0, 0, 255))
-    px = im.load()
-
-    c_out = rgba("#1C1A18")
-    st_hi = rgba("#888D94")
-    st_mid = rgba("#656A72")
-    st_base = rgba("#4E535B")
-    st_sh = rgba("#353940")
-
-    au_sp = rgba("#FFF2A8")
-    au_hi = rgba("#F0C246")
-    au_mid = rgba("#C79124")
-    au_dk = rgba("#7E5410")
-
-    # Dark border & stone masonry body
-    fill_rect(px, 0, 0, 15, 15, c_out)
-    fill_rect(px, 1, 1, 14, 14, st_base)
-
-    # Subtle stone brick grain
-    for y in range(2, 14):
-        for x in range(2, 14):
-            if (x * 11 + y * 7) % 13 == 0:
-                px[x, y] = st_mid
-            elif (x * 3 + y * 5) % 11 == 0:
-                px[x, y] = st_sh
-
-    # Stone bevel border
-    hline(px, 1, 14, 1, st_hi)
-    vline(px, 1, 1, 14, st_hi)
-    hline(px, 1, 14, 14, st_sh)
-    vline(px, 14, 1, 14, st_sh)
-
-    # Ornate gilded-bronze horizontal moldings (top y=1..2 and bottom y=13..14)
-    hline(px, 2, 13, 1, au_hi)
-    hline(px, 2, 13, 2, au_mid)
-    hline(px, 2, 13, 13, au_mid)
-    hline(px, 2, 13, 14, au_dk)
-
-    # Gilded-bronze corner pilasters (left x=1..2 and right x=13..14)
-    vline(px, 1, 2, 13, au_hi)
-    vline(px, 2, 3, 12, au_mid)
-    vline(px, 13, 3, 12, au_mid)
-    vline(px, 14, 2, 13, au_dk)
-
-    # Corner gold studs
-    px[1, 1] = au_sp
-    px[2, 2] = au_sp
-    px[14, 1] = au_hi
-    px[13, 2] = au_hi
-    px[1, 14] = au_mid
-    px[14, 14] = au_dk
+    fill_rect(px, 1, 1, 14, 14, shade)
+    hline(px, 2, 13, 1, light)
+    vline(px, 1, 2, 13, light)
+    hline(px, 2, 13, 14, panel)
+    vline(px, 14, 2, 13, panel)
+    fill_rect(px, 2, 2, 13, 13, recess)
+    fill_rect(px, 3, 3, 12, 12, panel)
+    for y in (5, 9, 12):
+        hline(px, 3, 12, y, shade)
+    for x, y in ((1, 1), (13, 1), (1, 13), (13, 13)):
+        px[x, y] = light
+        px[x + 1, y] = panel
+        px[x, y + 1] = shade
+        px[x + 1, y + 1] = edge
     return im
 
 
@@ -814,9 +724,6 @@ def draw_primitive_stone_casing() -> Image.Image:
     st_md = rgba("#6E6860")
     st_dk = rgba("#544F49")
     mortar = rgba("#383430")
-    ir_hi = rgba("#70757D")
-    ir_md = rgba("#474B52")
-    ir_dk = rgba("#26282C")
 
     # Outer mortar frame & warm stone brick base
     fill_rect(px, 0, 0, 15, 15, c_out)
@@ -845,14 +752,12 @@ def draw_primitive_stone_casing() -> Image.Image:
                 elif (x * 5 + y * 3) % 7 == 0:
                     px[x, y] = st_dk
 
-    # Dark wrought-iron corner reinforcement brackets & rivets
-    for bx, by in ((1, 1), (13, 1), (1, 13), (13, 13)):
-        fill_rect(px, bx, by, bx + 1, by + 1, ir_md)
-        px[bx, by] = ir_hi if (bx == 1 and by == 1) else ir_dk
-    px[2, 1] = ir_hi
-    px[1, 2] = ir_hi
-    px[14, 13] = ir_dk
-    px[13, 14] = ir_dk
+    # Riveted iron bindings on the hand-fired machine surround the masonry.
+    frame = draw_steel_casing("iron")
+    for y in range(16):
+        for x in range(16):
+            if min(x, y, 15 - x, 15 - y) < 2:
+                px[x, y] = frame.getpixel((x, y))
     return im
 
 
@@ -1273,141 +1178,87 @@ def make_atm_bottom() -> Image.Image:
 
 # --- 3.3 Village Cooperation Hub ---
 
-def make_hub_front() -> Image.Image:
-    """Monumental gilded-bronze & stone municipal trade shrine with golden village bell-crest."""
-    im = draw_hub_masonry_frame()
-    px = im.load()
+# Steel insets, brass fittings and a pair of amber/blue freight indicators.
+HUB_INSET = {
+    k: rgba(c) for k, c in {
+        "_": "#101822", "-": "#202D3B", "s": "#344257", "m": "#65778B",
+        "l": "#9AABBC", "h": "#D9E6EF", "w": "#E7F5FF",
+        "o": "#7A4221", "b": "#BD712E", "g": "#EDAE51", "y": "#FFDE7C", "a": "#FFF3C5",
+        "c": "#73EBFF", "t": "#2CA8BB", "f": "#176077",
+    }.items()
+}
 
-    bg_dp = rgba("#152238")  # deep royal-navy recessed shrine arch
-    bg_md = rgba("#1E3354")
-    au_sp = rgba("#FFF8C4")
-    au_hi = rgba("#FFE05C")
-    au_md = rgba("#E0A21E")
-    au_dk = rgba("#8C560A")
-    em_cy = rgba("#47EBFF")
 
-    # Recessed arched municipal trade shrine niche (x=4..11, y=3..11)
-    fill_rect(px, 4, 3, 11, 11, bg_dp)
-    fill_rect(px, 5, 4, 10, 10, bg_md)
-    # Arch top bezel
-    px[4, 3] = rgba("#353940")
-    px[11, 3] = rgba("#353940")
-
-    # Golden Village Bell / Trade Crest centered inside niche!
-    bell = [
-        (7, 4, au_sp), (8, 4, au_hi),
-        (6, 5, au_sp), (7, 5, au_hi), (8, 5, au_hi), (9, 5, au_md),
-        (6, 6, au_hi), (7, 6, au_sp), (8, 6, au_hi), (9, 6, au_md),
-        (6, 7, au_hi), (7, 7, au_hi), (8, 7, au_md), (9, 7, au_dk),
-        (5, 8, au_sp), (6, 8, au_hi), (7, 8, au_hi), (8, 8, au_md), (9, 8, au_md), (10, 8, au_dk),
-        (5, 9, au_md), (6, 9, au_dk), (7, 9, au_dk), (8, 9, au_dk), (9, 9, au_dk), (10, 9, au_dk),
-        (7, 10, au_sp), (8, 10, au_hi),  # bell clapper / medallion
-    ]
-    for x, y, col in bell:
-        px[x, y] = col
-
-    # Glowing azure trade-link jewel on plinth below bell (y=12)
-    hline(px, 4, 11, 12, rgba("#252B34"))
-    px[7, 12] = em_cy
-    px[8, 12] = em_cy
-    px[6, 12] = rgba("#1F78A8")
-    px[9, 12] = rgba("#1F78A8")
+def hub_face(rows: list[str], tone: str = "standard") -> Image.Image:
+    """Fit a hand-pixelled 10 by 10 insert into the steel body at native resolution."""
+    assert len(rows) == 10 and all(len(row) == 10 for row in rows)
+    im = draw_steel_casing(tone)
+    im.paste(render_grid(rows, HUB_INSET), (3, 3))
     return im
+
+
+def make_hub_front() -> Image.Image:
+    """A suspended village bell, its strike plate and the two freight lights."""
+    return hub_face([
+        "mhhllllllm",
+        "-s__bb__s-",
+        "-__ayyg__-",
+        "-_ayyygb_-",
+        "-_yayggb_-",
+        "-_yyggbo_-",
+        "_ayyygggb_",
+        "_gbbbbbbo_",
+        "____yg____",
+        "ygssmmssct",
+    ])
 
 
 def make_hub_side() -> Image.Image:
-    """Dual symmetric Inbound (blue arrow) & Outbound (orange arrow) industrial logistics ports."""
-    im = draw_hub_masonry_frame()
-    px = im.load()
-
-    c_dk = rgba("#161B22")
-    c_in = rgba("#202833")
-    bl_hi = rgba("#A8EEFF")
-    bl_md = rgba("#2FA0F5")
-    bl_dk = rgba("#155394")
-    or_hi = rgba("#FFE488")
-    or_md = rgba("#F58C1F")
-    or_dk = rgba("#9E480A")
-
-    # Left Port: Inbound Delivery Chute (x=3..7, interior x=4..6, y=4..11) — Blue Inward/Down Arrow
-    fill_rect(px, 3, 4, 7, 11, c_dk)
-    fill_rect(px, 4, 5, 6, 10, c_in)
-    hline(px, 3, 7, 4, bl_dk)
-    px[5, 5] = bl_hi
-    px[5, 6] = bl_hi
-    px[5, 7] = bl_md
-    px[4, 8] = bl_md
-    px[5, 8] = bl_hi
-    px[6, 8] = bl_md
-    px[5, 9] = bl_md
-    px[4, 10] = bl_dk
-    px[6, 10] = bl_dk
-
-    # Right Port: Outbound Purchase Chute (x=8..12, interior x=9..11, y=4..11) — Orange Outward/Up Arrow
-    fill_rect(px, 8, 4, 12, 11, c_dk)
-    fill_rect(px, 9, 5, 11, 10, c_in)
-    hline(px, 8, 12, 4, or_dk)
-    px[10, 5] = or_hi
-    px[9, 6] = or_md
-    px[10, 6] = or_hi
-    px[11, 6] = or_md
-    px[10, 7] = or_hi
-    px[10, 8] = or_md
-    px[10, 9] = or_md
-    px[9, 10] = or_dk
-    px[11, 10] = or_dk
-    return im
+    """Opposing arrows for goods delivered to and collected from the hub."""
+    return hub_face([
+        "llllllmmmm",
+        "-_______s-",
+        "-__g____s-",
+        "-_ayggggb-",
+        "-__b_____-",
+        "-_____t__-",
+        "-ftttttc_-",
+        "-_____t__-",
+        "-s_______-",
+        "mlllmmmmms",
+    ])
 
 
 def make_hub_top() -> Image.Image:
-    """Monumental gilded-bronze finial cap with luminous center municipal seal."""
-    im = draw_hub_masonry_frame()
-    px = im.load()
-
-    au_sp = rgba("#FFF8C4")
-    au_hi = rgba("#F2C446")
-    au_md = rgba("#C48A1C")
-    au_dk = rgba("#784C0C")
-    cy_hi = rgba("#A8FCFF")
-    cy_md = rgba("#26C6E8")
-    navy = rgba("#192B47")
-
-    # Stepped gilded bronze square canopy (x=3..12, y=3..12)
-    fill_rect(px, 3, 3, 12, 12, au_md)
-    hline(px, 3, 12, 3, au_hi)
-    vline(px, 3, 3, 12, au_hi)
-    hline(px, 3, 12, 12, au_dk)
-    vline(px, 12, 3, 12, au_dk)
-
-    # Inner recessed navy compass plate (x=5..10, y=5..10)
-    fill_rect(px, 5, 5, 10, 10, navy)
-    # Golden finial cross & luminous center trade jewel
-    for x in (7, 8):
-        px[x, 5] = au_hi
-        px[x, 10] = au_md
-    for y in (7, 8):
-        px[5, y] = au_hi
-        px[10, y] = au_md
-    fill_rect(px, 6, 6, 9, 9, au_hi)
-    px[6, 6] = au_sp
-    px[9, 9] = au_dk
-    px[7, 7] = cy_hi
-    px[8, 7] = cy_md
-    px[7, 8] = cy_md
-    px[8, 8] = rgba("#14789E")
-    return im
+    """A brass-rimmed coin recessed into the maintenance hatch."""
+    return hub_face([
+        "hlllllllhl",
+        "lmssssssml",
+        "ls_ayyg_sm",
+        "lsaybbgbsm",
+        "lsygobgbsm",
+        "lsygobgbsm",
+        "msggbbgosm",
+        "ms_bgbo_sm",
+        "mlssssssmm",
+        "lmllmmmmls",
+    ])
 
 
 def make_hub_bottom() -> Image.Image:
-    im = draw_hub_masonry_frame()
-    px = im.load()
-    c_dk = rgba("#22262C")
-    c_md = rgba("#3D434C")
-    fill_rect(px, 4, 4, 11, 11, c_dk)
-    fill_rect(px, 5, 5, 10, 10, c_md)
-    hline(px, 5, 10, 7, c_dk)
-    vline(px, 7, 5, 10, c_dk)
-    return im
+    """Reinforced baseplate with two service vents and a protected cable socket."""
+    return hub_face([
+        "lmmmmmmmml",
+        "m________m",
+        "s-hllllm-s",
+        "s-s----s-s",
+        "s-s-yg-s-s",
+        "s-s-bo-s-s",
+        "s-s----s-s",
+        "s-mmmmms-s",
+        "s________s",
+        "msmssssmsm",
+    ], "dark")
 
 
 # =============================================================================
@@ -2221,82 +2072,6 @@ def make_gui_atm_machine() -> Image.Image:
     return im
 
 
-def _draw_hub_bronze_panel_frame(px, w: int, h: int, split_y: int = 149):
-    """Draw a bespoke 'Gilded Bronze & Deep Ledger' architectural municipal panel at (0, 0, w, h)."""
-    c_out = rgba("#1E160E")       # deep espresso-bronze contour
-    c_hi = rgba("#F5EAD4")        # warm sunlit parchment bevel
-    c_hi2 = rgba("#E6D8BE")       # inner warm limestone highlight
-    c_bg = rgba("#CFC4B0")        # warm architectural limestone body
-    c_bg2 = rgba("#C8BCA6")       # subtle stone-grain rhythm
-    c_bg3 = rgba("#D4CAB6")       # subtle mineral speckle
-    c_sh = rgba("#5E4B33")        # deep antique bronze shadow
-    c_sh2 = rgba("#826B4D")       # mid antique bronze bevel
-
-    au_sp = rgba("#FFF2A8")       # specular gold highlight
-    au_hi = rgba("#F2C446")       # burnished gold top
-    au_md = rgba("#C48D22")       # antique gold mid
-    au_dk = rgba("#7A5210")       # deep bronze shade
-
-    # Outer contour with 1px transparent rounded corners
-    fill_rect(px, 0, 0, w - 1, h - 1, c_out)
-    for cx, cy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
-        px[cx, cy] = (0, 0, 0, 0)
-
-    # Limestone body & dual-step chamfer bevel
-    fill_rect(px, 1, 1, w - 2, h - 2, c_bg)
-    hline(px, 1, w - 3, 1, c_hi)
-    hline(px, 2, w - 4, 2, c_hi2)
-    vline(px, 1, 1, h - 3, c_hi)
-    vline(px, 2, 2, h - 4, c_hi2)
-    hline(px, 2, w - 2, h - 2, c_sh)
-    hline(px, 3, w - 3, h - 3, c_sh2)
-    vline(px, w - 2, 2, h - 2, c_sh)
-    vline(px, w - 3, 3, h - 3, c_sh2)
-
-    # Subtle architectural limestone grain
-    for y in range(4, h - 4):
-        if y % 2 == 0:
-            hline(px, 3, w - 4, y, c_bg2)
-        for x in range(4, w - 4):
-            if (x * 13 + y * 7) % 29 == 0:
-                px[x, y] = c_bg3
-
-    # Burnished gold top molding (y=2..3, x=7..w-8) & bottom molding (y=h-5..h-4, x=7..w-8)
-    hline(px, 7, w - 8, 2, au_hi)
-    hline(px, 7, w - 8, 3, au_md)
-    hline(px, 7, w - 8, h - 5, au_hi)
-    hline(px, 7, w - 8, h - 4, au_dk)
-
-    # Riveted gilded-bronze corner plates (strictly outside x=7..w-8 and clear of tab/slots)
-    corners = (
-        (1, 1, 1, 1),
-        (w - 2, 1, -1, 1),
-        (1, h - 2, 1, -1),
-        (w - 2, h - 2, -1, -1),
-    )
-    for cx, cy, dx, dy in corners:
-        # L-shaped bronze corner armor arms (length 6 along edge, thickness 2)
-        for step in range(6):
-            # Horizontal arm
-            px[cx + dx * step, cy] = au_hi if (dy > 0 and step < 5) else au_md
-            px[cx + dx * step, cy + dy] = au_md if dy > 0 else au_dk
-            # Vertical arm
-            px[cx, cy + dy * step] = au_hi if (dx > 0 and step < 5) else au_md
-            px[cx + dx, cy + dy * step] = au_md if dx > 0 else au_dk
-        # Inner corner bevel plate (2x2) + crisp brass rivet stud
-        px[cx + dx * 2, cy + dy * 2] = au_dk
-        px[cx + dx * 3, cy + dy * 2] = au_md
-        px[cx + dx * 2, cy + dy * 3] = au_md
-        px[cx + dx * 3, cy + dy * 3] = au_sp if (dx > 0 and dy > 0) else au_hi
-        px[cx + dx, cy + dy] = au_sp if (dx > 0 and dy > 0) else au_hi
-
-    # Subtle bronze architectural side clasps aligned with viewport/inventory split
-    for sx in (3, w - 5):
-        fill_rect(px, sx, split_y, sx + 1, split_y + 3, au_md)
-        px[sx, split_y] = au_hi
-        px[sx + 1, split_y + 3] = au_dk
-
-
 def _draw_pda_tactical_frame(px, w: int, h: int):
     """Draw a sleek 'Deep-Space Cyan/Teal Tactical Handheld PDA' chassis at (0, 0, w, h)."""
     c_out = rgba("#090D13")       # void-black outer shell contour
@@ -2341,11 +2116,11 @@ def _draw_pda_tactical_frame(px, w: int, h: int):
     hline(px, 6, w - 7, h - 9, c_rim_lt)
     vline(px, w - 7, 20, h - 9, c_rim_lt)
 
-    # Rugged amber-gold armored corner bumpers with crisp bevel & dark rubberized seam
-    amb_sp = rgba("#FFE680")
-    amb_hi = rgba("#F2B632")
-    amb_md = rgba("#C77E14")
-    amb_dk = rgba("#784407")
+    # Steel corner guards and a dark rubber seam
+    guard_sp = rgba("#E7F5FF")
+    guard_hi = rgba("#BACCDB")
+    guard_md = rgba("#8396AC")
+    guard_dk = rgba("#55677D")
     seam = rgba("#0D131B")
     bumper_corners = (
         (1, 1, 1, 1),
@@ -2356,15 +2131,15 @@ def _draw_pda_tactical_frame(px, w: int, h: int):
     for cx, cy, dx, dy in bumper_corners:
         # Horizontal & vertical armored bumper arms (8px long, 3px thick)
         for s in range(8):
-            px[cx + dx * s, cy] = amb_hi if dy > 0 else amb_dk
-            px[cx + dx * s, cy + dy] = amb_md
-            px[cx + dx * s, cy + dy * 2] = amb_dk if dy > 0 else amb_md
-            px[cx, cy + dy * s] = amb_hi if dx > 0 else amb_dk
-            px[cx + dx, cy + dy * s] = amb_md
-            px[cx + dx * 2, cy + dy * s] = amb_dk if dx > 0 else amb_md
+            px[cx + dx * s, cy] = guard_hi if dy > 0 else guard_dk
+            px[cx + dx * s, cy + dy] = guard_md
+            px[cx + dx * s, cy + dy * 2] = guard_dk if dy > 0 else guard_md
+            px[cx, cy + dy * s] = guard_hi if dx > 0 else guard_dk
+            px[cx + dx, cy + dy * s] = guard_md
+            px[cx + dx * 2, cy + dy * s] = guard_dk if dx > 0 else guard_md
         # Specular corner knuckle & dark mounting seam
-        px[cx, cy] = amb_sp if (dx > 0 and dy > 0) else amb_hi
-        px[cx + dx, cy + dy] = amb_hi if (dx > 0 and dy > 0) else amb_md
+        px[cx, cy] = guard_sp if (dx > 0 and dy > 0) else guard_hi
+        px[cx + dx, cy + dy] = guard_hi if (dx > 0 and dy > 0) else guard_md
         px[cx + dx * 8, cy] = seam
         px[cx + dx * 8, cy + dy] = seam
         px[cx + dx * 8, cy + dy * 2] = seam
@@ -2405,36 +2180,6 @@ def _draw_framed_lcd(px, x0: int, y0: int, w: int, h: int, bg_hex: str, scan_hex
     px[x0, y1] = rgba(rim_mid)
     for y in range(y0 + 2, y1 - 1, 2):
         hline(px, x0 + 1, x1 - 1, y, rgba(scan_hex))
-
-
-def _draw_hub_slot(px, item_x: int, item_y: int, style: str = "neutral"):
-    """Draw a refined 18x18 recessed slot tailored to the Gilded Bronze Cooperation Hub palette."""
-    x0, y0, x1, y1 = item_x - 1, item_y - 1, item_x + 16, item_y + 16
-    accent = None
-    if style == "gold":
-        c_bg, c_dk, c_lt, c_mid = rgba("#9E9172"), rgba("#593F10"), rgba("#FFF3C8"), rgba("#C9B47E")
-        accent = rgba("#F2C242")
-    elif style == "bronze":
-        c_bg, c_dk, c_lt, c_mid = rgba("#89857E"), rgba("#3E362B"), rgba("#F0E6D2"), rgba("#B8AE9C")
-        accent = rgba("#C49448")
-    elif style == "inbound":
-        c_bg, c_dk, c_lt, c_mid = rgba("#788FA6"), rgba("#1E3854"), rgba("#DDF0FF"), rgba("#9DBCD6")
-        accent = rgba("#38B2FF")
-    elif style == "outbound":
-        c_bg, c_dk, c_lt, c_mid = rgba("#9C8C75"), rgba("#573814"), rgba("#FFF0D8"), rgba("#CFB999")
-        accent = rgba("#FF9E26")
-    else:
-        c_bg, c_dk, c_lt, c_mid = rgba("#8F8D88"), rgba("#423B31"), rgba("#F5ECDA"), rgba("#BEB5A4")
-
-    fill_rect(px, x0, y0, x1, y1, c_bg)
-    hline(px, x0, x1 - 1, y0, c_dk)
-    vline(px, x0, y0, y1 - 1, c_dk)
-    hline(px, x0 + 1, x1, y1, c_lt)
-    vline(px, x1, y0 + 1, y1, c_lt)
-    px[x1, y0] = c_mid
-    px[x0, y1] = c_mid
-    if accent is not None:
-        hline(px, x0 + 1, x1 - 1, y0 + 1, accent)
 
 
 def _draw_pixel_sprite(px, x0: int, y0: int, grid: list[str], pal: dict[str, tuple[int, int, int, int]]):
@@ -2724,44 +2469,32 @@ def _draw_biome_badge_10x10(px, x0: int, y0: int, biome: str):
     _draw_pixel_sprite(px, x0, y0, grid, pal)
 
 
-def _draw_order_tag_8x8(px, x0: int, y0: int, kind: str):
-    """Draw crisp 8x8 mini order tag icons (biome specialty star, seasonal spark)."""
-    if kind == "biome":
-        grid = [
-            "...oo...",
-            "..oGGo..",
-            ".oGEEGo.",
-            "oGEWWEGo",
-            "oGEWWEGo",
-            ".oGEEGo.",
-            "..oGGo..",
-            "...oo...",
-        ]
-        pal = {
-            "o": rgba("#16291D"),
-            "G": rgba("#FFD447"),
-            "E": rgba("#36EB7C"),
-            "W": rgba("#E8FFF2"),
-        }
-    else:  # season
-        grid = [
-            "...oo...",
-            "..oAAo..",
-            ".oAWWAo.",
-            "oAWWWCCo",
-            "oAAWWCCo",
-            ".oACCDo.",
-            "..oCCo..",
-            "...oo...",
-        ]
-        pal = {
-            "o": rgba("#15202E"),
-            "A": rgba("#FFBE3B"),
-            "C": rgba("#42EAFF"),
-            "D": rgba("#1D9ED4"),
-            "W": rgba("#FFFCE8"),
-        }
-    _draw_pixel_sprite(px, x0, y0, grid, pal)
+# Each trade label has a distinct silhouette. The four seasons are shared by both screens.
+ORDER_BADGES = {
+    "local": ["..gggg..", ".gyyyyg.", ".gywgyb.", ".gyyygb.", "..ggbb..", "..tttt..", ".tctttt.", ".tt..tt."],
+    "shortage": ["...ww...", "..wyyw..", "..gddg..", ".ygddgy.", ".ggddgg.", "oggboogo", "oggaaggo", "oooooooo"],
+    "harvest": ["......yy", "...y.gyg", "...yg.g.", "..y.gy..", "..yyg.gb", "...gbyb.", "..gt....", ".gt....."],
+    "demand": [".hwwwwh.", "..gyyg..", "..lbbl..", "...ll...", "...yl...", "..lygl..", "..gggg..", ".hwwwwh."],
+    "spring": ["..pp.pp.", "..wpwp..", ".ppayyyp", "..pwyp..", "..pp.pt.", "tt..tct.", ".ctttt..", "...t...."],
+    "summer": ["...y....", ".g...yg.", "..gyyg..", "ygyaayg.", ".gyaaygy", "..gyyg..", ".gy...g.", "....y..."],
+    "autumn": ["...o....", "..oyo...", ".gogo.g.", "oggyogg.", ".ogygo..", ".oobggo.", "...gb...", "..b....."],
+    "winter": ["...c....", ".chc.hc.", "..hwhh..", "cchwwhcc", "..hwwh..", ".chwchc.", "...c....", "...h...."],
+}
+BADGE_PALETTE = {key: rgba(value) for key, value in {
+    "w": "#F0FAFF", "a": "#FFFBBA", "g": "#FFB13C", "y": "#FFDF69",
+    "t": "#1DA979", "l": "#7AA8CC", "h": "#CEF6FF", "c": "#51E4EF",
+    "o": "#FF7042", "b": "#BF5A25", "p": "#FF87BA", "d": "#642B28",
+}.items()}
+
+
+def _order_rects(v: int):
+    return [("badge_" + name, 160 + i * 10, v, 8, 8) for i, name in enumerate(ORDER_BADGES)]
+
+
+def _draw_order_badges(px, v: int):
+    for i, grid in enumerate(ORDER_BADGES.values()):
+        assert len(grid) == 8 and all(len(row) == 8 for row in grid)
+        _draw_pixel_sprite(px, 160 + i * 10, v, grid, BADGE_PALETTE)
 
 
 def _draw_cpi_arrow_10x10(px, x0: int, y0: int, kind: str):
@@ -2937,7 +2670,7 @@ def _draw_village_pin_12x12(px, x0: int, y0: int):
 
 
 def make_gui_cooperation_hub() -> Image.Image:
-    """512x512 GUI atlas for Village Cooperation Hub (panel 332x236) — Gilded Bronze & Deep Ledger."""
+    """512x512 GUI atlas for Village Cooperation Hub (panel 332x236)."""
     PW, PH = 332, 236
     panel_rects = [
         ("tab_rail", 8, 4, 316, 16),
@@ -2955,7 +2688,6 @@ def make_gui_cooperation_hub() -> Image.Image:
 
     sv = 248
     bv = 266
-    tv = 268
     sprite_rects = [
         ("panel_body", 0, 0, PW, PH),
         ("slot_neutral", 0, sv, 18, 18),
@@ -2980,82 +2712,40 @@ def make_gui_cooperation_hub() -> Image.Image:
         ("biome_snowy", 48, bv, 10, 10),
         ("biome_jungle", 60, bv, 10, 10),
         ("biome_swamp", 72, bv, 10, 10),
-        ("tag_biome", 86, tv, 8, 8),
-        ("tag_season", 96, tv, 8, 8),
+        *_order_rects(280),
     ]
     _verify_rects(sprite_rects, 512, 512, margin=0)
 
     im = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
     px = im.load()
-    _draw_hub_bronze_panel_frame(px, PW, PH, split_y=149)
+    _draw_mhera_panel_frame(px, PW, PH)
+    # HubLayout tiles only the plain spans of these panels when the viewport grows.
+    _draw_mhera_recessed_well(px, 8, 4, 316, 16)
+    _draw_mhera_lcd(px, 8, 21, 316, 25)
+    _draw_mhera_lcd(px, 8, 48, 316, 101)
+    _draw_mhera_lcd(px, 183, 176, 140, 53)
+    for y, left, right in ((150, 7, 323), (208, 10, 169)):
+        hline(px, left, right, y, rgba("#65778B"))
+        hline(px, left, right, y + 1, rgba("#D9E6EF"))
+    for x, top, bottom in ((177, 153, 228), (206, 156, 171)):
+        vline(px, x, top, bottom, rgba("#65778B"))
+        vline(px, x + 1, top, bottom, rgba("#D9E6EF"))
 
-    # Recessed Header Tab Rail (8, 4, 316, 16) -> 4 wide beveled tabs
-    _draw_framed_lcd(px, 8, 4, 316, 16, "#1B2534", "#202C3D", "#3B2F1E", "#F2E7CF", "#9E8D70")
-    hline(px, 9, 322, 5, rgba("#121924"))
-    for sep_x in (87, 166, 245):
-        vline(px, sep_x, 5, 18, rgba("#33291B"))
-
-    # Top Village Status Banner LCD (8, 21, 316, 25) — Deep Royal-Navy Ledger Header
-    _draw_framed_lcd(px, 8, 21, 316, 25, "#101B2B", "#142236", "#292014", "#EFE1C4", "#9E8D70")
-    hline(px, 11, 322, 22, rgba("#1E3452"))
-    vline(px, 9, 22, 44, rgba("#F2C244"))
-    px[9, 22] = rgba("#FFF2A8")
-    px[9, 44] = rgba("#AD7916")
-    vline(px, 10, 22, 44, rgba("#0B121D"))
-
-    # Subtle bronze accent rail between Banner and Viewport (y=46..47)
-    hline(px, 9, 322, 46, rgba("#D9A834"))
-    hline(px, 9, 322, 47, rgba("#7D5714"))
-
-    # Main Multi-Tab Content Viewport (8, 48, 316, 101) — Deep Slate-Navy Ledger Surface
-    _draw_framed_lcd(px, 8, 48, 316, 101, "#111924", "#151F2D", "#261E14", "#EBDCB8", "#9A896B")
-    hline(px, 9, 322, 49, rgba("#0C121B"))
-
-    # Architectural gilded-bronze divider groove between Viewport & Inventory/Utility row (y=150..151)
-    hline(px, 7, 323, 150, rgba("#8F6E30"))
-    hline(px, 7, 323, 151, rgba("#F0E4CA"))
-
-    # Player Inventory (10 + col*18, y=154/172/190) & Hotbar (y=212) — exact menu coordinates!
-    for row in range(3):
+    for y in (154, 172, 190, 212):
         for col in range(9):
-            _draw_hub_slot(px, 10 + col * 18, 154 + row * 18, style="neutral")
-    # Subtle bronze separator groove between inventory & hotbar (y=208..209)
-    hline(px, 10, 169, 208, rgba("#9C8E78"))
-    hline(px, 10, 169, 209, rgba("#EDE2CC"))
-    for col in range(9):
-        _draw_hub_slot(px, 10 + col * 18, 212, style="neutral")
+            _draw_mhera_slot(px, 10 + col * 18, y)
+    _draw_mhera_slot(px, 185, 156, rgba("#FFDC78"))
+    _draw_watermark(px, 185, 156, WM_COIN, rgba("#A39B78"), rgba("#524D40"))
+    for x in (213, 233):
+        _draw_mhera_slot(px, x, 156, rgba("#6BD5EA"))
+        _draw_watermark(px, x, 156, WM_UPGRADE, rgba("#8997A6"), rgba("#4B5868"))
 
-    # Vertical Divider & Right Utility Column (Cash Slot + 2 Upgrade Slots + Spacious Status LCD)
-    vline(px, 177, 153, 228, rgba("#7D694D"))
-    vline(px, 178, 153, 228, rgba("#F2E8D2"))
-    px[177, 153] = rgba("#C9962C")
-    px[177, 228] = rgba("#C9962C")
-
-    # Gilded Cash Slot (185, 156)
-    _draw_hub_slot(px, 185, 156, style="gold")
-    _draw_watermark(px, 185, 156, WM_COIN, rgba("#8A7A56"), rgba("#6E5F3E"))
-
-    # Subtle bronze separator between Cash & Upgrades
-    vline(px, 206, 156, 171, rgba("#9C8E78"))
-    vline(px, 207, 156, 171, rgba("#F2E8D2"))
-
-    # Brushed Bronze Upgrade Slots 0 & 1 (213, 156 & 233, 156)
-    _draw_hub_slot(px, 213, 156, style="bronze")
-    _draw_watermark(px, 213, 156, WM_UPGRADE, rgba("#756F66"), rgba("#5C564E"))
-    _draw_hub_slot(px, 233, 156, style="bronze")
-    _draw_watermark(px, 233, 156, WM_UPGRADE, rgba("#756F66"), rgba("#5C564E"))
-
-    # Right Status Summary LCD (183, 176, 140, 53) with gilded top accent hairline
-    _draw_framed_lcd(px, 183, 176, 140, 53, "#101924", "#14202F", "#261E14", "#EBDCB8", "#9A896B")
-    hline(px, 184, 321, 177, rgba("#E8B838"))
-    px[184, 177] = rgba("#FFF2A8")
-    px[321, 177] = rgba("#AD7916")
-    hline(px, 184, 321, 178, rgba("#0B111A"))
-
-    # --- Sprite Atlas Strip (v = 248..276) ---
-    _draw_hub_slot(px, 1, sv + 1, style="neutral")
-    _draw_hub_slot(px, 21, sv + 1, style="inbound")
-    _draw_hub_slot(px, 41, sv + 1, style="outbound")
+    # Warehouse slots retain the inbound and outbound colors used by the status display.
+    _draw_mhera_slot(px, 1, sv + 1)
+    _draw_mhera_slot(px, 21, sv + 1, rgba("#55CAFF"))
+    _draw_mhera_slot(px, 41, sv + 1, rgba("#FFB951"))
+    hline(px, 21, 36, sv + 1, rgba("#55CAFF"))
+    hline(px, 41, 56, sv + 1, rgba("#FFB951"))
 
     _draw_season_badge_12x12(px, 62, sv, "spring")
     _draw_season_badge_12x12(px, 76, sv, "summer")
@@ -3076,8 +2766,7 @@ def make_gui_cooperation_hub() -> Image.Image:
     for idx, biome_id in enumerate(("plains", "desert", "savanna", "taiga", "snowy", "jungle", "swamp")):
         _draw_biome_badge_10x10(px, idx * 12, bv, biome_id)
 
-    _draw_order_tag_8x8(px, 86, tv, "biome")
-    _draw_order_tag_8x8(px, 96, tv, "season")
+    _draw_order_badges(px, 280)
     return im
 
 
@@ -3110,8 +2799,7 @@ def make_gui_comm_terminal() -> Image.Image:
         ("biome_snowy", 112, 236, 10, 10),
         ("biome_jungle", 124, 236, 10, 10),
         ("biome_swamp", 136, 236, 10, 10),
-        ("tag_biome", 150, 238, 8, 8),
-        ("tag_season", 160, 238, 8, 8),
+        *_order_rects(248),
     ]
     _verify_rects(sprite_rects, 256, 256, margin=0)
 
@@ -3218,10 +2906,39 @@ def make_gui_comm_terminal() -> Image.Image:
     for idx, biome_id in enumerate(("plains", "desert", "savanna", "taiga", "snowy", "jungle", "swamp")):
         _draw_biome_badge_10x10(px, 64 + idx * 12, 236, biome_id)
 
-    # 8) Mini Order Tag Icons (8x8 at v=238: u=150 Biome Specialty, u=160 Seasonal)
-    _draw_order_tag_8x8(px, 150, 238, "biome")
-    _draw_order_tag_8x8(px, 160, 238, "season")
+    # 8) Trade badges (8x8, same horizontal strip as the hub)
+    _draw_order_badges(px, 248)
     return im
+
+
+def make_relocation_beacon() -> Image.Image:
+    """Steel transit case, paired chevrons and an amber compass lens on a 16 px atlas."""
+    return render_grid([
+        "wiilliiiiiiillii", "immmmmmmmmmmmmmi", "kddddddddddddddk",
+        "byggbbyyggbbyygg", "yggbbyyggbbyyggb", "kkddkkddkkddkkdd",
+        "immmmmmmmiogyygo", "mkckkkckkmgywwyg", "mkkckkkckmywwhhy",
+        "mkkckkkckmywhhhy", "mkckkkckkmgyhhyg", "kddddddddkogyygo",
+        "gbiimmmggmmmmiik", "ybimmgwwwwgmmmik", "gbimmmyhhymmimik", "obkiiiiggyiiiikk",
+    ], {k: rgba(value) for k,value in {
+        "w":"#fffce4", "i":"#cbdae7", "l":"#9baebc", "m":"#5e7187", "d":"#314055",
+        "k":"#152030", "o":"#c46021", "g":"#f69e21", "y":"#ffe56b", "h":"#fff6c0",
+        "b":"#5a361f", "c":"#58f6eb",
+    }.items()})
+
+
+def make_survey_post() -> Image.Image:
+    """16-pixel strip atlas shared by the feet, operating panel, glass lens and steel rails."""
+    return render_grid([
+        "liiiiillliiiiiil", "immmmmmmmmmmmmmi", "kddddddddddddddk",
+        "ygkkyygkkyygkkyg", "gkkyygkkyygkkyyg", "kkbbkkbbkkbbkkbb",
+        "liiiiilllmkkkkkk", "imkcckmmimkkkkkk", "imkttkmmimkkkkkk", "kddddddkimkkkkkk",
+        "tccccctttttttttt", "cwhhhctttttttttt", "chwwhctttttttttt",
+        "chhhcctttttttttt", "tccccttttttttttt", "tttttttttttttttt",
+    ], {k: rgba(value) for k,value in {
+        "l":"#F1FAFF", "i":"#BCCEDC", "m":"#65778A", "d":"#384354", "k":"#1D2430",
+        "y":"#FFDF57", "g":"#F6AC29", "b":"#A66424", "t":"#147989", "c":"#35E6EE",
+        "h":"#96FEFD", "w":"#EEFFFF",
+    }.items()})
 
 
 def make_gui_mayor_negotiation() -> Image.Image:
@@ -3237,30 +2954,15 @@ def make_gui_mayor_negotiation() -> Image.Image:
 
     im = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
     px = im.load()
-    _draw_panel_frame(px, PW, PH, "gold")
-
-    # Ornate gilded-bronze municipal border highlight
-    hline(px, 6, 213, 3, rgba("#F0C246"))
-    hline(px, 6, 213, 4, rgba("#A87314"))
-    hline(px, 6, 213, PH - 4, rgba("#A87314"))
-
-    # Top Mayor Diplomatic Header Banner (8, 14, 204, 34)
-    _draw_lcd(px, 8, 14, 204, 34, bg_hex="#15233B", scan_hex="#1B2C4A", rim_lt="#F5EBD6")
-    # Baked Golden Mayor Crown emblem at (14, 23, 16, 16)
+    _draw_mhera_panel_frame(px, PW, PH)
+    _draw_mhera_lcd(px, 8, 14, 204, 34)
     _draw_crown_16x16(px, 14, 23)
-    vline(px, 35, 18, 43, rgba("#B88928"))
-
-    # Middle Contract Requirements Box (8, 52, 204, 62)
-    _draw_recessed_box(px, 8, 52, 204, 62, fill="#D6D0C2")
-    # Subtle vertical separator between Village Info (left) and Supply Checklist (right)
-    vline(px, 92, 56, 109, rgba("#9E9582"))
-    vline(px, 93, 56, 109, rgba("#F0EAD8"))
-
-    # Action Strip (8, 118, 204, 26)
-    _draw_recessed_box(px, 8, 118, 204, 26, fill="#BAB4A6")
-
-    # Benefits Summary LCD (8, 148, 204, 36)
-    _draw_lcd(px, 8, 148, 204, 36, bg_hex="#18202B", scan_hex="#1E2836", rim_lt="#F5EBD6")
+    vline(px, 35, 18, 43, rgba("#C69038"))
+    _draw_mhera_recessed_well(px, 8, 52, 204, 62)
+    vline(px, 92, 56, 109, rgba("#65778B"))
+    vline(px, 93, 56, 109, rgba("#D9E6EF"))
+    _draw_mhera_recessed_well(px, 8, 118, 204, 26)
+    _draw_mhera_lcd(px, 8, 148, 204, 36)
 
     # Dynamic Sprites in Bottom Margin (v = 196..236)
     # 1) Green Checkmark (8, 196, 14, 14)
@@ -3286,6 +2988,20 @@ def make_gui_mayor_negotiation() -> Image.Image:
 # =============================================================================
 # 5. LABELED VISUAL PREVIEW CONTACT SHEET
 # =============================================================================
+
+def trade_badge_preview() -> Image.Image:
+    """Draw a reference card from the same 8x8 sprites as the two order boards."""
+    card = Image.new("RGBA", (480, 168), rgba("#0A1721"))
+    draw = ImageDraw.Draw(card)
+    for i, (name, grid) in enumerate(ORDER_BADGES.items()):
+        x, y = i % 4 * 120, i // 4 * 84
+        draw.rectangle([x + 2, y + 2, x + 117, y + 81], fill=rgba("#152A3C"), outline=rgba("#456079"))
+        icon = render_grid(grid, BADGE_PALETTE).resize((48, 48), Image.NEAREST)
+        card.alpha_composite(icon, (x + 36, y + 9))
+        title = "Specialty" if name == "local" else name.title()
+        draw.text((x + 60, y + 68), title, anchor="mm", fill=rgba("#E0EFFC"))
+    return card
+
 
 def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
     scale = 4  # 16x16 -> 64x64
@@ -3328,16 +3044,16 @@ def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
         ("block/atm_machine_side", "atm_side", "ATM Side"),
         ("block/atm_machine_top", "atm_top", "ATM Top"),
         ("block/atm_machine_bottom", "atm_bottom", "ATM Base"),
-        ("block/cooperation_hub_front", "hub_front", "Hub Shrine"),
+        ("block/cooperation_hub_front", "hub_front", "Village bell"),
         ("block/cooperation_hub_side", "hub_side", "Hub In/Out"),
-        ("block/cooperation_hub_top", "hub_top", "Hub Crown"),
+        ("block/cooperation_hub_top", "hub_top", "Hub hatch"),
         ("block/cooperation_hub_bottom", "hub_bottom", "Hub Base"),
     ]
     guis = [
         ("gui/primitive_mint_machine", "gui/primitive_mint_machine.png (176x166 panel in 256x256)"),
         ("gui/mint_machine", "gui/mint_machine.png (176x176 pure-electric in 256x256)"),
         ("gui/atm_machine", "gui/atm_machine.png (328x234 Machinera-style panel in 512x256)"),
-        ("gui/cooperation_hub", "gui/cooperation_hub.png (332x236 gilded-bronze panel in 512x512)"),
+        ("gui/cooperation_hub", "gui/cooperation_hub.png (332x236 steel panel in 512x512)"),
         ("gui/comm_terminal", "gui/comm_terminal.png (248x210 panel in 256x256)"),
         ("gui/mayor_negotiation", "gui/mayor_negotiation.png (220x192 panel in 256x256)"),
     ]
@@ -3382,9 +3098,9 @@ def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
         draw.text((cx + 8, cy + 77), title[:20], fill=text_col)
         draw.text((cx + 8, cy + 91), subtitle, fill=sub_col)
 
-    # Section 3: 6 GUI Atlases (256x256 @ 2x = 512x512 in crisp 3x2 grid!)
+    # Section 3: GUI atlases and a magnified view of the shared trade badges.
     y += 248
-    draw.text((24, y), "INDUSTRIAL GUI ATLASES (6 x 256x256 @ 2x = 512x512)", fill=acc_col)
+    draw.text((24, y), "INDUSTRIAL GUI ATLASES AND TRADE BADGES", fill=acc_col)
     y += 18
     for idx, (key, caption) in enumerate(guis):
         col = idx % 3
@@ -3401,6 +3117,8 @@ def generate_preview_hq(out_path: Path, generated: dict[str, Image.Image]):
         target_h = max(1, int(round(src_img.size[1] * fit_scale)))
         g_img = src_img.resize((target_w, target_h), Image.NEAREST)
         sheet.alpha_composite(g_img, (ax, ay))
+        if key == "gui/cooperation_hub":
+            sheet.alpha_composite(trade_badge_preview(), (ax + 16, ay + 316))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_path)
@@ -3451,7 +3169,9 @@ def main():
         "block/cooperation_hub_side": make_hub_side,
         "block/cooperation_hub_top": make_hub_top,
         "block/cooperation_hub_bottom": make_hub_bottom,
-        # 6 Industrial GUI atlases (256x256)
+        "block/construction_beacon": make_survey_post,
+        "block/relocation_beacon": make_relocation_beacon,
+        # 6 Industrial GUI atlases
         "gui/primitive_mint_machine": make_gui_primitive_mint_machine,
         "gui/mint_machine": make_gui_mint_machine,
         "gui/atm_machine": make_gui_atm_machine,

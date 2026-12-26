@@ -1,5 +1,6 @@
 package com.monetera.mnera;
 
+import com.mojang.serialization.Codec;
 import com.monetera.mnera.block.AtmMachineBlock;
 import com.monetera.mnera.block.CooperationHubBlock;
 import com.monetera.mnera.block.MintMachineBlock;
@@ -20,10 +21,13 @@ import com.monetera.mnera.menu.MintMachineMenu;
 import com.monetera.mnera.menu.PrimitiveMintMachineMenu;
 import com.monetera.mnera.platform.MneraNative;
 import com.monetera.mnera.platform.MneraTooltipBlockItem;
-import java.util.List;
-import java.util.function.Supplier;
+import com.monetera.mnera.village.BeaconMenu;
+import com.monetera.mnera.village.SurveyPost;
+
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -36,9 +40,9 @@ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import com.mojang.serialization.Codec;
-import net.minecraft.core.component.DataComponentType;
-import net.minecraft.network.codec.ByteBufCodecs;
+
+import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * Canonical NeoForge registries for all Mnera blocks, items, block entities, menus,
@@ -107,7 +111,34 @@ public final class MneraRegistries {
                     .noLootTable()
     );
 
-    // --- Block Items (4) ---
+    public static final DeferredBlock<SurveyPost> BEACON = MneraNative.registerBlock(
+            BLOCKS, "construction_beacon", SurveyPost::new,
+            () -> Block.Properties.of().strength(2.5F).sound(SoundType.METAL).noOcclusion().lightLevel(s -> 10));
+
+    public static final DeferredBlock<SurveyPost> MOVE_BEACON =
+            MneraNative.registerBlock(
+                    BLOCKS,
+                    "relocation_beacon",
+                    SurveyPost::new,
+                    () ->
+                            Block.Properties.of()
+                                    .strength(2.5F)
+                                    .sound(SoundType.METAL)
+                                    .noOcclusion()
+                                    .lightLevel(s -> 12));
+
+    public static final DeferredItem<MneraTooltipBlockItem> BEACON_ITEM = MneraNative.registerCustomBlockItem(
+            ITEMS, "construction_beacon", props -> new MneraTooltipBlockItem(
+                    BEACON.get(),props,List.of("gui.mnera.land.hint")),Item.Properties::new);
+
+    public static final DeferredItem<MneraTooltipBlockItem> MOVE_BEACON_ITEM =
+            MneraNative.registerCustomBlockItem(
+                    ITEMS,
+                    "relocation_beacon",
+                    props ->
+                            new MneraTooltipBlockItem(
+                                    MOVE_BEACON.get(), props, List.of("gui.mnera.move.hint")),
+                    Item.Properties::new);
 
     public static final DeferredItem<MneraTooltipBlockItem> PRIMITIVE_MINT_MACHINE_ITEM = MneraNative.registerCustomBlockItem(
             ITEMS,
@@ -199,7 +230,10 @@ public final class MneraRegistries {
                     () -> MneraNative.createBlockEntityType(CooperationHubBlockEntity::new, COOPERATION_HUB_BLOCK.get())
             );
 
-    // --- Menus (6) ---
+    public static final Supplier<MenuType<BeaconMenu>> BEACON_MENU =
+            MENUS.register("construction_beacon", () -> IMenuTypeExtension.create(
+                    (id, inv, buf) -> new BeaconMenu(MneraRegistries.BEACON_MENU.get(),
+                            id,null,buf.readBlockPos(), BEACON.get())));
 
     public static final Supplier<MenuType<PrimitiveMintMachineMenu>> PRIMITIVE_MINT_MACHINE_MENU =
             MENUS.register("primitive_mint_machine", () -> IMenuTypeExtension.create(PrimitiveMintMachineMenu::new));
@@ -231,6 +265,8 @@ public final class MneraRegistries {
                         output.accept(MINT_MACHINE_ITEM.get());
                         output.accept(ATM_MACHINE_ITEM.get());
                         output.accept(COOPERATION_HUB_ITEM.get());
+                        output.accept(BEACON_ITEM.get());
+                        output.accept(MOVE_BEACON_ITEM.get());
                         ItemStack chargedTerminal = new ItemStack(COMM_TERMINAL_ITEM.get());
                         CommTerminalItem.setEnergyFe(chargedTerminal, 20_000);
                         output.accept(COMM_TERMINAL_ITEM.get());

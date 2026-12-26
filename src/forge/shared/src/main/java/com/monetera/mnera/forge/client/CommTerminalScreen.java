@@ -64,6 +64,7 @@ public final class CommTerminalScreen extends ForgeContainerScreen<CommTerminalM
     /** Called on the client thread when a new handheld snapshot arrives. */
     public void onSync(S2CTerminalSyncPacket pkt) {
         sync = pkt;
+        panel.cartResult(ForgeBasketDisplay.cartResult(pkt.feedbackComponent));
         menu.setLatestSync(pkt);
         if (!pkt.feedback.isBlank()) {
             feedback = pkt.feedback;
@@ -118,7 +119,8 @@ public final class CommTerminalScreen extends ForgeContainerScreen<CommTerminalM
         };
         var button = new MneraUiWidgets.CompactButton(leftPos + b.x(), topPos + b.y(), b.w(), b.h(),
                 Component.literal(label), ignored -> action.run(), theme);
-        if (style == TerminalPanel.Style.BUY) button.setAccentColor(0xFF945817);
+        if (style == TerminalPanel.Style.BUY) button.setAccentColor(0xFF76501E);
+        if (style == TerminalPanel.Style.PRIMARY) button.setAccentColor(0xFF205679);
         button.active = enabled;
         button.setHighlighted(selected);
         addRenderableWidget(button);

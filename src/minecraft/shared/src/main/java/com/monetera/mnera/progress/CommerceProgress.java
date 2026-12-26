@@ -1,5 +1,6 @@
 package com.monetera.mnera.progress;
 
+import com.monetera.mnera.village.BasketSettlement;
 import net.minecraft.server.level.ServerPlayer;
 
 /** Player milestones shared by both loaders. Call only after settlement succeeds. */
@@ -33,7 +34,15 @@ public final class CommerceProgress {
         if (remote) ProgressPlatform.award(player, "remote", "settled");
     }
 
-    /** A confirmed basket always contains both a purchase and a delivery. */
+    /** Single-sided carts count only toward the action actually performed. */
+    public static void cart(ServerPlayer player, boolean remote, BasketSettlement.Result result) {
+        if (!result.success()) return;
+        if (result.purchased() && result.delivered()) basket(player, remote);
+        else if (result.purchased()) purchase(player, remote);
+        else delivery(player, remote);
+    }
+
+    /** The net settlement milestone requires both a purchase and a delivery. */
     public static void basket(ServerPlayer player, boolean remote) {
         purchase(player, remote);
         delivery(player, false);

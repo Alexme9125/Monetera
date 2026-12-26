@@ -52,7 +52,7 @@ public final class HubPages {
                          String remaining, String feedback) {
         int y = l.height() - 55, w = l.width() - 200;
         boolean wide = w >= 210;
-        d.text(d.translate(WIDE + "ledger"), 255, y - 21, l.width() - 264, 0.82F, 0xFF473120);
+        d.text(d.translate(WIDE + "ledger"), 255, y - 21, l.width() - 264, 0.82F, 0xFF263340);
         String[] rows = {
                 d.translate("gui.mnera.hub.status.bank", bank),
                 d.translate("gui.mnera.hub.status.inbound", inbound),

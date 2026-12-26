@@ -80,7 +80,8 @@ final class ConstructionSafety {
             } else {
                 // Existing village paths and bridges are walking surfaces only. Using a landing
                 // does not grant permission to replace it or support a new foundation there.
-                boolean landingOnly = spec == null && probe.isLoaded(p.x(), p.y(), p.z())
+                boolean landingOnly = (spec == null || "minecraft:dirt_path".equals(spec))
+                        && probe.isLoaded(p.x(), p.y(), p.z())
                         && !probe.isPlayerPlaced(p.x(), p.y(), p.z())
                         && probe.isWalkableSurface(p.x(), p.y(), p.z())
                         && (probe.isRoadSurface(p.x(), p.y(), p.z())
@@ -123,12 +124,15 @@ final class ConstructionSafety {
         int x = block.pos().x();
         int y = block.pos().y();
         int z = block.pos().z();
-        if (!probe.isLoaded(x, y, z) || probe.isPlayerPlaced(x, y, z)) return false;
-        if (job.getProjectType().requiresWaterEdge() && y < job.getOrigin().y()
+        if (!probe.isLoaded(x, y, z) || probe.isPlayerPlaced(x, y, z)
+                || probe instanceof SiteTerrain site && !site.allowed(block.pos())) return false;
+        if ((job.getProjectType().requiresWaterEdge() || job.getProjectType().isResidential()
+                || job.getProjectType().isAidWorkplace()) && y < job.getOrigin().y()
                 && block.blockStateSpec().endsWith("[waterlogged=true]")) {
             return probe.isNaturalWaterSource(x, y, z);
         }
-        if (CivicPlanner.isCivic(job) && "minecraft:dirt_path".equals(block.blockId())
+        if ((CivicPlanner.isCivic(job) || !job.getBoundingBox().containsHorizontal(x,z))
+                && "minecraft:dirt_path".equals(block.blockId())
                 && probe.canReplaceGround(x, y, z)) return true;
         return !probe.isProtectedOrOccupied(x, y, z) && probe.isNaturalReplaceable(x, y, z);
     }

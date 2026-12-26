@@ -1230,4 +1230,15 @@ public final class MneraNative {
         var id = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getKey(structure);
         return id != null && "minecraft:village_desert".equals(id.toString());
     }
+
+    /** Only built-in village starts can attest to a naturally generated house. */
+    public static com.monetera.mnera.village.RelocationService.Houses villageHouses(ServerLevel level) {
+        return new com.monetera.mnera.village.RelocationService.Houses(
+                structure -> {
+                    var id = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getKey(structure);
+                    return id != null && id.toString().startsWith("minecraft:village_");
+                },
+                name -> level.getStructureManager().get(ResourceLocation.tryParse(name)),
+                info -> info.pos());
+    }
 }

@@ -19,7 +19,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  */
 public final class MneraNetwork {
 
-    private static final String PROTOCOL_VERSION = "8";
+    private static final String PROTOCOL_VERSION = "9";
 
     private MneraNetwork() {
     }
@@ -58,6 +58,11 @@ public final class MneraNetwork {
             return;
         }
         switch (payload.screenType()) {
+            case "OUTLINE" -> com.monetera.mnera.village.Projection.accept(payload.payloadJson());
+            case "BEACON" -> {
+                if (player.containerMenu instanceof com.monetera.mnera.village.BeaconMenu menu)
+                    menu.sync(payload.blockPos(),payload.payloadJson());
+            }
             case "ATM" -> {
                 if (player.containerMenu instanceof AtmMachineMenu menu) {
                     menu.applyClientSync(payload.payloadJson());

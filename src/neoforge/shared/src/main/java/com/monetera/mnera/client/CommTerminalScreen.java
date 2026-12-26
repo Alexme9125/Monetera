@@ -52,7 +52,10 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
     }
 
     private void synchronize(boolean initializing) {
-        revision = menu.syncRevision();
+        if (revision != menu.syncRevision()) {
+            panel.cartResult(JsonLite.getString(menu.snapshot(), "cartResult", ""));
+            revision = menu.syncRevision();
+        }
         elapsed = 0;
         var player = Minecraft.getInstance().player;
         var data = menu.snapshot();
@@ -192,7 +195,7 @@ public final class CommTerminalScreen extends MneraScreenBase<CommTerminalMenu> 
             case SELECT_VILLAGE, UNBIND_VILLAGE -> Map.of("villageId", value);
             case BUY_ORDER, SELL_ORDER -> Map.of("orderId", value, "qty", amount);
             case TOGGLE_ORDER_AUTO -> Map.of("orderId", value);
-            case SELECT_PROJECT, SETTLE_BASKET -> Map.of("request", value);
+            case SELECT_PROJECT, SETTLE_BASKET, PLAN -> Map.of("request", value);
             case START_AID -> Map.of("professionId", value, "size", amount == 1 ? "large" : "small");
             case CANCEL_AID -> Map.of("projectId", value);
             default -> Map.of();

@@ -50,6 +50,16 @@ public final class ConstructionJob {
         }
     }
 
+    long earthworks;
+
+    /** Extra cost for optional grading and roads, assessed only before ordinary construction. */
+    public long earthworksCost() { return earthworks; }
+
+    private VillagePlanning.Use landUse;
+
+    ConstructionJob landUse(VillagePlanning.Use use) { landUse = use; return this; }
+    VillagePlanning.Use landUse() { return landUse != null ? landUse : VillagePlanning.use(projectType); }
+
     private final String jobId;
     private final ProjectType projectType;
     private final BiomeStyle biomeStyle;
@@ -150,7 +160,13 @@ public final class ConstructionJob {
         this.origin = Objects.requireNonNull(origin, "origin");
         this.boundingBox = Objects.requireNonNull(boundingBox, "boundingBox");
         List<WorldBlockPlacement> sorted = new ArrayList<>(Objects.requireNonNull(placements, "placements"));
-        sorted.sort(WorldBlockPlacement.BOTTOM_UP_ORDER);
+        if ((projectType.isResidential() || projectType.isAidWorkplace()) && !CivicPlanner.isCivic(this)) {
+            // A short extension of the road network is built before the first foundation row.
+            sorted.sort(java.util.Comparator.comparingInt((WorldBlockPlacement b) ->
+                    "minecraft:dirt_path".equals(b.blockId()) &&
+                    !boundingBox.containsHorizontal(b.pos().x(),b.pos().z()) ? 0 : 1)
+                    .thenComparing(WorldBlockPlacement.BOTTOM_UP_ORDER));
+        } else sorted.sort(WorldBlockPlacement.BOTTOM_UP_ORDER);
         this.placements = Collections.unmodifiableList(sorted);
         Aabb3i area = boundingBox;
         for (WorldBlockPlacement placement : sorted) {
@@ -272,10 +288,15 @@ public final class ConstructionJob {
             blocked = true;
             return new StepResult(List.of(), false, List.of(), start, total);
         }
+        if (start == 0 && probe instanceof SiteTerrain site && !site.prepare(this,true)) {
+            blocked = true;
+            return new StepResult(List.of(), false, List.of(), start, total);
+        }
         blocked = false;
         while (nextIndex < end) {
             WorldBlockPlacement placement = placements.get(nextIndex);
-            if (!ConstructionSafety.canWrite(this, placement, probe) || !write.test(placement)) {
+            if (!ConstructionSafety.canWrite(this, placement, probe) || !(probe instanceof SiteTerrain site
+                    ? site.write(this, placement, write) : write.test(placement))) {
                 blocked = true;
                 break;
             }

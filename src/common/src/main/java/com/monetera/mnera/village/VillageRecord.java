@@ -1,7 +1,7 @@
 package com.monetera.mnera.village;
 
-import com.monetera.mnera.api.commerce.BiomeStyleRegistry.BiomeStyleSpec;
 import com.monetera.mnera.api.commerce.BiomeStyleRegistry;
+import com.monetera.mnera.api.commerce.BiomeStyleRegistry.BiomeStyleSpec;
 import com.monetera.mnera.api.event.EconomyEventBus;
 import com.monetera.mnera.api.event.PartnershipLifecycleEvent;
 import com.monetera.mnera.api.event.TradeSettlementEvent;
@@ -10,7 +10,6 @@ import com.monetera.mnera.core.GoodsCatalog;
 import com.monetera.mnera.core.JsonLite;
 import com.monetera.mnera.core.MacroEconomyEngine;
 import com.monetera.mnera.core.MneraConfig;
-import java.util.function.LongPredicate;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -191,6 +191,79 @@ public final class VillageRecord {
         return industry;
     }
 
+    private final VillagePlanning planning = new VillagePlanning();
+    private VillageRelocation relocation;
+    private String unreadableMove;
+
+    /** Transit records remain visible to the owner but cannot trade, build or run a census. */
+    public boolean inTransit() {
+        return relocation != null || unreadableMove != null;
+    }
+
+    /** A pending manifest is strictly server-side. */
+    public VillageRelocation relocation() {
+        return relocation;
+    }
+
+    /** Saves the manifest intact even when a newer format cannot yet be read. */
+    public String saveRelocation() {
+        return relocation != null
+                ? relocation.save()
+                : unreadableMove == null ? "" : unreadableMove;
+    }
+
+    /** Load after the ordinary village fields. An incomplete manifest keeps the village frozen. */
+    public void loadRelocation(String text) {
+        if (text == null || text.isBlank()) return;
+        try {
+            relocation = VillageRelocation.read(text);
+        } catch (RuntimeException ex) {
+            unreadableMove = text;
+        }
+        hubDeployed = false;
+        chunkLoaderInstalled = false;
+    }
+
+    void pack(VillageRelocation move) {
+        if (inTransit()
+                || !partnered
+                || level > 5
+                || !constructionQueue.isEmpty()
+                || !aidProjects.isEmpty()) throw new IllegalStateException("Village cannot move");
+        relocation = Objects.requireNonNull(move);
+        hubDeployed = false;
+        chunkLoaderInstalled = false;
+        population = 0;
+        employmentStats = VillageEmploymentStats.EMPTY;
+        planning.relocated();
+    }
+
+    void settle(
+            VillageRelocation move, BlockPos3i hub, VillageRelocation.Layout layout, long tick) {
+        if (relocation != move || layout.jobs().size() != move.buildings().size())
+            throw new IllegalStateException("Stale relocation");
+        hubPos = hub;
+        setBiomeStyleId(layout.style());
+        occupiedZones.clear();
+        reservedTreraPads.clear();
+        planning.startNewSite(layout);
+        for (var job : layout.jobs()) {
+            addOccupiedZone(job.getBoundingBox());
+            planning.commit(job);
+            planning.completed(job);
+        }
+        population = move.residents().size();
+        mayorState.setLastKnownVillagerCount(population);
+        hubDeployed = true;
+        lastExpansionTick = tick;
+        relocation = null;
+    }
+
+    /** Per-village building permissions and explicitly reserved sites. */
+    public VillagePlanning planning() {
+        return planning;
+    }
+
     private ExpansionDesire activeExpansion;
     private final List<Aabb3i> occupiedZones;
     private final List<BlockPos3i> reservedTreraPads;
@@ -246,6 +319,7 @@ public final class VillageRecord {
         this.storage = new CooperationHubStorage();
         this.activeOrders = new ArrayList<>();
         this.activeExpansion = null;
+        planning.clear();
         this.occupiedZones = new ArrayList<>();
         this.reservedTreraPads = new ArrayList<>();
         this.expansionPaused = false;
@@ -555,6 +629,7 @@ public final class VillageRecord {
     }
 
     private void terminatePartnershipInternal(long currentGameTime, boolean recordTick) {
+        if (inTransit()) return;
         UUID prevOwner = this.ownerPlayerUuid;
         String prevCompany = this.companyAccountId;
         Map<String, Object> extSnapshot = new LinkedHashMap<>(extensions);
@@ -573,6 +648,7 @@ public final class VillageRecord {
         this.ownerPlayerUuid = null;
         this.companyAccountId = null;
         this.activeExpansion = null;
+        planning.clear();
         this.hubDeployed = false;
         if (recordTick) {
             this.lastTerminationTick = currentGameTime;
@@ -591,6 +667,7 @@ public final class VillageRecord {
      * @return {@code true} if order generation is enabled
      */
     public boolean canGenerateOrders() {
+        if (inTransit()) return false;
         return partnered && MayorElectionRules.isOrderGenerationAllowed(mayorState);
     }
 
@@ -601,6 +678,7 @@ public final class VillageRecord {
      * @return {@code true} if eligible to upgrade
      */
     public boolean canUpgrade() {
+        if (inTransit()) return false;
         return VillageLevelTable.active().isUpgradeEligible(level, population, cumulativeTradeVolume, villageBalance);
     }
 
@@ -633,6 +711,7 @@ public final class VillageRecord {
      * @return burned capital sink in UC ({@code > 0} on success, {@code 0} if ineligible)
      */
     public long tryUpgrade(VillageLevelTable table) {
+        if (inTransit()) return 0L;
         Objects.requireNonNull(table, "table");
         VillageLevelTable.UpgradeStatus status = evaluateUpgrade(table);
         if (!status.eligible() || status.targetSpec() == null) {
@@ -885,8 +964,9 @@ public final class VillageRecord {
             qty = Math.min(pre.quantity(), Math.min(order.remainingQty(), Math.min(availableInbound, maxByBalance)));
             extraLegs = pre.extraLegs();
         }
-        PayrollDelivery plan = PayrollDelivery.plan(this, matcher, qty, effectiveUnitPrice, 0);
-        qty = plan.quantity();
+        PayrollDelivery plan = new PayrollDelivery();
+        var delivery = plan.reserve(this, matcher, qty, effectiveUnitPrice, 0);
+        qty = delivery.quantity();
         if (qty == 0) {
             return new TradeExecutionResult(false, 0, 0L, order,
                     "status.mnera.basket.payroll", TradeFailureCode.INSUFFICIENT_VILLAGE_FUNDS);
@@ -909,7 +989,7 @@ public final class VillageRecord {
         if (economy != null) {
             long base = catalog.findOrderGood(order.displayHint(), order.itemId(), true)
                     .map(g -> g.basePrice()).orElse(order.unitPrice());
-            plan.recordTrade(economy, base);
+            delivery.recordTrade(economy, base);
         }
         if (bus.hasListeners(TradeSettlementEvent.Post.class)) {
             bus.post(new TradeSettlementEvent.Post(
@@ -1054,7 +1134,9 @@ public final class VillageRecord {
      * @param dimensionId dimension ID
      */
     public void setDimensionId(String dimensionId) {
-        this.dimensionId = requireNonBlank(dimensionId, "dimensionId");
+        String next = requireNonBlank(dimensionId, "dimensionId");
+        if (!next.equals(this.dimensionId)) planning.clear();
+        this.dimensionId = next;
     }
 
     /**
@@ -1090,6 +1172,7 @@ public final class VillageRecord {
      * @param hubPos new Hub block position
      */
     public void setHubPos(BlockPos3i hubPos) {
+        if (!this.hubPos.equals(hubPos)) planning.relocated();
         this.hubPos = Objects.requireNonNull(hubPos, "hubPos");
     }
 
@@ -2062,6 +2145,9 @@ public final class VillageRecord {
      */
     public int pruneCompletedConstructionJobs() {
         int before = constructionQueue.size();
+        constructionQueue.stream()
+                .filter(ConstructionJob::isCompleted)
+                .forEach(planning::completed);
         constructionQueue.removeIf(ConstructionJob::isCompleted);
         return before - constructionQueue.size();
     }
@@ -2224,7 +2310,7 @@ public final class VillageRecord {
     }
 
     private int findOrderIndex(String orderId) {
-        if (orderId == null) {
+        if (inTransit() || orderId == null) {
             return -1;
         }
         for (int i = 0; i < activeOrders.size(); i++) {
