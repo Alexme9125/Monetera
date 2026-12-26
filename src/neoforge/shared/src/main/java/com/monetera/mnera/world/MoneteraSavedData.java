@@ -426,6 +426,8 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         putLargeString(t, "VillageProjects", JsonLite.toJson(v.projects().save()));
         putLargeString(t, "VillageIndustry", JsonLite.toJson(v.industry().save()));
         putLargeString(t, "AidReceipts", v.settledAidJson());
+        putLargeString(t, "LandUse", v.planning().save());
+        if (v.inTransit()) putLargeString(t, "Relocation", v.saveRelocation());
         putLargeString(t, "MunicipalFinance", v.finance().save());
         t.put("orders", ordersTag);
 
@@ -863,6 +865,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         );
         record.setBiomeStyleId(MneraNbt.getString(t, "biomeId", ""));
         try {
+            record.planning().restore(getLargeString(t, "LandUse"));
             record.finance().restore(getLargeString(t, "MunicipalFinance"), record.getVillageBalance());
             record.restoreSettledAid(getLargeString(t, "AidReceipts"));
             record.industry().restore(getLargeString(t, "VillageIndustry"));
@@ -902,6 +905,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                 LOGGER.warn("Failed to load extensions for village {}: {}", id, ex.getMessage());
             }
         }
+        record.loadRelocation(getLargeString(t,"Relocation"));
         return record;
     }
 

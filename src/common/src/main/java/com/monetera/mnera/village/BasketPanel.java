@@ -1,540 +1,435 @@
 package com.monetera.mnera.village;
 
 import com.monetera.mnera.core.JsonLite;
+import com.monetera.mnera.core.TriModePowerMath;
+import com.monetera.mnera.village.IndustryPanel.Display;
+import com.monetera.mnera.village.OrderBoard.Line;
+import com.monetera.mnera.village.TerminalLayout.Box;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/** Local, one-shot bank settlement draft. Nothing is purchased when the screen closes or refreshes. */
+/** A per-screen cart shared by the block and remote terminal. Only confirmed rows are sent. */
 public final class BasketPanel {
     private static final String KEY = "gui.mnera.basket.";
     private static final int GOLD = 0xFFFFD377, BLUE = 0xFFADD6ED, INK = 0xFF102334;
     private static final int GREEN = 0xFF85F4B3, RED = 0xFFFF9D81, WHITE = 0xFFE6F4FF;
-    private static final int MAX_PURCHASES = 16;
-
-    /** A live order, always expressed from the player's point of view. */
-    public record Entry(String id, boolean delivery, String item, String enchant, int left, long price,
-                        String optionalTag) {
-        /** Orders without interchangeable inputs need no tag. */
-        public Entry(String id, boolean delivery, String item, String enchant, int left, long price) {
-            this(id, delivery, item, enchant, left, price, "");
-        }
-        public Entry {
-            optionalTag = delivery && optionalTag != null ? optionalTag : "";
-        }
-    }
-
-    private enum Control { DELIVER, BUY, BACK, PREV, NEXT, CHECK, MINUS, MAX, PLUS, SUBMIT }
-    private record Hit(int x, int y, int w, int h, Control action, String id) {
-        boolean contains(double px, double py) {
-            return px >= x && px < x + w && py >= y && py < y + h;
-        }
+    private enum Control { CHECK, MINUS, MAX, PLUS, REMOVE, ALL, CLEAR, EXIT, EDIT, PREV, NEXT, CONFIRM }
+    private record Hit(Box box, Control action, String id, int row) {}
+    private record Quote(long proceeds, long cost, String issue, String request) {
+        long net() { return proceeds - cost; }
+        boolean valid() { return issue.isEmpty(); }
     }
 
     private final boolean remote;
-    private int x, y, width, height, rows;
-    private final int step;
-    private boolean adapted;
-    private final Map<String, Entry> orders = new LinkedHashMap<>();
-    private final Map<String, Integer> purchases = new LinkedHashMap<>();
+    private final Map<String, Line> orders = new LinkedHashMap<>();
+    private final Map<String, Integer> cart = new LinkedHashMap<>();
+    private final Set<String> selected = new LinkedHashSet<>();
     private final List<Hit> hits = new ArrayList<>();
-    private boolean open, buying, review;
-    private String village = "", delivery = "", warning = "";
-    private int page, quantity;
+    private Box area = new Box(11, 51, 309, 95);
+    private String village = "", warning = "";
+    private boolean open, review, pending, powered;
+    private int page;
     private long funds, bank;
-    private boolean powered;
     private List<String> tooltip = List.of();
 
-    /** Selects the compact terminal layout or the full-width hub layout. */
-    public BasketPanel(boolean remote) {
-        this.remote = remote;
-        x = remote ? 78 : 11;
-        y = remote ? 57 : 51;
-        width = remote ? 160 : 309;
-        rows = remote ? 4 : 3;
-        height = remote ? 142 : 95;
-        step = remote ? 22 : 19;
-    }
+    /** Remote checkouts additionally require power in the held terminal. */
+    public BasketPanel(boolean remote) { this.remote = remote; }
 
-    /** Opens a new, empty draft. */
+    /** Opening, returning to the catalog and switching tabs never place an order. */
     public void open() {
-        clear();
         open = true;
+        resetView();
     }
 
-    /** Clears selections on exit, including on a successful submit. */
+    /** Keeps the draft in this screen, including during warehouse navigation. */
     public void close() {
-        clear();
         open = false;
+        resetView();
     }
 
-    /** Whether the two-sided order editor is visible. */
+    private void resetView() {
+        review = false;
+        page = 0;
+        hits.clear();
+        tooltip = List.of();
+    }
+
+    /** Discards all local state when changing villages. */
+    public void reset() {
+        close();
+        pending = false;
+        warning = village = "";
+        orders.clear();
+        cart.clear();
+        selected.clear();
+    }
+
+    /** True while the cart or its receipt is visible. */
     public boolean active() { return open; }
 
-    /** Returns true inside the editor, keeping ordinary order actions separate. */
-    public boolean contains(double px, double py) {
-        return open && px >= x && px < x + width && py >= y && py < y + height;
+    /** Number of different order lines, including unchecked items. */
+    public int size() { return cart.size(); }
+
+    /** Quantity on a particular order, independent of other contracts for the same item. */
+    public int count(String id) { return cart.getOrDefault(id, 0); }
+
+    /** The treasury can be empty at add time. Only the combined net amount must be affordable. */
+    public boolean canAdd(Line line) {
+        return !pending && line.left() > count(line.id()) && line.price() > 0 && orders.containsKey(line.id())
+                && (cart.containsKey(line.id()) || cart.keySet().stream()
+                        .filter(id -> orders.get(id).buying() == line.buying()).count() < BasketSettlement.MAX_PER_SIDE);
     }
 
-    private void clear() {
-        warning = delivery = "";
-        tooltip = List.of();
-        quantity = page = 0;
-        buying = review = false;
-        purchases.clear();
-        hits.clear();
+    /** Adds the current quantity preset without reserving inventory, funds or energy. */
+    public void add(Line line, int quantity) {
+        if (quantity <= 0 || !canAdd(line) || !line.equals(orders.get(line.id()))) return;
+        cart.put(line.id(), (int) Math.min(line.left(), (long) count(line.id()) + quantity));
+        selected.add(line.id());
+        warning = "";
+        resetView();
     }
 
-    /** Synchronizes a NeoForge village snapshot. Previews are never included in the orders list. */
+    /** The label takes the quantity already in the cart as its optional argument. */
+    public String addKey(Line line) {
+        if (count(line.id()) > 0) return KEY + "added";
+        if (line.left() > 0 && !canAdd(line)) return KEY + (pending ? "pending" : "full");
+        return KEY + "add";
+    }
+
+    /** Local hit bounds for the entire cart, never covering physical inventory slots. */
+    public boolean contains(double x, double y) { return open && area.contains(x, y); }
+
+    /** Reflow at native pixel scale while preserving selections and the current review. */
+    public void layout(int x, int y, int width, int height) {
+        Box next = new Box(x, y, width, height);
+        if (!area.equals(next)) {
+            area = next;
+            page = 0;
+            hits.clear();
+        }
+    }
+
+    /** Only executable orders are included, never unsigned project previews. */
     public void sync(Map<String, Object> data, boolean power) {
-        List<Entry> current = new ArrayList<>();
-        List<Object> raw = data == null ? null : JsonLite.asArray(data.get("orders"));
-        if (raw != null) for (Object value : raw) {
-            var row = JsonLite.asObject(value);
-            if (row == null) continue;
-            current.add(new Entry(JsonLite.getString(row, "id", ""),
-                    "VILLAGE_BUYS".equals(row.get("side")), JsonLite.getString(row, "itemId", ""),
-                    JsonLite.getString(row, "enchantSpec", ""), JsonLite.getInt(row, "totalQty", 0)
-                    - JsonLite.getInt(row, "fulfilledQty", 0), JsonLite.getLong(row, "unitPrice", 0),
-                    JsonLite.getString(row, "optionalTag", "")));
+        List<Line> current = new ArrayList<>();
+        var raw = data == null ? null : JsonLite.asArray(data.get("orders"));
+        if (raw != null) for (Object obj : raw) {
+            var row = JsonLite.asObject(obj);
+            if (row != null) current.add(Line.read(row));
         }
         sync(JsonLite.getString(data, "villageId", ""), current, JsonLite.getLong(data, "villageBalance", 0),
                 JsonLite.getLong(data, "playerBankBalance", 0), power);
     }
 
-    /** Invalidates stale selections instead of silently changing quantities, items or prices. */
-    public void sync(String villageId, List<Entry> current, long funds, long bank, boolean power) {
-        if (!this.village.equals(villageId)) clear();
-        this.village = villageId;
+    /** A new quote invalidates review. A missing line never discards unrelated goods. */
+    public void sync(String villageId, List<Line> current, long funds, long bank, boolean power) {
+        if (!village.equals(villageId)) {
+            reset();
+            village = villageId;
+        }
         this.funds = funds;
         this.bank = bank;
-        this.powered = power;
-        Map<String, Entry> next = new LinkedHashMap<>();
-        for (Entry e : current) {
-            if (!e.id().isBlank() && e.left() > 0 && e.price() > 0) next.put(e.id(), e);
+        powered = power;
+        if (pending) return;
+        Map<String, Line> next = new LinkedHashMap<>();
+        for (Line line : current) {
+            if (!line.id().isBlank() && line.left() > 0 && line.price() > 0) next.put(line.id(), line);
         }
-        for (Entry old : orders.values()) {
-            if (count(old) == 0) continue;
-            Entry fresh = next.get(old.id());
-            if (fresh == null || old.delivery() != fresh.delivery() || fresh.price() != old.price()
-                    || !old.item().equals(fresh.item()) || !old.enchant().equals(fresh.enchant())
-                    || !old.optionalTag().equals(fresh.optionalTag()) || fresh.left() < count(old)) {
-                clear();
+        var iterator = cart.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            String id = entry.getKey();
+            Line old = orders.get(id), fresh = next.get(id);
+            boolean remove = fresh == null || old.buying() != fresh.buying() || !old.item().equals(fresh.item())
+                    || !java.util.Objects.equals(old.enchant(), fresh.enchant())
+                    || !java.util.Objects.equals(old.tag(), fresh.tag());
+            if (remove || fresh.price() != old.price() || fresh.left() != old.left()) {
+                if (remove) iterator.remove();
+                else entry.setValue(Math.min(entry.getValue(), fresh.left()));
+                selected.remove(id);
+                resetView();
                 warning = "changed";
-                break;
             }
         }
         orders.clear();
         orders.putAll(next);
     }
 
-    private int count(Entry e) {
-        return e.delivery() ? (delivery.equals(e.id()) ? quantity : 0) : purchases.getOrDefault(e.id(), 0);
-    }
-
-    private void select(Entry e, long amount) {
-        int n = (int) Math.max(0L, Math.min(e.left(), amount));
-        if (e.delivery()) {
-            delivery = n == 0 ? "" : e.id();
-            quantity = n;
-        } else if (n == 0) {
-            purchases.remove(e.id());
-        } else if (purchases.size() < MAX_PURCHASES || purchases.containsKey(e.id())) {
-            purchases.put(e.id(), n);
+    /** Only an explicit server result consumes the checked portion of the cart. */
+    public void result(String status) {
+        if (!pending || status == null || status.isBlank()) return;
+        pending = false;
+        if ("ok".equals(status)) {
+            warning = selected.stream().anyMatch(id -> !orders.get(id).buying()) ? "sent" : "sold";
+            cart.keySet().removeAll(selected);
+            selected.clear();
         } else {
-            warning = "limit";
+            warning = "status.mnera.basket." + status;
         }
-    }
-
-    private record Quote(long proceeds, long cost, String issue, String request) {
-        long net() { return proceeds - cost; }
-        boolean valid() { return issue.isEmpty(); }
+        resetView();
     }
 
     private Quote quote() {
+        if (selected.isEmpty()) return new Quote(0, 0, cart.isEmpty() ? "empty" : "select", "");
         long proceeds = 0, cost = 0;
-        Map<String, Long> prices = new LinkedHashMap<>();
+        Map<String, Object> buy = new LinkedHashMap<>(), sell = new LinkedHashMap<>();
         try {
-            for (Entry e : orders.values()) {
-                if (count(e) == 0) continue;
-                long subtotal = Math.multiplyExact(e.price(), (long) count(e));
-                if (e.delivery()) proceeds = subtotal;
+            for (String id : cart.keySet()) {
+                if (!selected.contains(id)) continue;
+                Line line = orders.get(id);
+                int n = count(id);
+                long subtotal = Math.multiplyExact(line.price(), n);
+                if (line.buying()) proceeds = Math.addExact(proceeds, subtotal);
                 else cost = Math.addExact(cost, subtotal);
-                prices.put(e.id(), e.price());
+                (line.buying() ? sell : buy).put(id, Map.of("qty", n, "price", line.price(), "left", line.left()));
             }
+            Math.addExact(cost, proceeds);
         } catch (ArithmeticException ex) {
             return new Quote(0, 0, "large", "");
         }
         long net = proceeds - cost;
-        String issue = delivery.isEmpty() ? "need_delivery" : purchases.isEmpty() ? "need_orders"
-                : net > funds ? "village_short" : -net > bank ? "bank_short"
+        String issue = net > funds ? "village_short" : -net > bank ? "bank_short"
                 : net > Long.MAX_VALUE - bank || cost > Long.MAX_VALUE - funds ? "large"
                 : remote && !powered ? "power" : "";
-        String request = issue.isEmpty() ? JsonLite.toJson(Map.of("village", village, "deliver", delivery,
-                "qty", quantity, "buy", purchases, "prices", prices, "net", net)) : "";
-        if (request.length() > 4096) issue = "large";
+        String request = issue.isEmpty() ? JsonLite.toJson(Map.of(
+                "village", village, "buy", buy, "sell", sell, "net", net)) : "";
+        if (request.length() > BasketSettlement.MAX_REQUEST_LENGTH) issue = "large";
         return new Quote(proceeds, cost, issue, request);
     }
 
-    /** Only a second click on the review screen returns a complete settlement request. */
-    public String click(double px, double py, boolean shift) {
-        if (!open) return null;
-        for (Hit target : hits) {
-            if (!target.contains(px, py)) continue;
+    /** Local edits never send a packet. The final confirmation produces at most one request. */
+    public String click(double x, double y, boolean shift) {
+        if (!open || pending) return null;
+        for (Hit hit : hits) {
+            if (!hit.box().contains(x, y)) continue;
+            hits.clear();
             warning = "";
-            switch (target.action()) {
-                case DELIVER, BUY -> {
-                    buying = target.action() == Control.BUY;
-                    review = false;
-                    page = 0;
+            String id = hit.id();
+            switch (hit.action()) {
+                case EXIT -> close();
+                case EDIT -> resetView();
+                case PREV -> scroll(-1);
+                case NEXT -> scroll(1);
+                case CLEAR -> {
+                    selected.clear();
+                    cart.clear();
+                    resetView();
                 }
-                case BACK -> close();
-                case PREV -> page = Math.max(0, page - 1);
-                case NEXT -> page++;
-                case SUBMIT -> {
+                case ALL -> {
+                    if (selected.size() == size()) selected.clear();
+                    else selected.addAll(cart.keySet());
+                }
+                case CONFIRM -> {
                     Quote q = quote();
                     if (!q.valid()) return null;
                     if (review) {
-                        String request = q.request();
-                        close();
-                        return request;
+                        pending = true;
+                        return q.request();
                     }
                     review = true;
                     page = 0;
                 }
+                case CHECK -> {
+                    if (!selected.remove(id)) selected.add(id);
+                }
                 default -> {
-                    Entry e = orders.get(target.id());
-                    if (e == null || review) return null;
-                    if (adapted && split()) buying = !e.delivery();
-                    int old = count(e);
-                    int delta = shift ? 16 : 1;
-                    long n = switch (target.action()) {
-                        case CHECK -> old == 0 ? 1 : 0;
-                        case MAX -> old == e.left() ? 1 : e.left();
-                        case PLUS -> (long) old + delta;
-                        case MINUS -> old - delta;
-                        default -> old;
+                    int n = count(id), limit = orders.get(id).left(), step = shift ? 16 : 1;
+                    int next = switch (hit.action()) {
+                        case MAX -> n == limit ? 1 : limit;
+                        case PLUS -> (int) Math.min(limit, (long) n + step);
+                        case MINUS -> Math.max(1, n - step);
+                        case REMOVE -> 0;
+                        default -> n;
                     };
-                    select(e, n);
+                    if (next == 0) {
+                        selected.remove(id);
+                        cart.remove(id);
+                    } else cart.put(id, next);
                 }
             }
-            hits.clear();
             return null;
         }
         return null;
     }
 
-    private void button(IndustryPanel.Display d, int bx, int by, int w, int h, String label, Control action,
-                        String id, boolean active, boolean selected, int mx, int my) {
-        Hit hit = new Hit(bx, by, w, h, action, id);
-        if (active) hits.add(hit);
-        boolean hover = active && hit.contains(mx, my);
-        d.rect(bx, by, w, h, hover ? GOLD : selected ? 0xFF5FC89F : 0xFF35536A);
-        d.rect(bx + 1, by + 1, w - 2, h - 2, selected ? 0xFF15503F : active ? 0xFF19374D : INK);
-        int pad = adapted ? Math.max(3, (w - label.length() * 7) / 2) : 3;
-        d.text(label, bx + pad, by + (adapted ? (h - 8) / 2 : 3), w - pad - 2,
-                adapted ? 1F : remote ? 0.61F : 0.70F, active ? WHITE : 0xFF7494A5);
-    }
-
-    /** Draws the order chooser and a read-only, paginated confirmation view. */
-    public void draw(IndustryPanel.Display d, int mx, int my) {
-        if (!open) return;
-        hits.clear();
-        tooltip = List.of();
-        if (adapted) {
-            drawAdapted(d, mx, my);
-            return;
-        }
-        List<Entry> visible = orders.values().stream()
-                .filter(e -> review ? count(e) > 0 : e.delivery() != buying).toList();
-        int pages = Math.max(1, (visible.size() + rows - 1) / rows);
-        page = Math.min(page, pages - 1);
-        int w = remote ? 39 : 78, h = remote ? 12 : 14;
-        button(d, x, y, w, h, d.translate(KEY + "deliver", quantity == 0 ? 0 : 1),
-                Control.DELIVER, "", true, !review && !buying, mx, my);
-        button(d, x + w + 2, y, w, h, d.translate(KEY + "buy", purchases.size()),
-                Control.BUY, "", true, !review && buying, mx, my);
-        int nav = x + width - (remote ? 52 : 76);
-        button(d, x + 2 * w + 4, y, nav - x - 2 * w - 6, h, d.translate(KEY + "exit"),
-                Control.BACK, "", true, false, mx, my);
-        int arrow = remote ? 13 : 18;
-        button(d, nav, y, arrow, h, "<", Control.PREV, "", page > 0, false, mx, my);
-        d.text((page + 1) + "/" + pages, nav + arrow + 3, y + 3, x + width - nav - 2 * arrow - 4, 0.64F, BLUE);
-        button(d, x + width - arrow, y, arrow, h, ">", Control.NEXT, "", page + 1 < pages, false, mx, my);
-        int rowTop = y + h + 2;
-        if (visible.isEmpty()) d.text(d.translate(KEY + "empty"), x + 6, rowTop + 8, width - 12, 0.7F, BLUE);
-        for (int i = 0; i < rows && page * rows + i < visible.size(); i++) {
-            Entry e = visible.get(page * rows + i);
-            drawRow(d, e, rowTop + i * step, mx, my);
-        }
-        Quote q = quote();
-        int foot = rowTop + rows * step;
-        int actionWidth = remote ? 58 : 80;
-        int contentWidth = width - actionWidth - 6;
-        String net = q.net() == 0 ? d.translate(KEY + "even")
-                : d.translate(KEY + (q.net() > 0 ? "receive" : "pay"), Math.abs(q.net()));
-        String reason = warning.isEmpty() ? q.issue() : warning;
-        String totals = d.translate(KEY + "totals", q.proceeds(), q.cost());
-        if (remote) {
-            d.text(totals, x + 2, foot + 1, width - 4, 0.64F, BLUE);
-            d.text(net, x + 2, foot + 11, contentWidth, 0.70F, GOLD);
-            d.text(d.translate(KEY + "bank"), x + 2, foot + 30, width - 4, 0.58F, BLUE);
-        } else {
-            d.text(net, x + 2, foot + 2, 94, 0.72F, GOLD);
-            d.text(totals, x + 98, foot + 2, contentWidth - 96, 0.66F, BLUE);
-            d.text(d.translate(KEY + "bank"), x + 111, foot + 12, contentWidth - 109, 0.59F, BLUE);
-        }
-        String note = !reason.isEmpty() ? reason : review ? "review" : "controls";
-        d.text(d.translate(KEY + note), x + 2, foot + (remote ? 21 : 12), remote ? contentWidth : 106, 0.60F,
-                !reason.isEmpty() && !reason.startsWith("need") ? RED : BLUE);
-        button(d, x + width - actionWidth, foot + (remote ? 10 : 1), actionWidth, 18,
-                d.translate(KEY + (review ? "confirm" : "review")), Control.SUBMIT, "",
-                q.valid(), q.valid(), mx, my);
-    }
-
-    private void drawRow(IndustryPanel.Display d, Entry e, int top, int mx, int my) {
-        int qty = count(e), limit = e.left();
-        int controls = x + width - (remote ? 61 : 86);
-        int signWidth = remote ? 14 : 17;
-        int buttonY = top + (remote ? 4 : 2);
-        d.rect(x, top, width, step - 1, qty > 0 ? 0xFF113C35 : INK);
-        int mark = x + 3;
-        int center = top + (step - 1) / 2;
-        if (review) {
-            d.text(e.delivery() ? "+" : "-", mark, center - 3, 10, 0.82F, e.delivery() ? GREEN : GOLD);
-        } else {
-            hits.add(new Hit(x, top, controls - x, step - 1, Control.CHECK, e.id()));
-            d.rect(mark, center - 5, 10, 10, qty > 0 ? GREEN : BLUE);
-            d.rect(mark + 1, center - 4, 8, 8, INK);
-            if (qty > 0) {
-                d.rect(mark + 2, center, 2, 2, GREEN);
-                d.rect(mark + 4, center + 1, 2, 2, GREEN);
-                d.rect(mark + 6, center - 2, 2, 4, GREEN);
-            }
-        }
-        icon(d, e, x + 15, center - 8, mx, my);
-        String name = name(d, e);
-        String info = d.translate(KEY + "price", e.price(), limit);
-        if (remote) {
-            d.text(name, x + 33, top + 2, controls - x - 35, 0.67F, WHITE);
-            d.text(info, x + 33, top + 11, controls - x - 35, 0.57F, BLUE);
-        } else {
-            d.text(name, x + 35, center - 3, 94, 0.73F, WHITE);
-            d.text(info, x + 132, center - 3, controls - x - 135, 0.65F, BLUE);
-        }
-        if (review) {
-            String amount = "×" + qty + "  " + (e.delivery() ? "+" : "−") + e.price() * qty + " UC";
-            d.text(amount, controls, center - 3, width - controls + x - 2, 0.7F, e.delivery() ? GREEN : GOLD);
-            return;
-        }
-        button(d, controls, buttonY, signWidth, 14, "−", Control.MINUS, e.id(), qty > 0, false, mx, my);
-        button(d, controls + signWidth + 1, buttonY, x + width - controls - 2 * signWidth - 2, 14,
-                Integer.toString(qty), Control.MAX, e.id(), true, qty > 0, mx, my);
-        button(d, x + width - signWidth, buttonY, signWidth, 14, "+",
-                Control.PLUS, e.id(), qty < limit, false, mx, my);
-    }
-
-    /** Fits the draft to a screen's current content area without discarding its selections. */
-    public void layout(int x, int y, int width, int height) {
-        if (this.x == x && this.y == y && this.width == width && this.height == height) return;
-        this.x = x;
-        this.y = y;
-        this.width = width;
-        this.height = height;
-        adapted = true;
-        rows = Math.max(height >= 90 ? 2 : 1, Math.min(10, listHeight() / 25));
-        page = 0;
-        hits.clear();
-    }
-
-    // Read-only rows need less space than quantity controls. Keep the full receipt visible on
-    // 427×240 GUI displays when the draft has one delivery and two purchases.
-    private boolean split() { return width >= (review ? 380 : 448); }
-    private int head() { return height >= 200 ? 24 : height < 100 ? 15 : 18; }
-    private int foot() { return height >= 200 ? 50 : height < 100 ? 30 : 34; }
-    private int listHeight() { return height - head() - foot() - 5; }
-
-    /** Changes page within the current list. Positive values advance. */
+    /** Positive deltas advance the cart or receipt page. */
     public void scroll(int delta) {
-        if (open) {
-            page = Math.max(0, Math.min(orders.size(), page + delta));
-            hits.clear();
-        }
+        if (!open || pending) return;
+        page = Math.max(0, Math.min(size(), page + delta));
+        hits.clear();
     }
 
-    /** Returns the center of an active control in panel coordinates, or null if not visible. */
+    /** Center of an enabled cart control in panel coordinates. */
     public int[] actionPoint(String action, int row) {
-        Control control = switch (action) {
-            case "confirm" -> Control.SUBMIT;
-            case "check" -> Control.CHECK;
-            case "plus" -> Control.PLUS;
-            case "minus" -> Control.MINUS;
-            case "buy" -> Control.BUY;
-            case "deliver" -> Control.DELIVER;
-            case "max" -> Control.MAX;
-            case "exit" -> Control.BACK;
-            default -> null;
-        };
-        int index = -1;
-        for (Hit hit : hits) {
-            if (!hit.id().isEmpty()) {
-                Entry e = orders.get(hit.id());
-                if (e == null || e.delivery() == buying) continue;
-                if (hit.action() == Control.CHECK) index++;
-                if (index != row) continue;
-            }
-            if (hit.action() != control) continue;
-            return new int[]{hit.x() + hit.w() / 2, hit.y() + hit.h() / 2};
+        for (var hit : hits) {
+            if (!hit.action().name().equalsIgnoreCase(action) || hit.row() >= 0 && hit.row() != row) continue;
+            return new int[]{hit.box().x() + hit.box().w() / 2, hit.box().midY()};
         }
         return null;
     }
 
-    private void drawAdapted(IndustryPanel.Display d, int mx, int my) {
-        List<Entry> deliveries = new ArrayList<>(), buys = new ArrayList<>();
-        for (var e : orders.values()) {
-            if (!review || count(e) > 0) (e.delivery() ? deliveries : buys).add(e);
-        }
-        List<Entry> visible = buying ? buys : deliveries;
-        if (review && !split()) {
-            visible = new ArrayList<>(deliveries);
-            visible.addAll(buys);
-        }
-        int count = split() ? Math.max(deliveries.size(), buys.size()) : visible.size();
-        int pages = Math.max(1, (count + rows - 1) / rows);
-        page = Math.min(page, pages - 1);
-        int arrow = head() - 2;
-        int nav = x + width - arrow * 2 - (width < 350 ? 33 : 53);
-        int w = (nav - x - 9) / 3;
-        button(d, x, y, w, arrow, d.translate(KEY + "deliver", quantity > 0 ? 1 : 0),
-                Control.DELIVER, "", true, !review && !buying, mx, my);
-        button(d, x + w + 3, y, w, arrow, d.translate(KEY + "buy", purchases.size()),
-                Control.BUY, "", true, !review && buying, mx, my);
-        button(d, x + 2 * (w + 3), y, w, arrow, d.translate(KEY + "exit"),
-                Control.BACK, "", true, false, mx, my);
-        button(d, nav, y, arrow, arrow, "<", Control.PREV, "", page > 0, false, mx, my);
-        d.text((page + 1) + "/" + pages, nav + arrow + 5, y + (arrow - 8) / 2,
-                x + width - nav - arrow * 2 - 7, 1F, BLUE);
-        button(d, x + width - arrow, y, arrow, arrow, ">", Control.NEXT, "",
-                page + 1 < pages, false, mx, my);
-        if (split()) {
-            int column = (width - 6) / 2;
-            drawColumn(d, deliveries, x, column, true, mx, my);
-            drawColumn(d, buys, x + column + 6, width - column - 6, false, mx, my);
-        } else {
-            drawColumn(d, visible, x, width, !buying, mx, my);
-        }
+    /** Hovered item, delivery tag, or settlement information. */
+    public List<String> tooltip() { return tooltip; }
 
-        Quote q = quote();
-        if (review && q.valid() && split() && rows >= 4 && count <= rows - 2) {
-            int w1 = (width - 6) / 2;
-            int top = y + head() + listHeight() - 47;
-            drawBalance(d, x, top, w1, "gui.mnera.hub.bank_short", bank, bank + q.net());
-            drawBalance(d, x + w1 + 6, top, width - w1 - 6, "gui.mnera.hub.wide.goal_funds", funds, funds - q.net());
+    private void button(Display d, Box b, String text, Control control, boolean enabled, boolean accent, int mx, int my) {
+        button(d, b, text, control, "", -1, enabled, accent, mx, my);
+    }
+
+    private void button(Display d, Box b, String text, Control control, String id, int row, boolean enabled,
+                        boolean accent, int mx, int my) {
+        enabled &= !pending;
+        if (enabled) hits.add(new Hit(b, control, id, row));
+        boolean hover = enabled && b.contains(mx, my);
+        d.rect(b.x(), b.y(), b.w(), b.h(), hover ? GOLD : accent ? 0xFF5FC89F : 0xFF48627A);
+        d.rect(b.x() + 1, b.y() + 1, b.w() - 2, b.h() - 2,
+                accent ? 0xFF15503F : enabled ? 0xFF1E3449 : INK);
+        int span = text.codePoints().map(c -> c < 128 ? 6 : 9).sum();
+        int pad = Math.max(2, (b.w() - span) / 2);
+        d.text(text, b.x() + pad, b.midY() - 4, b.w() - pad - 2, 1F,
+                !enabled ? 0xFF8397AB : control == Control.REMOVE ? RED : WHITE);
+    }
+
+    /** Header, paged lines and a persistent summary that includes the actual net payment. */
+    public void draw(Display d, int mx, int my) {
+        if (!open) return;
+        hits.clear();
+        tooltip = List.of();
+        int head = area.h() >= 200 ? 21 : area.h() < 100 ? 13 : 16;
+        int foot = area.h() >= 200 ? 47 : area.h() < 100 ? 30 : 34;
+        int body = area.h() - head - foot - 6;
+        int rows = Math.max(2, Math.min(9, body / 24));
+        var visible = cart.keySet().stream().filter(id -> !review || selected.contains(id)).toList();
+        int columns = area.w() >= 545 && visible.size() > rows ? 2 : 1;
+        int capacity = rows * columns, pages = Math.max(1, (visible.size() + capacity - 1) / capacity);
+        page = Math.min(page, pages - 1);
+        Box bar = area.row(0, head);
+        int nav = 2 * head + 40;
+        int nameWidth = Math.min(114, area.w() / 4);
+        drawCart(d, bar.x() + 1, bar.midY() - 5);
+        d.text(d.translate(KEY + (review ? "receipt" : "title"), selected.size(), size()),
+                bar.x() + 16, bar.midY() - 4, nameWidth - 18, 1F, GOLD);
+        Box tools = bar.col(nameWidth, bar.w() - nav - nameWidth - 5);
+        if (review) {
+            button(d, tools.part(0, 2, 2), d.translate(KEY + "edit"), Control.EDIT, true, false, mx, my);
+            button(d, tools.part(1, 2, 2), d.translate(KEY + "exit"), Control.EXIT, true, false, mx, my);
+        } else {
+            boolean all = size() > 0 && selected.size() == size();
+            button(d, tools.part(0, 3, 2), d.translate(KEY + (all ? "none" : "all")), Control.ALL, size() > 0, false, mx, my);
+            button(d, tools.part(1, 3, 2), d.translate(KEY + "clear"), Control.CLEAR, size() > 0, false, mx, my);
+            button(d, tools.part(2, 3, 2), d.translate(KEY + "exit"), Control.EXIT, true, false, mx, my);
         }
-        int bottom = y + height - foot();
-        int submit = width < 350 ? 74 : 110;
-        int space = width - submit - 12;
+        button(d, bar.col(bar.w() - nav, head), "<", Control.PREV, page > 0, false, mx, my);
+        d.text((page + 1) + "/" + pages, bar.right() - nav + head + 7, bar.midY() - 4, 31, 1F, BLUE);
+        button(d, bar.col(bar.w() - head, head), ">", Control.NEXT, page + 1 < pages, false, mx, my);
+        Box list = area.row(head + 3, body);
+        d.rect(list.x(), list.y(), list.w(), list.h(), 0xFF0B1722);
+        int lines = Math.min(rows, Math.max(1, visible.size() - page * capacity));
+        int stride = Math.min(40, body / lines);
+        for (int i = 0; i < capacity && i + page * capacity < visible.size(); i++) {
+            Line line = orders.get(visible.get(i + page * capacity));
+            Box b = list.part(i / rows, columns, 5).row(i % rows * stride, stride - 1);
+            drawRow(d, line, i, b, mx, my);
+        }
+        boolean settled = "sent".equals(warning) || "sold".equals(warning);
+        if (visible.isEmpty()) TerminalPanel.empty(d, list, d.translate(KEY + (settled ? warning : "empty")));
+        Quote q = quote();
+        if (review && q.valid() && columns == 1 && body - lines * stride >= 35) {
+            Box balances = list.row(body - 33, 33);
+            drawBalance(d, balances.part(0, 2, 4), "gui.mnera.hub.bank_short", bank, bank + q.net());
+            drawBalance(d, balances.part(1, 2, 4), "gui.mnera.hub.wide.goal_funds", funds, funds - q.net());
+        }
+        Box bottom = area.row(area.h() - foot, foot);
+        d.rect(bottom.x(), bottom.y(), bottom.w(), foot, 0xFF102333);
+        d.rect(bottom.x(), bottom.y(), bottom.w(), 1, 0xFF3F617D);
+        int btn = Math.min(118, area.w() / 4), space = area.w() - btn - 13;
+        int step = (foot - 3) / 3, top = bottom.y() + (step - 8) / 2 + 2;
         String net = q.net() == 0 ? d.translate(KEY + "even")
                 : d.translate(KEY + (q.net() > 0 ? "receive" : "pay"), Math.abs(q.net()));
-        String reason = warning.isEmpty() ? q.issue() : warning;
-        String note = !reason.isEmpty() ? reason : review ? "review" : "controls";
-        d.rect(x, bottom, width, foot(), 0xFF0C1F2E);
-        d.rect(x, bottom, width, 1, 0xFF2D637C);
-        int line = (foot() - 3) / 3;
-        int first = bottom + (line - 8) / 2 + 2;
-        int netW = Math.min(148, space * 42 / 100);
-        d.text(net, x + 4, first, netW, 1F, q.net() >= 0 ? GREEN : GOLD);
-        d.text(d.translate(KEY + "totals", q.proceeds(), q.cost()), x + 8 + netW, first,
+        int netW = Math.min(128, space * 42 / 100);
+        d.text(net, bottom.x() + 4, top, netW, 1F, q.net() > 0 ? GREEN : GOLD);
+        d.text(d.translate(KEY + "totals", q.proceeds(), q.cost()), bottom.x() + netW + 8, top,
                 space - netW - 4, 1F, WHITE);
-        d.text(d.translate(KEY + note), x + 4, first + line, space, 1F,
-                !reason.isEmpty() && !reason.startsWith("need") ? RED : GOLD);
-        d.text(d.translate(KEY + "bank"), x + 4, first + line * 2, space, 0.92F, BLUE);
-        int h = Math.min(26, foot() - 8);
-        button(d, x + width - submit - 4, bottom + (foot() - h) / 2, submit, h,
-                d.translate(KEY + (review ? "confirm" : "review")), Control.SUBMIT, "",
-                q.valid(), q.valid(), mx, my);
+        String issue = pending ? "pending" : settled ? "success" : !warning.isEmpty() ? warning : q.issue();
+        String note = switch (issue) {
+            case "village_short" -> d.translate(KEY + issue, q.net() - funds);
+            case "bank_short" -> d.translate(KEY + issue, -q.net() - bank);
+            case "" -> d.translate(KEY + (review ? "shipping" : "controls"));
+            default -> d.translate(issue.startsWith("status.") ? issue : KEY + issue);
+        };
+        d.text(note, bottom.x() + 4, top + step, space, 1F, issue.isEmpty() ? BLUE :
+                "success".equals(issue) ? GREEN : RED);
+        d.text(d.translate(KEY + (remote ? "remote" : "bank"), TriModePowerMath.TERMINAL_COST_TRADE_FE),
+                bottom.x() + 4, top + 2 * step, space, .94F, BLUE);
+        if (bottom.contains(mx, my)) tooltip = List.of(note, d.translate(KEY + "shipping"));
+        button(d, new Box(bottom.right() - btn - 4, bottom.y() + 4, btn, foot - 8),
+                d.translate(KEY + (review ? "confirm" : "review")), Control.CONFIRM,
+                q.valid(), q.valid() && !pending, mx, my);
     }
 
-    private static void drawBalance(IndustryPanel.Display d, int left, int top, int w, String key, long before, long after) {
+    private static void drawCart(Display d, int x, int y) {
+        d.rect(x, y, 3, 2, GOLD);
+        d.rect(x + 2, y + 1, 1, 5, WHITE);
+        d.rect(x + 3, y + 2, 9, 1, WHITE);
+        d.rect(x + 3, y + 3, 8, 3, 0xFF297187);
+        d.rect(x + 4, y + 3, 1, 3, BLUE);
+        d.rect(x + 7, y + 3, 1, 3, BLUE);
+        d.rect(x + 10, y + 3, 1, 3, WHITE);
+        d.rect(x + 3, y + 6, 8, 1, WHITE);
+        d.rect(x + 3, y + 8, 2, 2, GOLD);
+        d.rect(x + 9, y + 8, 2, 2, GOLD);
+    }
+
+    private static void drawBalance(Display d, Box b, String key, long before, long after) {
         int tint = after > before ? GREEN : after < before ? GOLD : BLUE;
-        d.rect(left + 1, top, w - 2, 45, 0xFF112A3C);
-        d.rect(left + 1, top, 2, 45, tint);
-        d.text(d.translate(key), left + 10, top + 7, w - 18, 1F, BLUE);
-        d.text(before + " UC  →  " + after + " UC", left + 10, top + 24, w - 18, 1F, tint);
+        d.rect(b.x(), b.y(), b.w(), b.h(), 0xFF112A3C);
+        d.rect(b.x(), b.y(), 2, b.h(), tint);
+        d.text(d.translate(key), b.x() + 8, b.y() + 5, b.w() - 14, 1F, BLUE);
+        d.text(before + " UC  →  " + after + " UC", b.x() + 8, b.y() + 19, b.w() - 14, 1F, tint);
     }
 
-    private void drawColumn(IndustryPanel.Display d, List<Entry> entries, int left, int size, boolean deliverySide,
-                            int mx, int my) {
-        int top = y + head(), body = listHeight();
-        d.rect(left, top, size, body + 2, 0xFF0A1620);
-        int lineColor = deliverySide ? GREEN : GOLD;
-        d.rect(left, top, size, 1, lineColor);
-        int start = split() && entries.size() <= rows ? 0 : page * rows;
-        boolean roomy = split() && rows >= 4 && entries.size() <= Math.max(2, rows / 2);
-        int stride = roomy ? Math.min(46, (body - (review ? 48 : 0)) / Math.max(1, entries.size())) : 0;
-        if (start >= entries.size()) {
-            d.text(d.translate(KEY + "empty"), left + 10, top + body / 2 - 4, size - 20, 1F, BLUE);
-            return;
-        }
-        for (int i = 0; i < rows && start + i < entries.size(); i++) {
-            Entry e = entries.get(start + i);
-            int n = count(e);
-            int ry = top + 2 + (roomy ? i * stride : i * body / rows);
-            int h = roomy ? stride - 2 : (i + 1) * body / rows - i * body / rows - 1;
-            int mid = ry + h / 2;
-            int controls = left + size - (review ? Math.min(135, size * 2 / 5) : size >= 270 ? 92 : 76);
-            int wid = controls - left - 38;
-            Hit toggle = new Hit(left, ry, controls - left, h, Control.CHECK, e.id());
-            d.rect(left, ry, size, h, n > 0 ? 0xFF113C35 :
-                    toggle.contains(mx, my) ? 0xFF1A384C : INK);
-            if (!review) {
-                hits.add(toggle);
-                d.rect(left + 4, mid - 5, 10, 10, n > 0 ? GREEN : BLUE);
-                d.rect(left + 5, mid - 4, 8, 8, INK);
-                if (n > 0) {
-                    d.rect(left + 6, mid, 2, 2, GREEN);
-                    d.rect(left + 8, mid + 1, 2, 2, GREEN);
-                    d.rect(left + 10, mid - 2, 2, 4, GREEN);
-                }
-            } else {
-                d.text(e.delivery() ? "+" : "-", left + 4, mid - 4, 10, 1F, e.delivery() ? GREEN : GOLD);
+    private void drawRow(Display d, Line line, int row, Box b, int mx, int my) {
+        String id = line.id();
+        boolean checked = selected.contains(id);
+        int n = count(id), mid = b.midY();
+        int accent = line.buying() ? GOLD : 0xFF74D8FF;
+        d.rect(b.x(), b.y(), b.w(), b.h(), checked ? line.buying() ? 0xFF2B241C : 0xFF152C40 : INK);
+        d.rect(b.x(), b.y(), 2, b.h(), checked ? accent : BLUE);
+        int x = b.x() + 5;
+        if (!review) {
+            if (!pending) hits.add(new Hit(b.col(0, 34), Control.CHECK, id, row));
+            d.rect(x, mid - 5, 10, 10, checked ? GREEN : BLUE);
+            d.rect(x + 1, mid - 4, 8, 8, INK);
+            if (checked) {
+                d.rect(x + 2, mid - 1, 1, 2, GREEN);
+                d.rect(x + 3, mid, 1, 2, GREEN);
+                for (int i = 0; i < 4; i++) d.rect(x + 4 + i, mid + 1 - i, 1, 2, GREEN);
             }
-            icon(d, e, left + 16, mid - 8, mx, my);
-            d.text(name(d, e), left + 35, mid - (h >= 34 ? 12 : 10), wid, 1F, WHITE);
-            d.text(d.translate(KEY + "price", e.price(), e.left()), left + 35, mid + (h >= 34 ? 4 : 1), wid, 1F, BLUE);
-            if (review) {
-                String amount = "×" + n + "   " + (e.delivery() ? "+" : "−") + e.price() * n + " UC";
-                d.text(amount, controls, mid - 4, size + left - controls - 3, 1F, e.delivery() ? GREEN : GOLD);
-                continue;
-            }
-            int sign = size >= 270 ? 21 : 17;
-            int cy = mid - 9;
-            button(d, controls, cy, sign, 18, "−", Control.MINUS, e.id(), n > 0, false, mx, my);
-            button(d, controls + sign + 2, cy, left + size - controls - sign * 2 - 7, 18,
-                    Integer.toString(n), Control.MAX, e.id(), true, n > 0, mx, my);
-            button(d, left + size - sign - 3, cy, sign, 18, "+", Control.PLUS, e.id(),
-                    n < e.left(), false, mx, my);
+            x += 14;
         }
-    }
-
-    /** Accepted variants for the hovered delivery icon, including on the confirmation page. */
-    public List<String> tooltip() {
-        return tooltip;
-    }
-
-    private void icon(IndustryPanel.Display d, Entry e, int x, int y, int mx, int my) {
-        d.item(e.item(), x, y);
-        if (!e.optionalTag().isBlank() && mx >= x && mx < x + 16 && my >= y && my < y + 16) {
-            tooltip = List.of(name(d, e), d.translate("gui.mnera.order.tooltip.accepts_tag", e.optionalTag()));
-        }
-    }
-
-    private static String name(IndustryPanel.Display d, Entry e) {
-        if (!e.enchant().isBlank()) {
-            String[] parts = e.enchant().split(":", 3);
-            if (parts.length == 3) return d.translate("enchantment." + parts[0] + "." + parts[1]) + " " + parts[2];
-        }
-        return d.itemName(e.item());
+        d.item(line.item(), x, mid - 8);
+        int end = b.right() - (review ? 4 : 109);
+        int subtotal = Math.min(116, (end - x - 20) * 4 / 10);
+        int nameWidth = end - x - 24 - subtotal;
+        int top = mid - 9;
+        String name = line.enchantmentOrName(d);
+        d.text(name, x + 20, top, nameWidth, 1F, checked ? WHITE : BLUE);
+        String unit = d.translate("gui.mnera.hub.unit_price", line.price());
+        d.text(d.translate(KEY + (line.buying() ? "sell_line" : "buy_line"), unit),
+                x + 20, mid + 1, nameWidth, .90F, accent);
+        if (mx >= x && mx < end && my >= b.y() && my < b.bottom()) tooltip = line.details(d, false);
+        String total = line.price() > Long.MAX_VALUE / n ? d.translate(KEY + "large")
+                : (line.buying() ? "+" : "−") + line.price() * n + " UC";
+        d.text(review ? "×" + n + "  " + total : total, end - subtotal, mid - 4, subtotal,
+                1F, !checked ? BLUE : line.buying() ? GREEN : GOLD);
+        if (review) return;
+        Box tools = new Box(end + 3, mid - 8, 103, 16);
+        button(d, tools.col(0, 19), "−", Control.MINUS, id, row, n > 1, false, mx, my);
+        button(d, tools.col(21, 35), Integer.toString(n), Control.MAX, id, row, true, checked, mx, my);
+        button(d, tools.col(58, 19), "+", Control.PLUS, id, row, n < line.left(), false, mx, my);
+        button(d, tools.col(83, 20), "×", Control.REMOVE, id, row, true, false, mx, my);
     }
 }

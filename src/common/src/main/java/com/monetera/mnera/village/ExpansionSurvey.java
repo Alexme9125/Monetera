@@ -12,13 +12,21 @@ final class ExpansionSurvey {
     private static final int SOURCE = -2;
     private static final Column UNAVAILABLE = new Column(0, false, false, false, null);
     private final TerrainProbe probe;
+    private final VillageRecord village;
+    private final SiteSearch searchInfo;
+    private final boolean grade;
+    private int[] detourParent;
+    private java.util.List<BlockPos3i> approach = java.util.List.of();
     private final BlockPos3i hub;
     private final int radius;
     private final int side;
     private final Column[] columns;
+    private final int[] surface;
     private final Column[] footways;
     private final boolean[] centers;
     private final boolean[] futureWork;
+    // Roads laid in a single relocation are walkable shared routes, never new building lots.
+    private final java.util.BitSet sharedPaths = new java.util.BitSet();
     private final int[] parent;
     private final int[] queue;
     private int head;
@@ -30,12 +38,20 @@ final class ExpansionSurvey {
     private int detourBudget;
 
     ExpansionSurvey(VillageRecord village, TerrainProbe probe, Aabb3i ownZone) {
+        this(village, probe, ownZone, new SiteSearch("", VillagePlanning.Use.HOUSING, null));
+    }
+
+    ExpansionSurvey(VillageRecord village, TerrainProbe probe, Aabb3i ownZone, SiteSearch info) {
+        this.village = village;
+        searchInfo = info;
+        grade = village.planning().grade;
         this.probe = probe;
         hub = village.getHubPos();
         // Includes the front edge of a 15-wide building and its longest permitted entry.
         radius = village.getMaxExpansionRadius() + 16;
         side = 2 * radius + 1;
         columns = new Column[side * side];
+        surface = new int[columns.length];
         footways = new Column[columns.length];
         centers = new boolean[columns.length];
         futureWork = new boolean[columns.length];
@@ -53,8 +69,16 @@ final class ExpansionSurvey {
             exclude(job.getBoundingBox());
             for (WorldBlockPlacement b : job.getPlacements()) {
                 int k = index(b.pos().x(), b.pos().z());
-                if (k >= 0) futureWork[k] = true;
+                if (k < 0) continue;
+                if (village.planning().settling
+                        && "minecraft:dirt_path".equals(b.blockId())
+                        && !job.getBoundingBox().containsHorizontal(b.pos().x(), b.pos().z()))
+                    sharedPaths.set(k);
+                else futureWork[k] = true;
             }
+        }
+        for (var plot : village.planning().plots()) {
+            if (!plot.zone() && plot != info.exact) exclude(plot.box());
         }
         for (AidConstructionProject aid : village.getAidProjects()) {
             if (aid.reservedZone() != null && !aid.reservedZone().equals(ownZone)) exclude(aid.reservedZone());
@@ -85,7 +109,9 @@ final class ExpansionSurvey {
         // Once the shared flood has visited every accessible column, a site without even
         // one possible reachable landing needs no further terrain or volume probes.
         if (started && head == tail && !possibleLanding(x, z, halfDepth)) return false;
-        return column(x, z).land;
+        var c = column(x,z);
+        if (!c.land) reject(x,z,c);
+        return c.land;
     }
 
     private boolean possibleLanding(int cx, int cz, int halfDepth) {
@@ -101,23 +127,56 @@ final class ExpansionSurvey {
     /** Candidate base heights. The complete floor sits above the highest natural point. */
     record Site(int low, int high) {}
 
-    Site drySite(Aabb3i box) {
-        // Reject cliffs, water, tree trunks and existing structures before scanning the interior.
-        int low = Integer.MAX_VALUE, high = Integer.MIN_VALUE;
-        for (int i = 0; i < 4; i++) {
-            Column c = column((i & 1) == 0 ? box.minX() : box.maxX(), i < 2 ? box.minZ() : box.maxZ());
-            if (!c.land) return null;
-            low = Math.min(low, c.y);
-            high = Math.max(high, c.y);
+    private void reject(int x, int z, Column c) {
+        int y = c == UNAVAILABLE ? hub.y() : c.y;
+        if (!probe.isLoaded(x, y, z)) {
+            searchInfo.reject("unloaded", new BlockPos3i(x, y, z));
+            return;
         }
-        if ((long) high - low > ExpansionPlanner.MAX_ELEVATION_DELTA) return null;
+        if (c == UNAVAILABLE) {
+            int index = index(x, z);
+            if (index < 0 || futureWork[index]) {
+                searchInfo.reject("reserved", new BlockPos3i(x, y, z));
+                return;
+            }
+            y = surface[index];
+            if (!probe.isLoaded(x, y, z)) {
+                searchInfo.reject("unloaded", new BlockPos3i(x, y, z));
+                return;
+            }
+        }
+        String id = probe.blockId(x, y, z);
+        searchInfo.reject(
+                c.water
+                        ? "water"
+                        : c.road
+                                ? "road"
+                                : id.endsWith("_log")
+                                                || id.endsWith("_leaves")
+                                                || id.equals("minecraft:bamboo")
+                                        ? "trees"
+                                        : "protected",
+                new BlockPos3i(x, y, z));
+    }
+
+    Site drySite(Aabb3i box) {
+        int low = Integer.MAX_VALUE, high = Integer.MIN_VALUE, wet = 0;
         for (int z = box.minZ(); z <= box.maxZ(); z++) {
             for (int x = box.minX(); x <= box.maxX(); x++) {
                 Column c = column(x, z);
-                if (!c.land) return null;
+                if (!c.land && !(grade && c.water && ++wet * 3 <= box.footprintArea())) {
+                    reject(x, z, c);
+                    return null;
+                }
                 low = Math.min(low, c.y);
                 high = Math.max(high, c.y);
-                if ((long) high - low > ExpansionPlanner.MAX_ELEVATION_DELTA) return null;
+                if ((long) high - low
+                        > (grade
+                                ? ExpansionPlanner.MAX_FOUNDATION_PILLAR_DEPTH
+                                : ExpansionPlanner.MAX_ELEVATION_DELTA)) {
+                    searchInfo.reject("slope", new BlockPos3i(x, c.y, z));
+                    return null;
+                }
             }
         }
         return new Site(low, high);
@@ -130,10 +189,21 @@ final class ExpansionSurvey {
                 // Queued entrance steps may meet the outside of a reservation. They still
                 // cannot occupy its footprint, its own stairs, or any certified walking route.
                 Column c = inspectColumn(x, z, inside);
-                if (!c.land && (inside || (!c.road && !c.water))) return false;
-                if (Math.abs((long) c.y - low) > ExpansionPlanner.MAX_FOUNDATION_PILLAR_DEPTH) return false;
+                if (!c.land && !(c.water && (grade || !inside)) && !(!inside && c.road)) {
+                    reject(x, z, c);
+                    return false;
+                }
+                if (Math.abs((long) c.y - low) > ExpansionPlanner.MAX_FOUNDATION_PILLAR_DEPTH)
+                    return false;
                 if (!c.water && !protectedFreeBelow(c, x, z, low)) return false;
-                if (!clearAbove(c, x, z, top)) return false;
+                if (!clearAbove(c, x, z, top)) {
+                    int y = c.checkedHigh + 1;
+                    String id = probe.isLoaded(x, y, z) ? probe.blockId(x, y, z) : "";
+                    searchInfo.reject(
+                            id.endsWith("_leaves") || id.endsWith("_log") ? "trees" : "protected",
+                            new BlockPos3i(x, y, z));
+                    return false;
+                }
             }
         }
         return true;
@@ -179,11 +249,15 @@ final class ExpansionSurvey {
     private Column inspect(int x, int z) {
         if (!probe.isLoaded(x, hub.y(), z)) return UNAVAILABLE;
         int y = probe.getSurfaceY(x, z);
+        surface[index(x,z)] = y;
         if (!probe.isLoaded(x, y, z) || !probe.isLoaded(x, y + 2, z)
                 || probe.isPlayerPlaced(x, y, z)) return UNAVAILABLE;
         String id = probe.blockId(x, y, z);
-        boolean road = probe.isRoadSurface(x, y, z)
-                || ("minecraft:stone_bricks".equals(id) && besideRoad(x, y, z));
+        boolean road =
+                sharedPaths.get(index(x, z))
+                        || village.planning().publicWay(x, y, z, id)
+                        || probe.isRoadSurface(x, y, z)
+                        || ("minecraft:stone_bricks".equals(id) && besideRoad(x, y, z));
         boolean land = !road && probe.isSolidFoundation(x, y, z) && !probe.isProtectedOrOccupied(x, y, z);
         Facing2D stair = null;
         if (!land && !road) {
@@ -206,13 +280,16 @@ final class ExpansionSurvey {
         return new Column(y, land, road, false, stair);
     }
 
+    boolean water(int x,int z) { return column(x,z).water; }
+
     int height(int x, int z) { return column(x, z).y; }
 
     /** An approach may end on an existing road but may not cover or replace that road. */
     boolean acceptsStep(int x, int floor, int z) {
         Column c = column(x, z);
         return (c.land || (c.road && c.y == floor)) && c.y <= floor
-                && (long) floor - c.y <= ExpansionPlanner.MAX_ELEVATION_DELTA + 1
+                && (c.y < floor || !(probe instanceof SiteTerrain site) || site.walkingClear(x,floor,z))
+                && (long) floor - c.y <= (grade ? ExpansionPlanner.MAX_FOUNDATION_PILLAR_DEPTH : ExpansionPlanner.MAX_ELEVATION_DELTA) + 1
                 && clearAbove(c, x, z, floor + 2) && probe.hasHeadroom(x, floor, z);
     }
 
@@ -267,7 +344,9 @@ final class ExpansionSurvey {
         if (footways[k] == null) {
             Column c = column(x, z);
             if (c == UNAVAILABLE) c = plaza(x, z);
-            footways[k] = c != UNAVAILABLE && !c.water && (c.stair != null || probe.isWalkableSurface(x, c.y, z))
+            footways[k] = c != UNAVAILABLE && !c.water
+                    && (!(probe instanceof SiteTerrain site) || site.walkingClear(x,c.y,z))
+                    && (c.stair != null || probe.isWalkableSurface(x, c.y, z))
                     && clearAbove(c, x, z, c.y + 2) && probe.hasHeadroom(x, c.y, z) ? c : UNAVAILABLE;
         }
         return footways[k] == UNAVAILABLE ? -1 : k;
@@ -306,6 +385,7 @@ final class ExpansionSurvey {
                 for (Facing2D dir : DIRECTIONS) {
                     int bank = streetAcrossPool(dir);
                     if (bank < 0) bank = coveredWellRim(dir);
+                    if (bank < 0) bank = decoratedBell(dir);
                     if (bank >= 0) {
                         parent[bank] = SOURCE;
                         queue[tail++] = bank;
@@ -314,6 +394,53 @@ final class ExpansionSurvey {
             }
         }
         return tail > 0;
+    }
+
+    // Generated spruce trapdoor pedestals and roofed acacia wells leave standing room
+    // at the second cell. Require the actual material sequence and a connected public lane.
+    private int decoratedBell(Facing2D dir) {
+        BlockPos3i inner = hub.offset(dir, 1), rim = hub.offset(dir, 2), exit = hub.offset(dir, 3);
+        for (BlockPos3i p : new BlockPos3i[] {inner, rim, exit}) {
+            for (int dy = -4; dy <= 1; dy++) {
+                int y = hub.y() + dy;
+                if (!probe.isLoaded(p.x(), y, p.z()) || probe.isPlayerPlaced(p.x(), y, p.z()))
+                    return -1;
+            }
+        }
+        boolean spruce =
+                "minecraft:spruce_planks".equals(probe.blockId(hub.x(), hub.y() - 1, hub.z()))
+                        && "minecraft:spruce_trapdoor"
+                                .equals(probe.blockId(inner.x(), hub.y() - 1, inner.z()))
+                        && probe.isRoadSurface(inner.x(), hub.y() - 2, inner.z())
+                        && probe.hasHeadroom(inner.x(), hub.y() - 1, inner.z());
+        boolean well =
+                !spruce
+                        && probe.isNaturalWaterSource(inner.x(), hub.y() - 2, inner.z())
+                        && "minecraft:acacia_stairs"
+                                .equals(probe.blockId(inner.x(), hub.y() + 1, inner.z()))
+                        && "minecraft:acacia_wood"
+                                .equals(probe.blockId(rim.x(), hub.y() - 2, rim.z()))
+                        && TerrainProbe.standingTorch(probe.blockId(rim.x(), hub.y() - 1, rim.z()))
+                        && probe.hasHeadroom(inner.x(), hub.y() - 2, inner.z())
+                        && probe.hasHeadroom(rim.x(), hub.y() - 2, rim.z());
+        if (!spruce && !well) return -1;
+        int floor = hub.y() - (spruce ? 2 : 3);
+        int street = walkable(exit.x(), exit.z());
+        if (street < 0
+                || footways[street].y != floor
+                || !probe.isRoadSurface(exit.x(), floor, exit.z())) return -1;
+        int k = index(rim.x(), rim.z());
+        if (k < 0 || futureWork[k] || !probe.isRoadSurface(rim.x(), floor, rim.z())) return -1;
+        if (spruce) {
+            if (walkable(rim.x(), rim.z()) < 0 || footways[k].y != floor) return -1;
+        } else {
+            if (!probe.isWalkableSurface(rim.x(), floor + 1, rim.z())
+                    || !probe.isSolidFoundation(rim.x(), floor - 1, rim.z())) return -1;
+            footways[k] = new Column(floor + 1, false, false, false, null);
+        }
+        if (connected(k, street, dir)) return k;
+        footways[k] = UNAVAILABLE;
+        return -1;
     }
 
     /** A bell can hang over a roofed well. Only the dry masonry rim facing an actual path
@@ -393,9 +520,12 @@ final class ExpansionSurvey {
             }
         }
         if (parent[goal] == UNSEEN) return false;
+        var path = new java.util.ArrayList<BlockPos3i>();
         for (int p = goal; p >= 0; p = parent[p]) {
             if (blocked(p, house, steps)) return detour(goal, house, steps);
+            path.add(new BlockPos3i(x(p),footways[p].y,z(p)));
         }
+        approach = path;
         return true;
     }
 
@@ -407,6 +537,7 @@ final class ExpansionSurvey {
         if (detourBudget <= 0) return false;
         if (alternate == null) {
             alternate = new int[columns.length];
+            detourParent = new int[columns.length];
             visited = new int[columns.length];
         }
         int start = 0, end = 0;
@@ -414,15 +545,60 @@ final class ExpansionSurvey {
         alternate[end++] = goal;
         while (start < end && detourBudget-- > 0) {
             int p = alternate[start++];
-            if (parent[p] == SOURCE) return true;
+            if (parent[p] == SOURCE) {
+                var path = new java.util.ArrayList<BlockPos3i>();
+                for (int at = p;;at = detourParent[at]) {
+                    path.add(new BlockPos3i(x(at),footways[at].y,z(at)));
+                    if (at == goal) break;
+                }
+                java.util.Collections.reverse(path);
+                approach = path;
+                return true;
+            }
             for (Facing2D dir : DIRECTIONS) {
                 int k = walkable(x(p) + dir.stepX(), z(p) + dir.stepZ());
                 if (k < 0 || visited[k] == search || blocked(k, house, steps) || !connected(p, k, dir)) continue;
                 visited[k] = search;
+                detourParent[k] = p;
                 alternate[end++] = k;
             }
         }
         return false;
+    }
+
+    boolean sharedPath(int x, int z) {
+        int cell = index(x, z);
+        return cell >= 0 && sharedPaths.get(cell);
+    }
+
+    /** Follow the certified walk to the first existing street. Pave bare soil only. */
+    void connect(java.util.Map<BlockPos3i, String> blocks, java.util.List<Aabb3i> zones) {
+        boolean settling = village.planning().settling;
+        if (approach.isEmpty()
+                || (!settling && (!grade || approach.get(0).horizontalDistanceSq(hub) < 24 * 24)))
+            return;
+        for (BlockPos3i p : approach) {
+            int x = p.x(), y = p.y(), z = p.z();
+            if (sharedPath(x, z)
+                    || probe.isRoadSurface(x, y, z)
+                    || p.horizontalDistanceSq(hub) <= (settling ? 2 : 25)) break;
+            // The recessed path surface can make the last rise exceed a villager's step height.
+            // Keep both level landing blocks and the immediate turning space at full height.
+            if (p.horizontalDistanceSq(approach.get(0)) <= 2) continue;
+            if (blocks.size() > 160
+                    || village.planning().excluded(x, z)
+                    || !probe.canReplaceGround(x, y, z)
+                    || !probe.isSolidFoundation(x, y - 1, z)
+                    || !probe.isNaturalReplaceable(x, y + 1, z)
+                    || TerrainProbe.standingTorch(probe.blockId(x, y + 1, z))) continue;
+            boolean busy = false;
+            for (var zone : zones)
+                if (zone.containsHorizontal(x, z)) {
+                    busy = true;
+                    break;
+                }
+            if (!busy) blocks.putIfAbsent(p, "minecraft:dirt_path");
+        }
     }
 
     private static final class Column {

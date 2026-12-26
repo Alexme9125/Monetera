@@ -12,7 +12,13 @@ import com.monetera.mnera.village.HubLayout;
 import com.monetera.mnera.village.HubPages;
 import com.monetera.mnera.village.IndustryPanel;
 import com.monetera.mnera.village.MarketBoard;
+import com.monetera.mnera.village.OrderBoard;
+import com.monetera.mnera.village.OrderBoard.Control;
+import com.monetera.mnera.village.OrderBoard.Line;
+import com.monetera.mnera.village.OrderBoard.Quantity;
 import com.monetera.mnera.village.ProjectPicker;
+import com.monetera.mnera.village.ProjectPicker.Filter;
+import com.monetera.mnera.village.TerminalLayout.Box;
 import com.monetera.mnera.village.SupplyCycleClock;
 import com.monetera.mnera.village.WorkplaceCatalog;
 import java.util.ArrayList;
@@ -27,11 +33,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Bespoke "Gilded Bronze &amp; Deep Ledger" 4-tab GUI screen for the Village Cooperation Hub
- * ({@code gui/cooperation_hub.png}, 332x236 in a 512x512 atlas). Preserves the gilded-bronze
- * architectural theme with spacious non-cramped tabs, cards, warehouse grid, and status display.
- */
+/** Village cooperation hub with a shared order board and fixed-size inventory slots. */
 public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMenu> {
 
     private static final String GUI_TEX = MneraTheme.HUB_TEX;
@@ -39,18 +41,16 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
     private HubLayout layout = HubLayout.ORIGINAL;
     private static final int WH_PAGE_SIZE = HubLayout.STORAGE_PAGE_SIZE;
 
-    private static final int[] QTY_PRESETS = {1, 16, 64, 9999};
-
     private int activeTab = 0;       // 0=Orders, 1=Warehouse, 2=Economy, 3=Growth/Settings
-    private int orderFilter = 0;     // 0=All, 1=Sell, 2=Buy
     private int orderPage = 0;
     private final ProjectPicker picker = new ProjectPicker();
+    private final com.monetera.mnera.village.PlanningPanel land = new com.monetera.mnera.village.PlanningPanel();
     private final BasketPanel basket = new BasketPanel(false);
     private final IndustryPanel industry = new IndustryPanel();
     private EditBox reserveInput;
     private final Map<IndustryPanel.Action, StyledButton> industryButtons =
             new java.util.EnumMap<>(IndustryPanel.Action.class);
-    private int qtyPresetIdx = 1;    // default 16
+    private Quantity quantity = Quantity.SIXTEEN;
     private boolean cashMode = false;
 
     private String whZone = "INBOUND";
@@ -66,7 +66,10 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
     private EditBox searchInput;
     private EditBox renameInput;
-    private StyledButton payModeBtn;
+    private StyledButton basketButton;
+    private int basketRevision = -1;
+    private StyledButton previousOrders;
+    private StyledButton nextOrders;
     private StyledButton whZoneBtn;
     private StyledButton expAutoBtn;
     private StyledButton expPauseBtn;
@@ -77,13 +80,8 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
     // Dynamic hitboxes computed during paint for crisp hover tooltips
     private int bannerBiomeX = 200;
     private int bannerBiomeW = 70;
-    private final List<TagTipRect> orderTagTips = new ArrayList<>();
-
-    private record TagTipRect(int x, int y, int w, int h, String tooltipKey) {
-        boolean contains(int px, int py) {
-            return px >= x && px < x + w && py >= y && py < y + h;
-        }
-    }
+    private List<Line> orderLines = List.of();
+    private int orderRevision = -1;
 
     public CooperationHubScreen(CooperationHubMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, HubLayout.MAX_WIDTH, HubLayout.MAX_HEIGHT);
@@ -149,7 +147,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         clearEditBoxes();
         searchInput = null;
         renameInput = null;
-        payModeBtn = null;
+        previousOrders = nextOrders = null;
         whZoneBtn = null;
         expAutoBtn = null;
         expPauseBtn = null;
@@ -176,6 +174,7 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
                     MneraTheme.ButtonStyle.HUB_TAB,
                     b -> {
                         basket.close();
+                        picker.reset();
                         activeTab = tabIdx;
                         rebuildControls();
                         requestSync();
@@ -185,78 +184,44 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
         if (activeTab == 0) {
             if (basket.active()) return;
-            // Orders spacious toolbar inside viewport top (11..320, y=51)
-            addStyledButton(
-                    leftPos + layout.x(11), topPos + 51, layout.span(11, 39), 14,
-                    orderFilterComponent(),
-                    MneraTheme.ButtonStyle.HUB_ACTION,
-                    b -> {
-                        picker.reset();
-                        orderFilter = picker.picking() ? (orderFilter == 2 ? 1 : 2) : (orderFilter + 1) % 3;
-                        orderPage = 0;
-                        b.setMessage(orderFilterComponent());
-                    }
-            );
-
-            if (!picker.picking()) {
-                payModeBtn = addStyledButton(
-                        leftPos + layout.x(53), topPos + 51, layout.span(53, 39), 14,
-                        payModeShortComponent(),
-                        cashMode ? MneraTheme.ButtonStyle.HUB_BUY : MneraTheme.ButtonStyle.HUB_PRIMARY,
-                        b -> {
-                            cashMode = !cashMode;
-                            b.setMessage(payModeShortComponent());
-                            payModeBtn.setStyle(cashMode ? MneraTheme.ButtonStyle.HUB_BUY : MneraTheme.ButtonStyle.HUB_PRIMARY);
-                        }
-                );
-
-                addStyledButton(
-                        leftPos + layout.x(95), topPos + 51, layout.span(95, 49), 14,
-                        qtyPresetComponent(),
-                        MneraTheme.ButtonStyle.HUB_ACTION,
-                        b -> {
-                            qtyPresetIdx = (qtyPresetIdx + 1) % QTY_PRESETS.length;
-                            b.setMessage(qtyPresetComponent());
-                        }
-                );
+            for (Filter filter : Filter.values()) {
+                Box b = filter.box(layout.filters());
+                StyledButton button = addStyledButton(leftPos + b.x(), topPos + b.y(), b.w(), b.h(),
+                        Component.translatable(filter.label()), MneraTheme.ButtonStyle.HUB_SUBTAB, ignored -> {
+                            picker.select(filter);
+                            orderPage = 0;
+                            orderRevision = -1;
+                            rebuildControls();
+                        });
+                button.setSelected(picker.selected(filter));
+                button.active = picker.enabled(filter);
             }
-            addStyledButton(leftPos + layout.x(147), topPos + 51, layout.span(147, 53), 14, Component.translatable(picker.groupKey()),
-                    MneraTheme.ButtonStyle.HUB_ACTION, b -> {
-                        picker.switchGroup();
-                        orderPage = 0;
-                        rebuildControls();
-                    });
-            addStyledButton(leftPos + layout.x(202), topPos + 51, layout.span(202, 24), 14, Component.translatable(picker.pickerKey()),
-                    MneraTheme.ButtonStyle.HUB_ACTION, b -> {
-                        picker.togglePicker();
-                        if (picker.picking() && orderFilter == 0) orderFilter = 2;
-                        orderPage = 0;
-                        rebuildControls();
-                    });
-
-            addStyledButton(leftPos + layout.x(228), topPos + 51, layout.span(228, 25), 14, Component.translatable("gui.mnera.basket.open"),
-                    MneraTheme.ButtonStyle.HUB_PRIMARY, b -> {
-                        picker.reset();
-                        basket.open();
-                        rebuildControls();
-                    });
-            addStyledButton(
-                    leftPos + layout.x(284), topPos + 51, layout.span(284, 16), 14,
-                    Component.translatable("gui.mnera.prev"),
-                    MneraTheme.ButtonStyle.HUB_ACTION,
-                    b -> orderPage = Math.max(0, orderPage - 1)
-            );
-
-            addStyledButton(
-                    leftPos + layout.x(303), topPos + 51, layout.span(303, 16), 14,
-                    Component.translatable("gui.mnera.next"),
-                    MneraTheme.ButtonStyle.HUB_ACTION,
-                    b -> {
-                        int maxPage = Math.max(0, (filteredOrders().size() - 1) / layout.rows());
-                        orderPage = Math.min(maxPage, orderPage + 1);
-                    }
-            );
-
+            if (picker.picking()) {
+                tradeButton(Control.BACK, Component.translatable("gui.mnera.projects.back"), () -> {
+                    picker.select(Filter.LONG);
+                    orderRevision = -1;
+                    orderPage = 0;
+                    rebuildControls();
+                });
+                tradeButton(Control.RESET, Component.translatable("gui.mnera.projects.reset"), picker::reset);
+            } else {
+                tradeButton(Control.PAYMENT, payModeShortComponent(), () -> {
+                    cashMode = !cashMode;
+                    rebuildControls();
+                });
+                tradeButton(Control.QUANTITY, qtyPresetComponent(), () -> {
+                    quantity = quantity.next();
+                    rebuildControls();
+                });
+                basketButton = tradeButton(Control.BASKET, Component.translatable("gui.mnera.basket.open", basket.size()), () -> {
+                    basket.open();
+                    rebuildControls();
+                }).setStyle(MneraTheme.ButtonStyle.HUB_PRIMARY);
+            }
+            previousOrders = tradeButton(Control.PREVIOUS, Component.translatable("gui.mnera.prev"), () ->
+                    orderPage = Math.max(0, orderPage - 1));
+            nextOrders = tradeButton(Control.NEXT, Component.translatable("gui.mnera.next"), () ->
+                    orderPage = Math.min((filteredOrders().size() - 1) / layout.rows(), orderPage + 1));
         } else if (activeTab == 1) {
             // Warehouse toolbar (11..320, y=51)
             boolean isOut = "OUTBOUND".equals(whZone);
@@ -322,46 +287,19 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             );
 
         } else if (activeTab == 3) {
-            // Expansion, public works, employment and settings
-            addStyledButton(
-                    leftPos + layout.x(11), topPos + 51, layout.span(11, 54), 14,
-                    Component.translatable("gui.mnera.hub.tab.expansion"),
-                    MneraTheme.ButtonStyle.HUB_SUBTAB,
-                    b -> {
-                        growthSubTab = 0;
-                        rebuildControls();
-                    }
-            ).setSelected(growthSubTab == 0);
-
-            addStyledButton(
-                    leftPos + layout.x(67), topPos + 51, layout.span(67, 42), 14,
-                    Component.translatable("gui.mnera.hub.tab.aid"),
-                    MneraTheme.ButtonStyle.HUB_SUBTAB,
-                    b -> {
-                        growthSubTab = 1;
-                        rebuildControls();
-                        requestSync();
-                    }
-            ).setSelected(growthSubTab == 1);
-
-            addStyledButton(leftPos + layout.x(111), topPos + 51, layout.span(111, 51), 14,
-                    Component.translatable("gui.mnera.industry.tab"), MneraTheme.ButtonStyle.HUB_SUBTAB,
-                    b -> {
-                        growthSubTab = 3;
-                        rebuildControls();
-                        requestSync();
-                    }).setSelected(growthSubTab == 3);
-
-            addStyledButton(
-                    leftPos + layout.x(164), topPos + 51, layout.span(164, 48), 14,
-                    Component.translatable("gui.mnera.hub.tab.settings"),
-                    MneraTheme.ButtonStyle.HUB_SUBTAB,
-                    b -> {
-                        growthSubTab = 2;
-                        rebuildControls();
-                    }
-            ).setSelected(growthSubTab == 2);
-
+            String[] growthKeys = {"gui.mnera.hub.tab.expansion", "gui.mnera.hub.tab.aid",
+                    "gui.mnera.industry.tab", "gui.mnera.hub.tab.settings", "gui.mnera.land.tab"};
+            int[] pages = {0,1,3,2,4};
+            for (int i=0; i<pages.length; i++) {
+                int index = pages[i];
+                addStyledButton(leftPos + layout.x(11+i*41), topPos+51,layout.span(11+i*41,39),14,
+                        Component.translatable(growthKeys[i]), MneraTheme.ButtonStyle.HUB_SUBTAB, b -> {
+                            growthSubTab=index;
+                            rebuildControls();
+                            requestSync();
+                        }).setSelected(growthSubTab==index);
+            }
+            if (growthSubTab == 4) return;
             if (growthSubTab == 0) {
                 addStyledButton(
                         leftPos + layout.x(216), topPos + 51, layout.span(216, 104), 14,
@@ -503,15 +441,15 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
     @Override
     protected void paintPanel(ScreenCanvas canvas, int mouseX, int mouseY) {
         layout.paintFrame((x, y, u, v, w, h) -> canvas.blit(GUI_TEX, x, y, u, v, w, h, TEX_SIZE, TEX_SIZE));
-        canvas.fill(9, 5, layout.width() - 9, 19, 0xFF704928);
+        canvas.fill(9, 5, layout.width() - 9, 19, 0xFF3B4755);
 
         Map<String, Object> snap = menu.snapshot();
+        syncCart();
         syncDynamicGrowthButtons(snap);
         paintBanner(canvas, snap);
 
         int pmx = mouseX - leftPos;
         int pmy = mouseY - topPos;
-        orderTagTips.clear();
         switch (activeTab) {
             case 0 -> paintOrdersTab(canvas, snap, pmx, pmy);
             case 1 -> paintWarehouseTab(canvas, snap, pmx, pmy);
@@ -533,6 +471,14 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
 
     /** Returns the current basket control's screen-space center, or null when it is absent. */
     public int[] basketActionPoint(String action, int row) {
+        if (activeTab == 3 && growthSubTab == 4) {
+            int[] p = land.point(action);
+            return p == null ? null : new int[]{p[0]+leftPos,p[1]+topPos};
+        }
+        if ("add".equals(action) && !basket.active() && !picker.picking() && row >= 0 && row < layout.rows()) {
+            Box b = layout.cartButton(row);
+            return new int[]{leftPos + b.x() + b.w() / 2, topPos + b.midY()};
+        }
         int[] point = basket.actionPoint(action, row);
         return point == null ? null : new int[]{leftPos + point[0], topPos + point[1]};
     }
@@ -700,166 +646,82 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         }
     }
 
+    private StyledButton tradeButton(Control control, Component label, Runnable click) {
+        Box b = control.box(layout);
+        return addStyledButton(leftPos + b.x(), topPos + b.y(), b.w(), b.h(), label,
+                MneraTheme.ButtonStyle.HUB_ACTION, ignored -> click.run());
+    }
+
+    private void syncCart() {
+        if (basketRevision == menu.syncRevision()) return;
+        var snap = menu.snapshot();
+        basket.result(JsonLite.getString(snap, "cartResult", ""));
+        basket.sync(snap, true);
+        basketRevision = menu.syncRevision();
+        if (basketButton != null) basketButton.setMessage(Component.translatable("gui.mnera.basket.open", basket.size()));
+    }
+
     private void paintOrdersTab(ScreenCanvas canvas, Map<String, Object> snap, int pmx, int pmy) {
         if (basket.active()) {
-            basket.sync(snap, true);
             basket.draw(new IndustryDisplay(canvas), pmx, pmy);
             return;
         }
-        List<Map<String, Object>> orders = filteredOrders();
-        int totalPages = Math.max(1, (orders.size() + layout.rows() - 1) / layout.rows());
-        if (orderPage >= totalPages) {
-            orderPage = totalPages - 1;
-        }
-        if (picker.picking()) {
-            MneraTheme.drawCenteredFitString(canvas, Component.translatable(
-                    picker.hintKey(), picker.hintArgs(orderFilter == 2)).getString(),
-                    layout.x(53), 51, layout.span(53, 91), 14, 0.66F, MneraTheme.GOLD_TEXT);
-        }
-        String pageLabel = (orderPage + 1) + "/" + totalPages;
-        MneraTheme.drawCenteredFitString(canvas, pageLabel, layout.x(254), 51, layout.span(254, 29), 14, 0.65F, 0xFFB8D0E8);
-
+        List<Line> orders = filteredOrders();
+        int pages = 1 + Math.max(0, orders.size() - 1) / layout.rows();
+        orderPage = Math.min(orderPage, pages - 1);
+        previousOrders.active = orderPage > 0;
+        nextOrders.active = orderPage + 1 < pages;
+        var display = new IndustryDisplay(canvas, true);
+        OrderBoard.footer(display, layout, picker, orderPage, pages);
         if (orders.isEmpty()) {
-            MneraTheme.drawCenteredFitString(
-                    canvas,
-                    Component.translatable("gui.mnera.hub.no_orders").getString(),
-                    11, 68, layout.bodyWidth(), layout.bodyHeight(), 0.80F, MneraTheme.MUTED_TEXT
-            );
-            return;
+            String key = JsonLite.getBoolean(snap, "depopPaused", false)
+                    ? "gui.mnera.hub.paused_depopulated" : picker.emptyKey();
+            Box b = layout.orderList();
+            MneraTheme.drawCenteredFitString(canvas, Component.translatable(key).getString(),
+                    b.x(), b.y(), b.w(), b.h(), .75F, MneraTheme.MUTED_TEXT);
         }
-
         int start = orderPage * layout.rows();
+        long funds = JsonLite.getLong(snap, "villageBalance", 0);
         for (int i = 0; i < layout.rows() && start + i < orders.size(); i++) {
-            Map<String, Object> o = orders.get(start + i);
-            int rowY = layout.rowY(i), cardHeight = layout.rowHeight(i);
+            Line line = orders.get(start + i);
             int cy = layout.rowContentY(i);
-            boolean villageSells = "VILLAGE_SELLS".equals(JsonLite.getString(o, "side", ""));
-            String itemId = JsonLite.getString(o, "itemId", "");
-            int totalQty = Math.max(1, JsonLite.getInt(o, "totalQty", 1));
-            int fulfilled = Math.max(0, JsonLite.getInt(o, "fulfilledQty", 0));
-            long unitPrice = JsonLite.getLong(o, "unitPrice", 1L);
-            boolean auto = JsonLite.getBoolean(o, "autoFulfill", false);
-            boolean seasonal = JsonLite.getBoolean(o, "seasonalBonus", false);
-            boolean biomeSpec = JsonLite.getBoolean(o, "biomeSpecialty", false);
-            boolean done = fulfilled >= totalQty;
-
-            // Elevated dark ledger card chrome + 2px left semantic accent stripe
-            int bg = done ? 0xFF161E26 : (villageSells ? 0xFF152333 : 0xFF241D14);
-            int topHilite = done ? 0xFF1E2934 : (villageSells ? 0xFF20354D : 0xFF382C1D);
-            int border = done ? 0xFF2C3A47 : (villageSells ? 0xFF34597D : 0xFF7D5D2D);
-            int stripe = done ? MneraTheme.STRIPE_DONE : (villageSells ? MneraTheme.STRIPE_SELL : MneraTheme.STRIPE_BUY);
-
-            canvas.fill(11, rowY, layout.x(320), rowY + cardHeight, bg);
-            canvas.fill(13, rowY + 1, layout.x(320) - 1, rowY + 2, topHilite);
-            canvas.outline(11, rowY, layout.bodyWidth(), cardHeight, border);
-            canvas.fill(11, rowY + 1, 13, rowY + cardHeight - 1, stripe);
-
-            // Item icon (15, cy)
-            ItemStack preview = MneraNative.stack(itemId, 1);
-            canvas.drawItem(preview, 15, cy);
-
-            // Auto-Fulfill 14x14 sprite rendered & clickable ONLY on Buy orders!
-            int contentRight = layout.actionX() - (villageSells || picker.picking() ? 4 : 22);
-            if (!picker.picking() && !villageSells) {
-                canvas.blit(
-                        GUI_TEX, layout.actionX() - 18, cy,
-                        auto ? MneraTheme.HUB_AUTO_ON_U : MneraTheme.HUB_AUTO_OFF_U,
-                        MneraTheme.HUB_SPRITE_V, 14, 14, TEX_SIZE, TEX_SIZE
-                );
+            boolean hasAuto = line.buying() && !picker.picking();
+            line.draw(display, layout.orderRow(i), layout.informationEnd(i, picker.picking(), line.buying()),
+                    picker.picking(), quantity, funds,
+                    (x, y, u) -> canvas.blit(GUI_TEX, x, y, u, MneraTheme.HUB_TAG_V, 8, 8, TEX_SIZE, TEX_SIZE),
+                    JsonLite.getString(snap, "season", "NONE"));
+            if (!picker.picking()) {
+                Box add = layout.cartButton(i);
+                int n = basket.count(line.id());
+                MneraTheme.drawBevelButtonBox(canvas, add.x(), add.y(), add.w(), add.h(),
+                        n > 0 ? MneraTheme.ButtonStyle.HUB_PRIMARY : MneraTheme.ButtonStyle.HUB_ACTION,
+                        basket.canAdd(line), add.contains(pmx, pmy), Component.translatable(basket.addKey(line), n).getString());
             }
-
-            // Line 1: localized item name on left + inline Biome Specialty & Seasonal tag pills beside name
-            String biomeLbl = biomeSpec
-                    ? Component.translatable(
-                            villageSells ? "gui.mnera.order.tag.biome_sell" : "gui.mnera.order.tag.biome_buy"
-                    ).getString()
-                    : "";
-            String seasonLbl = seasonal
-                    ? Component.translatable(
-                            villageSells ? "gui.mnera.order.tag.season_sell" : "gui.mnera.order.tag.season_buy"
-                    ).getString()
-                    : "";
-            int biomePillW = biomeSpec ? MneraTheme.measureOrderTagPillWidth(canvas, biomeLbl, 0.68F, 58) : 0;
-            int seasonPillW = seasonal ? MneraTheme.measureOrderTagPillWidth(canvas, seasonLbl, 0.68F, 58) : 0;
-            int totalTagW = (biomeSpec ? biomePillW + 4 : 0)
-                    + (seasonal ? seasonPillW + (biomeSpec ? 3 : 4) : 0);
-
-            String itemName = MneraNative.localizedItemName(itemId);
-            int nameMaxW = Math.max(60, (contentRight - 35) - totalTagW);
-            MneraTheme.drawFitString(
-                    canvas, itemName, 35, cy - 2, nameMaxW, 0.68F,
-                    done ? 0xFF7B8C9E : MneraTheme.ICE_WHITE
-            );
-            int renderedNameW = Math.min(nameMaxW, canvas.textWidth(itemName));
-            int tagCursorX = 35 + renderedNameW + 4;
-            if (biomeSpec && tagCursorX + biomePillW <= contentRight) {
-                MneraTheme.drawOrderTagPill(
-                        canvas, GUI_TEX, tagCursorX, cy - 2, biomePillW,
-                        MneraTheme.HUB_TAG_BIOME_U, MneraTheme.HUB_TAG_V,
-                        biomeLbl, 0.68F, 0xFF112C1F, 0xFF3AC478, 0xFFA6FFCA
-                );
-                orderTagTips.add(new TagTipRect(
-                        tagCursorX, cy - 2, biomePillW, 9,
-                        villageSells ? "gui.mnera.order.tooltip.biome_sell" : "gui.mnera.order.tooltip.biome_buy"
-                ));
-                tagCursorX += biomePillW + 3;
+            display.item(line.item(), 15, cy);
+            if (hasAuto) {
+                Box b = layout.autoButton(i);
+                MneraTheme.drawBevelButtonBox(canvas, b.x(), b.y(), b.w(), b.h(),
+                        line.auto() ? MneraTheme.ButtonStyle.HUB_PRIMARY : MneraTheme.ButtonStyle.HUB_ACTION,
+                        line.left() > 0, b.contains(pmx, pmy), Component.translatable(
+                                line.auto() ? "gui.mnera.hub.auto_short.on" : "gui.mnera.hub.auto_short.off").getString());
             }
-            if (seasonal && tagCursorX + seasonPillW <= contentRight) {
-                MneraTheme.drawOrderTagPill(
-                        canvas, GUI_TEX, tagCursorX, cy - 2, seasonPillW,
-                        MneraTheme.HUB_TAG_SEASON_U, MneraTheme.HUB_TAG_V,
-                        seasonLbl, 0.68F, 0xFF102A3A, 0xFF39B5DE, 0xFFAEEFFF
-                );
-                orderTagTips.add(new TagTipRect(
-                        tagCursorX, cy - 2, seasonPillW, 9,
-                        villageSells ? "gui.mnera.order.tooltip.season_sell" : "gui.mnera.order.tooltip.season_buy"
-                ));
-            }
-
-            // Line 2: Progress on left + Unit price right-aligned (clear gap above bottom progress bar)
-            String progStr = Component.translatable("gui.mnera.hub.order_progress", fulfilled, totalQty).getString();
-            if (picker.picking()) progStr = Component.translatable("gui.mnera.projects.batch", totalQty).getString();
-            String priceStr = Component.translatable("gui.mnera.hub.unit_price", unitPrice).getString();
-            if (contentRight >= 314 && !picker.picking() && !done && unitPrice > 0
-                    && totalQty - fulfilled <= Long.MAX_VALUE / unitPrice) {
-                priceStr += "   " + Component.translatable("gui.mnera.hub.wide.order_total",
-                        MneraTheme.formatCompactNumber((totalQty - fulfilled) * unitPrice)).getString();
-            }
-            int priceAlloc = Math.max(62, contentRight - 35 - 102);
-            int progMaxW = Math.max(50, (contentRight - 35) - priceAlloc - 4);
-            MneraTheme.drawFitString(
-                    canvas, progStr, 35, cy + 8, progMaxW, 0.68F,
-                    done ? MneraTheme.MINT_TEXT : 0xFFACCBE6
-            );
-            MneraTheme.drawRightFitString(
-                    canvas, priceStr, contentRight, cy + 8, priceAlloc, 0.68F,
-                    done ? 0xFF998F6A : MneraTheme.GOLD_TEXT
-            );
-
-            int barY = rowY + cardHeight - 3;
-            canvas.fill(13, barY, layout.x(320) - 2, barY + 2, 0xFF0A111A);
-            double ratio = Math.min(1.0, Math.max(0.0, fulfilled / (double) totalQty));
-            int barW = (int) Math.round((layout.bodyWidth() - 4) * ratio);
-            if (barW > 0) {
-                int barCol = done ? 0xFF3CE87A : (villageSells ? MneraTheme.STRIPE_SELL : MneraTheme.STRIPE_BUY);
-                canvas.fill(13, barY, 13 + barW, barY + 2, barCol);
-            }
-
-            // All order actions use the same origin as their click targets.
-            String projectId = JsonLite.getString(o, "id", "");
-            boolean paused = !villageSells && JsonLite.getLong(snap, "villageBalance", 0L) < unitPrice;
-            boolean enabled = picker.picking() ? picker.enabled(projectId) : !done && !paused;
-            boolean hoverBtn = enabled && layout.onAction(i, pmx, pmy);
-            String labelKey = picker.picking() ? picker.buttonKey(projectId)
-                    : done ? "gui.mnera.confirm" : paused ? "gui.mnera.projects.paused"
-                    : villageSells ? "gui.mnera.hub.buy" : "gui.mnera.hub.deliver";
-            String btnLbl = Component.translatable(labelKey).getString();
-            MneraTheme.drawBevelButtonBox(
-                    canvas, layout.actionX(), cy, layout.actionWidth(), 15,
-                    villageSells ? MneraTheme.ButtonStyle.HUB_PRIMARY : MneraTheme.ButtonStyle.HUB_BUY,
-                    enabled, hoverBtn, btnLbl
-            );
+            boolean enabled = line.enabled(picker, funds);
+            MneraTheme.drawBevelButtonBox(canvas, layout.actionX(), cy, layout.actionWidth(), 15,
+                    line.buying() ? MneraTheme.ButtonStyle.HUB_BUY : MneraTheme.ButtonStyle.HUB_PRIMARY,
+                    enabled, enabled && layout.onAction(i, pmx, pmy),
+                    Component.translatable(line.action(picker, funds)).getString());
         }
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (activeTab == 0 && vertical != 0 && layout.orderList().contains(x - leftPos, y - topPos)) {
+            int delta = vertical < 0 ? 1 : -1;
+            if (basket.active()) basket.scroll(delta);
+            else orderPage = Math.max(0, Math.min((filteredOrders().size() - 1) / layout.rows(), orderPage + delta));
+            return true;
+        }
+        return super.mouseScrolled(x, y, horizontal, vertical);
     }
 
     private void paintWarehouseTab(ScreenCanvas canvas, Map<String, Object> snap, int pmx, int pmy) {
@@ -940,6 +802,11 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             paintAidSubTab(canvas, pages, snap, pmx, pmy);
         } else if (growthSubTab == 3) {
             industry.draw(false, new IndustryDisplay(canvas));
+        } else if (growthSubTab == 4) {
+            var projects = JsonLite.asObject(snap.get("projects"));
+            land.draw(new IndustryDisplay(canvas,true),new com.monetera.mnera.village.TerminalLayout.Box(
+                    11,68,layout.bodyWidth(),layout.bodyHeight()),
+                    projects == null ? null : JsonLite.asObject(projects.get("planning")),false,pmx,pmy);
         } else {
             List<Object> stations = JsonLite.asArray(snap.get("treraStations"));
             String nearby = stations == null || stations.isEmpty()
@@ -1000,9 +867,15 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         if (button != 0) {
             return false;
         }
+        if (activeTab == 3 && growthSubTab == 4 && pmy>=68 && pmy<layout.bottom())
+            return land.click(pmx,pmy,command -> {
+                var args = viewArgs();
+                args.put("request",command);
+                sendAction("PLAN",args);
+            });
+        if (activeTab == 0) syncCart();
         if (activeTab == 0 && basket.active()) {
             if (!basket.contains(pmx, pmy)) return false;
-            basket.sync(menu.snapshot(), true);
             String request = basket.click(pmx, pmy, shift);
             if (request != null) {
                 Map<String, Object> args = viewArgs();
@@ -1013,46 +886,38 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             return true;
         }
         if (activeTab == 0) {
-            List<Map<String, Object>> orders = filteredOrders();
+            List<Line> orders = filteredOrders();
             int start = orderPage * layout.rows();
             for (int i = 0; i < layout.rows() && start + i < orders.size(); i++) {
-                Map<String, Object> o = orders.get(start + i);
-                String orderId = JsonLite.getString(o, "id", "");
-                boolean villageSells = "VILLAGE_SELLS".equals(JsonLite.getString(o, "side", ""));
-                int totalQty = Math.max(1, JsonLite.getInt(o, "totalQty", 1));
-                int fulfilled = Math.max(0, JsonLite.getInt(o, "fulfilledQty", 0));
-                boolean done = fulfilled >= totalQty;
-
-                if (picker.picking()) {
-                    if (layout.onAction(i, pmx, pmy)) {
-                        String request = picker.click(orderId);
-                        if (request != null) {
-                            Map<String, Object> args = viewArgs();
-                            args.put("request", request);
-                            sendAction("SELECT_PROJECT", args);
-                        }
-                        return true;
-                    }
-                    continue;
+                Line line = orders.get(start + i);
+                if (!picker.picking() && layout.cartButton(i).contains(pmx, pmy)) {
+                    basket.add(line, (shift ? Quantity.STACK : quantity).count(line));
+                    basketButton.setMessage(Component.translatable("gui.mnera.basket.open", basket.size()));
+                    return true;
                 }
-                // Auto-Fulfill toggle ONLY active on Village Buy Orders!
-                if (!picker.picking() && !villageSells && layout.onAuto(i, pmx, pmy)) {
+                if (!picker.picking() && line.buying() && layout.onAuto(i, pmx, pmy)) {
+                    if (line.left() == 0) return true;
                     Map<String, Object> args = viewArgs();
-                    args.put("orderId", orderId);
+                    args.put("orderId", line.id());
                     sendAction("TOGGLE_ORDER_AUTO", args);
                     return true;
                 }
-                if (!done && layout.onAction(i, pmx, pmy)) {
-                    if (!villageSells && JsonLite.getLong(menu.snapshot(), "villageBalance", 0L)
-                            < JsonLite.getLong(o, "unitPrice", 1L)) return true;
-                    int chosenQty = shift ? 64 : QTY_PRESETS[qtyPresetIdx];
-                    Map<String, Object> args = viewArgs();
-                    args.put("orderId", orderId);
-                    args.put("qty", chosenQty);
+                if (!layout.onAction(i, pmx, pmy)) continue;
+                if (!line.enabled(picker, JsonLite.getLong(menu.snapshot(), "villageBalance", 0))) return true;
+                Map<String, Object> args = viewArgs();
+                if (picker.picking()) {
+                    String request = picker.click(line.id());
+                    if (request != null) {
+                        args.put("request", request);
+                        sendAction("SELECT_PROJECT", args);
+                    }
+                } else {
+                    args.put("orderId", line.id());
+                    args.put("qty", (shift ? Quantity.STACK : quantity).count(line));
                     args.put("cashMode", cashMode);
-                    sendAction(villageSells ? "BUY_ORDER" : "SELL_ORDER", args);
-                    return true;
+                    sendAction(line.buying() ? "SELL_ORDER" : "BUY_ORDER", args);
                 }
+                return true;
             }
         } else if (activeTab == 1) {
             List<Object> slots = JsonLite.asArray(menu.snapshot().get("whSlots"));
@@ -1104,44 +969,29 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
             return;
         }
 
-        // 1. Order tag pills, item icons & Auto-Fulfill badges on Orders tab
         if (activeTab == 0 && !basket.active()) {
-            for (TagTipRect rect : orderTagTips) {
-                if (rect.contains(pmx, pmy)) {
-                    canvas.drawTooltip(List.of(Component.translatable(rect.tooltipKey())), mouseX, mouseY);
+            for (Filter filter : Filter.values()) {
+                if (filter.box(layout.filters()).contains(pmx, pmy)) {
+                    canvas.drawTooltip(List.of(Component.translatable(picker.tooltip(filter))), mouseX, mouseY);
                     return;
                 }
             }
-            List<Map<String, Object>> orders = filteredOrders();
+            List<Line> orders = filteredOrders();
             int start = orderPage * layout.rows();
             for (int i = 0; i < layout.rows() && start + i < orders.size(); i++) {
-                int cy = layout.rowContentY(i);
-                Map<String, Object> o = orders.get(start + i);
-                boolean villageSells = "VILLAGE_SELLS".equals(JsonLite.getString(o, "side", ""));
-                if (!picker.picking() && !villageSells && layout.onAuto(i, pmx, pmy)) {
-                    boolean auto = JsonLite.getBoolean(o, "autoFulfill", false);
-                    canvas.drawTooltip(List.of(Component.translatable(
-                            auto ? "gui.mnera.hub.auto_fulfill.on" : "gui.mnera.hub.auto_fulfill.off"
-                    )), mouseX, mouseY);
-                    return;
+                if (!layout.orderRow(i).contains(pmx, pmy)) continue;
+                Line line = orders.get(start + i);
+                if (!picker.picking() && line.buying() && layout.onAuto(i, pmx, pmy)) {
+                    canvas.drawTooltip(List.of(Component.translatable(line.auto()
+                            ? "gui.mnera.hub.auto_fulfill.on" : "gui.mnera.hub.auto_fulfill.off")), mouseX, mouseY);
+                } else if (!picker.picking() && layout.cartButton(i).contains(pmx, pmy)) {
+                    canvas.drawTooltip(List.of(Component.translatable("gui.mnera.basket.add_tip",
+                            basket.count(line.id()), line.left())), mouseX, mouseY);
+                } else if (pmx < layout.actionX()) {
+                    canvas.drawTooltip(line.details(new IndustryDisplay(canvas), picker.picking()).stream()
+                            .<Component>map(Component::literal).toList(), mouseX, mouseY);
                 }
-                if (pmx >= 15 && pmx < 31 && pmy >= cy && pmy < cy + 16) {
-                    String itemId = JsonLite.getString(o, "itemId", "");
-                    String ench = JsonLite.getString(o, "enchantSpec", "");
-                    String optTag = JsonLite.getString(o, "optionalTag", "");
-                    ItemStack st = MneraNative.stack(itemId, 1);
-                    List<Component> tip = new ArrayList<>(3);
-                    tip.add(st.isEmpty() ? Component.literal(itemId) : st.getHoverName());
-                    if (!ench.isBlank()) {
-                        tip.add(Component.literal(ench).withStyle(ChatFormatting.AQUA));
-                    }
-                    if (!villageSells && !optTag.isBlank()) {
-                        tip.add(Component.translatable("gui.mnera.order.tooltip.accepts_tag", optTag)
-                                .withStyle(ChatFormatting.GOLD));
-                    }
-                    canvas.drawTooltip(tip, mouseX, mouseY);
-                    return;
-                }
+                return;
             }
         }
 
@@ -1299,38 +1149,14 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
         }
     }
 
-    private List<Map<String, Object>> filteredOrders() {
-        picker.sync(JsonLite.asObject(menu.snapshot().get("projects")));
-        if (picker.picking()) return picker.rows(orderFilter == 2);
-        List<Object> raw = JsonLite.asArray(menu.snapshot().get("orders"));
-        List<Map<String, Object>> out = new ArrayList<>();
-        if (raw == null) {
-            return out;
+    private List<Line> filteredOrders() {
+        if (orderRevision != menu.syncRevision()) {
+            var snapshot = menu.snapshot();
+            picker.sync(JsonLite.asObject(snapshot.get("projects")));
+            orderLines = picker.orders(JsonLite.asArray(snapshot.get("orders"))).stream().map(Line::read).toList();
+            orderRevision = menu.syncRevision();
         }
-        for (Object obj : raw) {
-            Map<String, Object> om = JsonLite.asObject(obj);
-            if (om == null) {
-                continue;
-            }
-            if (!picker.visible(JsonLite.getString(om, "id", ""))) continue;
-            String side = JsonLite.getString(om, "side", "");
-            if (orderFilter == 1 && !"VILLAGE_SELLS".equals(side)) {
-                continue;
-            }
-            if (orderFilter == 2 && !"VILLAGE_BUYS".equals(side)) {
-                continue;
-            }
-            out.add(om);
-        }
-        return out;
-    }
-
-    private Component orderFilterComponent() {
-        return switch (orderFilter) {
-            case 1 -> Component.translatable("gui.mnera.hub.filter.sell");
-            case 2 -> Component.translatable("gui.mnera.hub.filter.buy");
-            default -> Component.translatable("gui.mnera.hub.filter.all");
-        };
+        return orderLines;
     }
 
     private Component payModeShortComponent() {
@@ -1338,11 +1164,8 @@ public final class CooperationHubScreen extends MneraScreenBase<CooperationHubMe
     }
 
     private Component qtyPresetComponent() {
-        int val = QTY_PRESETS[qtyPresetIdx];
-        if (val >= 9999) {
-            return Component.translatable("gui.mnera.hub.qty_preset", Component.translatable("gui.mnera.hub.qty_all"));
-        }
-        return Component.translatable("gui.mnera.hub.qty_preset", val);
+        return Component.translatable("gui.mnera.hub.qty_preset",
+                quantity.label(Component.translatable("gui.mnera.hub.qty_all").getString()));
     }
 
     static List<Map<String, Object>> availableWorkplaces(Map<String, Object> snap) {

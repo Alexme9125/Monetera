@@ -223,11 +223,13 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             if "MixinConfigs" in manifest:
                 issues.append(f"[{name}] Forbidden 'MixinConfigs' entry found in META-INF/MANIFEST.MF")
 
-        # 5. Assets checks (35 textures: 18 block + 11 item + 6 GUI)
+        # 5. Assets checks (37 textures: 20 block + 11 item + 6 GUI)
         pngs = [e for e in entries if e.startswith("assets/mnera/textures/") and e.endswith(".png")]
-        if len(pngs) < 35:
-            issues.append(f"[{name}] Expected >=35 textures under assets/mnera/textures/, found {len(pngs)}")
+        if len(pngs) < 37:
+            issues.append(f"[{name}] Expected >=37 textures under assets/mnera/textures/, found {len(pngs)}")
         for req_png in (
+            "assets/mnera/textures/block/construction_beacon.png",
+            "assets/mnera/textures/block/relocation_beacon.png",
             "assets/mnera/textures/block/primitive_mint_machine_front.png",
             "assets/mnera/textures/block/primitive_mint_machine_front_active.png",
             "assets/mnera/textures/block/primitive_mint_machine_side.png",
@@ -262,14 +264,25 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
 
         models = [e for e in entries if e.startswith("assets/mnera/models/") and e.endswith(".json")]
         blockstates = [e for e in entries if e.startswith("assets/mnera/blockstates/") and e.endswith(".json")]
-        if len(models) < 21:
-            issues.append(f"[{name}] Expected >=21 models, found {len(models)}")
-        if len(blockstates) < 4:
-            issues.append(f"[{name}] Expected 4 blockstates, found {len(blockstates)}")
+        loot_dir = "loot_tables" if is_forge else "loot_table"
+        parts = ["blockstates", "models/item", "models/block",
+                 "era_wiki/entries/en_us", "era_wiki/entries/zh_cn"]
+        if is_26x:
+            parts.append("items")
+        for beacon in ("construction_beacon", "relocation_beacon"):
+            paths = [f"assets/mnera/{part}/{beacon}.json" for part in parts]
+            paths.append(f"data/mnera/{loot_dir}/blocks/{beacon}.json")
+            for path in paths:
+                if path not in entries:
+                    issues.append(f"[{name}] Missing beacon resource {path}")
+        if len(models) < 25:
+            issues.append(f"[{name}] Expected >=25 models, found {len(models)}")
+        if len(blockstates) < 6:
+            issues.append(f"[{name}] Expected >=6 blockstates, found {len(blockstates)}")
         if is_26x:
             items_26 = [e for e in entries if e.startswith("assets/mnera/items/") and e.endswith(".json")]
-            if len(items_26) < 14:
-                issues.append(f"[{name}] Expected 14 26.x item definitions under assets/mnera/items/, found {len(items_26)}")
+            if len(items_26) < 16:
+                issues.append(f"[{name}] Expected >=16 26.x item definitions under assets/mnera/items/, found {len(items_26)}")
             if "assets/mnera/items/primitive_mint_machine.json" not in entries:
                 issues.append(f"[{name}] Missing 26.x item definition assets/mnera/items/primitive_mint_machine.json")
 
@@ -281,6 +294,8 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             f"{recipe_dir}/mint_machine_standalone.json",
             f"{recipe_dir}/atm_machine.json",
             f"{recipe_dir}/comm_terminal.json",
+            f"{recipe_dir}/construction_beacon.json",
+            f"{recipe_dir}/relocation_beacon.json",
         ):
             if req_recipe not in entries:
                 issues.append(f"[{name}] Missing recipe: {req_recipe}")

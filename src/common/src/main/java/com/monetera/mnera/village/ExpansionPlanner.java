@@ -1,7 +1,8 @@
 package com.monetera.mnera.village;
 
-import com.monetera.mnera.api.commerce.ProjectTypeRegistry.ProjectTypeSpec;
 import com.monetera.mnera.api.commerce.ProjectTypeRegistry;
+import com.monetera.mnera.api.commerce.ProjectTypeRegistry.ProjectTypeSpec;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -50,7 +51,7 @@ public final class ExpansionPlanner {
     public static final int MAX_PIER_PILING_DEPTH = 8;
 
     /** A raised floor, the steepest allowed foundation, and two clear landing blocks. */
-    public static final int MAX_ROAD_SPUR_LENGTH = MAX_ELEVATION_DELTA + 3;
+    public static final int MAX_ROAD_SPUR_LENGTH = MAX_FOUNDATION_PILLAR_DEPTH + 3;
 
     /** Radial step size (blocks) between concentric search rings. */
     public static final int RING_STEP = 3;
@@ -143,6 +144,12 @@ public final class ExpansionPlanner {
     public ProjectTypeSpec selectNextProject(
             VillageRecord village, boolean hasNearbyWater) {
         var registry = ProjectTypeRegistry.global();
+        for (var plot : village.planning().plots()) {
+            if (plot.zone() || plot.key().startsWith("aid/")) continue;
+            var requested = registry.getById(plot.key()).orElse(null);
+            if (requested != null && !requested.aidWorkplace() && village.getLevel() >= requested.minVillageLevel())
+                return requested;
+        }
         ProjectType base = selectNextProjectType(village, hasNearbyWater);
         int age = village.getOccupiedZones().size();
         // Leave the housing turns and special reserved pads to the existing planner.
@@ -200,6 +207,82 @@ public final class ExpansionPlanner {
             String jobId,
             boolean ignorePause,
             Aabb3i ignoredOwnReservedZone) {
+        return planFor(village,canonical,probe,jobId,ignorePause,ignoredOwnReservedZone,
+                canonical.policy().id(), VillagePlanning.use(canonical.projectType()));
+    }
+
+    PlanResult planFor(
+            VillageRecord village,
+            StructureBlueprint bp,
+            TerrainProbe raw,
+            String jobId,
+            boolean ignorePause,
+            Aabb3i reserved,
+            String key,
+            VillagePlanning.Use use) {
+        var search = new SiteSearch(key, use, village.planning().pin(key, reserved));
+        return survey(village, bp, raw, jobId, ignorePause, reserved, search);
+    }
+
+    PlanResult survey(
+            VillageRecord village,
+            StructureBlueprint canonical,
+            TerrainProbe raw,
+            String jobId,
+            boolean ignorePause,
+            Aabb3i reserved,
+            SiteSearch search) {
+        TerrainProbe terrain = village.planning().terrain(village, raw);
+        var type = canonical.projectType();
+        boolean hasVariant =
+                canonical.policy().id().equals(VillageIds.key(null, type))
+                        && (type == ProjectType.MEDIUM_RESIDENCE
+                                        && canonical.width() == 9
+                                        && canonical.depth() == 9
+                                || type == ProjectType.MULTI_STORY_TOWNHOUSE
+                                        && canonical.width() == 11
+                                        && canonical.depth() == 9);
+        boolean slim =
+                hasVariant
+                        && (search.exact != null
+                                ? search.exact.narrow()
+                                : reserved != null
+                                        ? Math.min(reserved.sizeX(), reserved.sizeZ()) == 7
+                                        : village.planning().crowded(village));
+        var primary =
+                slim
+                        ? VillageArchitectureCatalog.compactHouse(
+                                village.getBiomeStyle(), village.palette(), type)
+                        : canonical;
+        PlanResult result =
+                searchLayout(village, primary, terrain, jobId, ignorePause, reserved, search);
+        if (!result.success() && hasVariant && search.exact == null) {
+            var alternative =
+                    slim
+                            ? canonical
+                            : VillageArchitectureCatalog.compactHouse(
+                                    village.getBiomeStyle(), village.palette(), type);
+            result =
+                    searchLayout(
+                            village,
+                            alternative,
+                            terrain,
+                            jobId,
+                            ignorePause,
+                            reserved,
+                            search.restart());
+        }
+        return result;
+    }
+
+    private PlanResult searchLayout(
+            VillageRecord village,
+            StructureBlueprint canonical,
+            TerrainProbe probe,
+            String jobId,
+            boolean ignorePause,
+            Aabb3i ignoredOwnReservedZone,
+            SiteSearch search) {
         Objects.requireNonNull(village, "village");
         Objects.requireNonNull(canonical, "canonical");
         Objects.requireNonNull(probe, "probe");
@@ -207,6 +290,7 @@ public final class ExpansionPlanner {
             throw new IllegalArgumentException("jobId must not be null or blank");
         }
 
+        if (village.inTransit()) return PlanResult.fail("Village in transit");
         if (!ignorePause && village.isExpansionPaused()) {
             return PlanResult.fail("Village expansion is currently paused");
         }
@@ -220,16 +304,24 @@ public final class ExpansionPlanner {
         var projectType = canonical.policy();
         BlockPos3i hub = village.getHubPos();
 
-        // Collect all existing blocked zones (registered occupiedZones excluding own pre-reserved zone + active queue)
-        List<Aabb3i> blockedZones = new ArrayList<>(
-                village.getOccupiedZones().size() + village.getConstructionQueue().size());
+        // Collect all existing blocked zones (registered occupiedZones excluding own pre-reserved
+        // zone + active queue)
+        List<Aabb3i> blockedZones =
+                new ArrayList<>(
+                        village.getOccupiedZones().size() + village.getConstructionQueue().size());
         boolean skippedOwnZone = false;
         for (Aabb3i zone : village.getOccupiedZones()) {
-            if (!skippedOwnZone && ignoredOwnReservedZone != null && ignoredOwnReservedZone.equals(zone)) {
+            if (!skippedOwnZone
+                    && ignoredOwnReservedZone != null
+                    && ignoredOwnReservedZone.equals(zone)) {
                 skippedOwnZone = true;
                 continue;
             }
             blockedZones.add(zone);
+        }
+        for (var plot : village.planning().plots()) {
+            if (plot != search.exact && (!plot.zone() || plot.use() == VillagePlanning.Use.EXCLUDE))
+                blockedZones.add(plot.box());
         }
         Set<BlockPos3i> queuedBlockCoords = new HashSet<>();
         for (ConstructionJob queued : village.getConstructionQueue()) {
@@ -239,13 +331,68 @@ public final class ExpansionPlanner {
             }
         }
 
-        ExpansionSurvey routes = !projectType.requiresWaterEdge()
-                && (projectType.isResidential() || projectType.aidWorkplace())
-                ? new ExpansionSurvey(village, probe, ignoredOwnReservedZone) : null;
+        ExpansionSurvey routes =
+                !projectType.requiresWaterEdge()
+                                && (projectType.isResidential() || projectType.aidWorkplace())
+                        ? new ExpansionSurvey(village, probe, ignoredOwnReservedZone, search)
+                        : null;
         if (routes != null && !routes.hasFrontage()) {
+            search.reject("route", hub);
+            search.countRejection();
             return PlanResult.fail("No accessible loaded walking surface beside the village hub");
         }
         Map<Facing2D, StructureBlueprint> orientations = new EnumMap<>(Facing2D.class);
+
+        // A signed survey never silently relocates a building after payment.
+        if (search.exact != null) {
+            var plot = search.exact;
+            var pos = plot.box().center();
+            var bp = canonical.rotated(plot.face());
+            long dist = pos.horizontalDistanceSq(hub);
+            if (dist < (long) minRadius * minRadius || dist > (long) maxRadius * maxRadius) {
+                search.reject("radius", pos);
+            } else if (bp.width() != plot.box().sizeX() || bp.depth() != plot.box().sizeZ()) {
+                search.reject("changed", pos);
+            } else {
+                var candidate =
+                        evaluateCandidate(
+                                village,
+                                bp,
+                                plot.box().minX(),
+                                plot.box().minZ(),
+                                probe,
+                                blockedZones,
+                                queuedBlockCoords,
+                                jobId,
+                                routes,
+                                search);
+                if (candidate.isPresent()) {
+                    var chosen = candidate.get();
+                    if (village.planning().plots().contains(plot)
+                            && !chosen.reservedZone().equals(plot.box())) {
+                        search.reject("changed", pos);
+                        search.countRejection();
+                        return PlanResult.fail("Reserved site elevation changed");
+                    }
+                    search.accept(
+                            village,
+                            probe,
+                            chosen,
+                            routes != null
+                                    && routes.facesRoad(
+                                            pos.x(), pos.z(), plot.face(), canonical.depth() / 2),
+                            plot.narrow());
+                    if (chosen.job().earthworksCost() > plot.maxCharge()) {
+                        search.reject("changed", pos);
+                        search.countRejection();
+                        return PlanResult.fail("Site work exceeds confirmed amount");
+                    }
+                    return chosen;
+                }
+            }
+            search.countRejection();
+            return PlanResult.fail("Reserved site unavailable");
+        }
 
         // First attempt: reuse the exact pre-reserved footprint if still clean and collision-safe
         if (ignoredOwnReservedZone != null) {
@@ -256,18 +403,60 @@ public final class ExpansionPlanner {
                 StructureBlueprint bp = orientations.computeIfAbsent(facing, canonical::rotated);
                 if (bp.width() == ignoredOwnReservedZone.sizeX()
                         && bp.depth() == ignoredOwnReservedZone.sizeZ()) {
-                    Optional<PlanResult> reservedCandidate = evaluateCandidate(
-                            village, bp,
-                            ignoredOwnReservedZone.minX(), ignoredOwnReservedZone.minZ(),
-                            probe, blockedZones, queuedBlockCoords, jobId, routes);
+                    Optional<PlanResult> reservedCandidate =
+                            evaluateCandidate(
+                                    village,
+                                    bp,
+                                    ignoredOwnReservedZone.minX(),
+                                    ignoredOwnReservedZone.minZ(),
+                                    probe,
+                                    blockedZones,
+                                    queuedBlockCoords,
+                                    jobId,
+                                    routes,
+                                    search);
                     if (reservedCandidate.isPresent()) {
+                        search.accept(
+                                village,
+                                probe,
+                                reservedCandidate.get(),
+                                false,
+                                canonical.projectType().isResidential()
+                                        && canonical.width() == 7
+                                        && canonical.depth() >= 9);
                         return reservedCandidate.get();
                     }
                 }
             }
         }
 
-        // Rotate starting angle based on existing structure count so village expands evenly in 360 degrees
+        // Try the center and the four quarters of each matching district before the general scan.
+        for (var district : village.planning().preferred(search.use)) {
+            var center = district.box().center();
+            for (int offset : new int[] {0, 1, -1})
+                for (int dz : new int[] {0, 1, -1}) {
+                    int x = center.x() + offset * district.box().sizeX() / 4;
+                    int z = center.z() + dz * district.box().sizeZ() / 4;
+                    long distance = new BlockPos3i(x, 0, z).horizontalDistanceSq(hub);
+                    if (distance < (long) minRadius * minRadius
+                            || distance > (long) maxRadius * maxRadius) continue;
+                    tryCenter(
+                            village,
+                            canonical,
+                            orientations,
+                            x,
+                            z,
+                            probe,
+                            blockedZones,
+                            queuedBlockCoords,
+                            jobId,
+                            routes,
+                            search);
+                }
+        }
+
+        // Rotate starting angle based on existing structure count so village expands evenly in 360
+        // degrees
         double baseAngleOffset = (blockedZones.size() * 2.399963229728653); // golden angle (rad)
 
         for (int r = minRadius; r <= maxRadius; r = nextRadius(r, maxRadius)) {
@@ -277,14 +466,27 @@ public final class ExpansionPlanner {
                 int cx = hub.x() + (int) Math.round(Math.cos(angle) * r);
                 int cz = hub.z() + (int) Math.round(Math.sin(angle) * r);
 
-                PlanResult site = tryCenter(village, canonical, orientations, cx, cz, probe,
-                        blockedZones, queuedBlockCoords, jobId, routes);
+                PlanResult site =
+                        tryCenter(
+                                village,
+                                canonical,
+                                orientations,
+                                cx,
+                                cz,
+                                probe,
+                                blockedZones,
+                                queuedBlockCoords,
+                                jobId,
+                                routes,
+                                search);
                 if (site != null) return site;
             }
             if (r == maxRadius) {
                 break;
             }
         }
+
+        if (search.best != null) return search.best;
 
         // Ring samples are deliberately sparse. A densely built village may only have one
         // viable origin for a 15-by-13 building, between two of those samples. Cover every
@@ -293,38 +495,89 @@ public final class ExpansionPlanner {
             for (int edge = 1; edge <= maxRadius; edge++) {
                 for (int offset = -edge; offset < edge; offset++) {
                     int distance = edge * edge + offset * offset;
-                    if (distance < minRadius * minRadius || distance > maxRadius * maxRadius) continue;
+                    if (distance < minRadius * minRadius || distance > maxRadius * maxRadius)
+                        continue;
                     for (Facing2D dir : CARDINALS) {
                         int cx = hub.x() + edge * dir.stepX() - offset * dir.stepZ();
                         int cz = hub.z() + edge * dir.stepZ() + offset * dir.stepX();
-                        PlanResult site = tryCenter(village, canonical, orientations, cx, cz, probe,
-                                blockedZones, queuedBlockCoords, jobId, routes);
+                        PlanResult site =
+                                tryCenter(
+                                        village,
+                                        canonical,
+                                        orientations,
+                                        cx,
+                                        cz,
+                                        probe,
+                                        blockedZones,
+                                        queuedBlockCoords,
+                                        jobId,
+                                        routes,
+                                        search);
                         if (site != null) return site;
                     }
                 }
             }
         }
 
+        if (search.best != null) return search.best;
         return PlanResult.fail(
-                "No collision-safe terrain site found for " + projectType.id()
-                        + " within radius " + minRadius + ".." + maxRadius);
+                "No collision-safe terrain site found for "
+                        + projectType.id()
+                        + " within radius "
+                        + minRadius
+                        + ".."
+                        + maxRadius);
     }
 
     private static final Facing2D[] CARDINALS = Facing2D.values();
 
-    private PlanResult tryCenter(VillageRecord village, StructureBlueprint canonical,
-            Map<Facing2D, StructureBlueprint> orientations, int cx, int cz, TerrainProbe probe,
-            List<Aabb3i> blockedZones, Set<BlockPos3i> queuedBlockCoords, String jobId, ExpansionSurvey routes) {
-        if (routes != null && !routes.newCenter(cx, cz, canonical.depth() / 2)) return null;
+    private PlanResult tryCenter(
+            VillageRecord village,
+            StructureBlueprint canonical,
+            Map<Facing2D, StructureBlueprint> orientations,
+            int cx,
+            int cz,
+            TerrainProbe probe,
+            List<Aabb3i> blockedZones,
+            Set<BlockPos3i> queuedBlockCoords,
+            String jobId,
+            ExpansionSurvey routes,
+            SiteSearch search) {
+        if (!search.visit(cx, cz)) return null;
+        if (routes != null && !routes.newCenter(cx, cz, canonical.depth() / 2)) {
+            search.countRejection();
+            return null;
+        }
         Facing2D[] directions = candidateFacings(village.getHubPos(), cx, cz, canonical, routes);
         for (Facing2D facing : directions) {
             StructureBlueprint bp = orientations.computeIfAbsent(facing, canonical::rotated);
             int originX = cx - bp.width() / 2;
             int originZ = cz - bp.depth() / 2;
-            Optional<PlanResult> found = evaluateCandidate(village, bp, originX, originZ, probe,
-                    blockedZones, queuedBlockCoords, jobId, routes);
-            if (found.isPresent()) return found.get();
+            Optional<PlanResult> found =
+                    evaluateCandidate(
+                            village,
+                            bp,
+                            originX,
+                            originZ,
+                            probe,
+                            blockedZones,
+                            queuedBlockCoords,
+                            jobId,
+                            routes,
+                            search);
+            if (found.isPresent()) {
+                search.accept(
+                        village,
+                        probe,
+                        found.get(),
+                        routes != null && routes.facesRoad(cx, cz, facing, canonical.depth() / 2),
+                        canonical.projectType().isResidential()
+                                && canonical.width() == 7
+                                && canonical.depth() >= 9);
+                return search.enough() ? search.best : null;
+            }
         }
+        search.countRejection();
         return null;
     }
 
@@ -369,6 +622,7 @@ public final class ExpansionPlanner {
         if (result.lc2PadPos() != null) {
             village.addReservedTreraPad(result.lc2PadPos());
         }
+        village.planning().commit(result.job());
         village.enqueueConstructionWithPriority(result.job(), highPriority);
         if (!highPriority) {
             village.setLastExpansionTick(currentTick);
@@ -454,7 +708,7 @@ public final class ExpansionPlanner {
             List<Aabb3i> blockedZones,
             Set<BlockPos3i> queuedBlockCoords,
             String jobId,
-            ExpansionSurvey routes) {
+            ExpansionSurvey routes, SiteSearch search) {
         int w = bp.width();
         int h = bp.height();
         int d = bp.depth();
@@ -466,6 +720,7 @@ public final class ExpansionPlanner {
         Aabb3i paddedHorizBox = prelimHorizBox.padHorizontal(CLEARANCE_PADDING);
 
         Aabb3i hubCoreBox = Aabb3i.singleBlock(village.getHubPos()).padHorizontal(HUB_CORE_CLEARANCE);
+        search.reject("reserved",prelimHorizBox.center());
         if (paddedHorizBox.intersectsHorizontal(hubCoreBox)) {
             return Optional.empty();
         }
@@ -481,6 +736,7 @@ public final class ExpansionPlanner {
             }
         }
 
+        search.reject("terrain",prelimHorizBox.center());
         // 2. Terrain elevation, foundation, and special waterfront/sky rules
         boolean isPier = bp.policy().requiresWaterEdge();
         int[][] surfaceYs = routes == null ? new int[w][d] : null;
@@ -595,6 +851,9 @@ public final class ExpansionPlanner {
             }
         }
 
+        // Resolve once for both the beacon and the persisted job, after cheap terrain rejection.
+        bp = bp.forSite(originX + w / 2, originZ + d / 2);
+
         // 5. Assemble complete bottom-up placements: foundation pillars + blueprint + connecting road spur
         BlockPos3i origin = new BlockPos3i(originX, originY, originZ);
         BiomePalette palette = village.palette();
@@ -603,15 +862,20 @@ public final class ExpansionPlanner {
         // Reject an unreachable entrance before materializing hundreds of blueprint cells.
         if (!addEntrance(bp, origin, probe, blockedZones, queuedBlockCoords,
                 palette, placementMap, prelimHorizBox, routes)) {
+            search.reject("route",origin);
             return Optional.empty();
         }
+        if (routes != null) routes.connect(placementMap, blockedZones);
 
         // Only inspect entities after the much cheaper site and access tests. Check the
         // entire building in one spatial query, including its empty rooms. At this point the
         // placement map contains only the external stairway and its supporting columns.
         if (routes != null) {
             Aabb3i volume = new Aabb3i(originX, foundationY, originZ, maxX, originY + h - 1, maxZ);
-            if (probe.hasBlockingEntity(volume)) return Optional.empty();
+            if (probe.hasBlockingEntity(volume)) {
+                search.reject("entity",origin);
+                return Optional.empty();
+            }
             for (BlockPos3i step : placementMap.keySet()) {
                 if (probe.hasBlockingEntity(step.x(), step.y(), step.z())) return Optional.empty();
             }
@@ -634,7 +898,12 @@ public final class ExpansionPlanner {
         List<WorldBlockPlacement> worldPlacements = new ArrayList<>(placementMap.size());
         for (Map.Entry<BlockPos3i, String> e : placementMap.entrySet()) {
             if (queuedBlockCoords.contains(e.getKey())) return Optional.empty();
-            lowestPlacedY = Math.min(lowestPlacedY, e.getKey().y());
+            if (probe instanceof SiteTerrain site && !site.allowed(e.getKey())) {
+                search.reject("protected",e.getKey());
+                return Optional.empty();
+            }
+            if (prelimHorizBox.containsHorizontal(e.getKey().x(),e.getKey().z()))
+                lowestPlacedY = Math.min(lowestPlacedY, e.getKey().y());
             worldPlacements.add(new WorldBlockPlacement(e.getKey(), e.getValue()));
         }
         worldPlacements.sort(WorldBlockPlacement.BOTTOM_UP_ORDER);
@@ -672,6 +941,10 @@ public final class ExpansionPlanner {
         // Verify the very same supported landing, indoor aisle and spawn cells that will be
         // checked again when work starts, including player obstructions in an empty doorway.
         if (routes != null && !ConstructionSafety.siteReady(job, probe)) return Optional.empty();
+        if (probe instanceof SiteTerrain site && !site.prepare(job,false)) {
+            search.reject("trees",origin);
+            return Optional.empty();
+        }
         return Optional.of(PlanResult.ok(job, reservedZone, lc2PadPos, bp.facing()));
     }
 
@@ -794,7 +1067,11 @@ public final class ExpansionPlanner {
             int x = origin.x() + dx;
             int z = origin.z() + dz;
             int surface = routes == null ? surfaceYs[dx][dz] : routes.height(x, z);
-            if (water != null && water[dx][dz]) {
+            if (routes != null && routes.water(x,z)) {
+                // A short pile on a river margin, with an actual bed under each supported tile.
+                int y = floorPost(origin,probe,palette,blocks,x,z,surface);
+                if (y < origin.y() - MAX_PIER_PILING_DEPTH) return false;
+            } else if (water != null && water[dx][dz]) {
                 boolean post = ((dx == 0 || dx == w - 1) && (dz == 0 || dz == d - 1 || dz == d / 2))
                         || ((dz == 0 || dz == d - 1) && dx == w / 2);
                 if (!post) continue;
@@ -812,9 +1089,55 @@ public final class ExpansionPlanner {
                 if (y < origin.y() - MAX_PIER_PILING_DEPTH) return false;
             } else if (!supportColumn(blocks, probe, palette, x, z, surface, origin.y())) {
                 return false;
+            } else if (bp.projectType().isResidential() && bp.policy().blueprintProvider() == null
+                    && origin.y() - surface > 2) {
+                finishRetainingWall(bp, palette, blocks, origin, rel, surface);
             }
         }
         return true;
+    }
+
+    private static void finishRetainingWall(
+            StructureBlueprint bp,
+            BiomePalette palette,
+            Map<BlockPos3i, String> blocks,
+            BlockPos3i origin,
+            BlockPlacement rel,
+            int surface) {
+        // Finish exposed dry foundations only after checking every support block.
+        // Leave the bottom course, stair supports and submerged piles untouched.
+        int insetX = Math.min(rel.dx(), bp.width() - 1 - rel.dx());
+        int insetZ = Math.min(rel.dz(), bp.depth() - 1 - rel.dz());
+        if (Math.min(insetX, insetZ) <= 1) {
+            var top = origin.offset(rel.dx(), -1, rel.dz());
+            boolean post =
+                    (insetX == 1 && insetZ == 1)
+                            || (insetX == 0 && insetZ == 2)
+                            || (insetZ == 0 && insetX == 2);
+            if (post) {
+                for (var pos = top; pos.y() > surface + 1; pos = pos.below()) {
+                    blocks.replace(pos, palette.log());
+                }
+            } else {
+                String cap =
+                        bp.biomeStyle() == BiomeStyle.DESERT
+                                ? palette.log()
+                                : VillageRoofs.beam(palette.strippedLog(), insetX < insetZ);
+                blocks.replace(top, cap);
+            }
+        }
+    }
+
+    private static int floorPost(BlockPos3i origin, TerrainProbe probe, BiomePalette palette,
+            Map<BlockPos3i,String> blocks, int x, int z, int surface) {
+        for (int y=origin.y()-1; y>=origin.y()-MAX_PIER_PILING_DEPTH; y--) {
+            if (!probe.isLoaded(x,y,z) || probe.isProtectedUnderwater(x,y,z)) break;
+            if (probe.isSolidFoundation(x,y,z)) return y;
+            if (y <= surface ? !probe.isNaturalWaterSource(x,y,z) : !probe.isNaturalReplaceable(x,y,z)) break;
+            blocks.put(new BlockPos3i(x,y,z), y <= surface ? palette.fence()+"[waterlogged=true]"
+                    : BiomePalette.withAxisIfSupported(palette.waterPierLog(),"y"));
+        }
+        return Integer.MIN_VALUE;
     }
 
     private static boolean supportColumn(Map<BlockPos3i, String> blocks, TerrainProbe probe,
@@ -822,7 +1145,10 @@ public final class ExpansionPlanner {
         if (floor - ground > MAX_FOUNDATION_PILLAR_DEPTH + 1 || ground >= floor) return false;
         for (int y = ground + 1; y < floor; y++) {
             if (probe.isProtectedOrOccupied(x, y, z) || !probe.isNaturalReplaceable(x, y, z)) return false;
-            blocks.put(new BlockPos3i(x, y, z), palette.baseStone());
+            boolean sand = probe.blockId(x,ground,z).endsWith("sand");
+            String face = sand ? "minecraft:sandstone" : floor - ground >= 3 && y == floor - 1 && probe instanceof SiteTerrain site && site.grade()
+                    ? palette.accentStone() : palette.baseStone();
+            blocks.put(new BlockPos3i(x, y, z), face);
         }
         return true;
     }
@@ -851,7 +1177,8 @@ public final class ExpansionPlanner {
                         || !probe.hasHeadroom(x, y, z)) return false;
             }
             for (int checkY = ground; checkY <= y + 2; checkY++) {
-                if (queued.contains(new BlockPos3i(x, checkY, z))) return false;
+                if (queued.contains(new BlockPos3i(x, checkY, z))
+                        && !(routes != null && checkY == y && ground == y && routes.sharedPath(x,z))) return false;
             }
             // The lower end of a stair also needs room for a villager's head while ascending.
             if (routes != null && n > 1 && landing == 0

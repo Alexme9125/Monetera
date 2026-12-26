@@ -3,6 +3,11 @@ package com.monetera.mnera.forge.world;
 import com.monetera.mnera.forge.util.ForgeCompat;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.village.Aabb3i;
+import com.monetera.mnera.village.SiteWork;
+import com.monetera.mnera.village.BlockPos3i;
+import com.monetera.mnera.village.ConstructionJob;
+import com.monetera.mnera.village.VillageRecord;
+import com.monetera.mnera.village.WorldBlockPlacement;
 import com.monetera.mnera.village.Facing2D;
 import com.monetera.mnera.village.TerrainProbe;
 import net.minecraft.core.BlockPos;
@@ -132,6 +137,24 @@ public final class ServerTerrainProbe implements TerrainProbe {
     private boolean protectedAt(BlockPos pos, BlockState state) {
         return isPlayerPlaced(pos.getX(), pos.getY(), pos.getZ())
                 || state.hasBlockEntity() || level.getBlockEntity(pos) != null;
+    }
+
+    @Override
+    public boolean wildLeaf(int x, int y, int z) {
+        return SiteWork.leaf(level, this, x,y,z);
+    }
+
+    @Override
+    public boolean clearVegetation(java.util.Map<BlockPos3i,String> cells) {
+        return SiteWork.clear(level, this, cells);
+    }
+
+    @Override
+    public boolean replaceTorch(ConstructionJob job, WorldBlockPlacement block, VillageRecord village,
+            java.util.function.Predicate<WorldBlockPlacement> writer) {
+        return SiteWork.relocate(level, this, job, block, village, writer, (pos, put) -> {
+            if (put) placedBlocks.markPlaced(dimensionId, pos); else placedBlocks.markRemoved(dimensionId, pos);
+        });
     }
 
     @Override

@@ -244,7 +244,8 @@ final class RoadWorks {
     }
 
     private static boolean clear(TerrainProbe t, BlockPos3i p) {
-        return available(t, p) && t.isNaturalReplaceable(p.x(), p.y(), p.z())
+        return available(t, p) && (!(t instanceof SiteTerrain site) || site.allowed(p))
+                && t.isNaturalReplaceable(p.x(), p.y(), p.z())
                 && !t.isProtectedOrOccupied(p.x(), p.y(), p.z());
     }
 

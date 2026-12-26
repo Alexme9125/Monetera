@@ -134,12 +134,12 @@ final class TagDeliveryTest {
     @Test
     void basketShowsAcceptedTagOnlyOverDeliveryIcons() {
         var panel = new BasketPanel(false);
+        var delivery = new OrderBoard.Line("d", true, OAK, "", LOGS, 4, 0, 3, false, false, false);
+        var sale = new OrderBoard.Line("s", false, PLANKS, "", LOGS, 2, 0, 4, false, false, false);
+        panel.sync(village.getVillageId().toString(), List.of(delivery, sale), 10, 10, true);
+        panel.add(delivery, 1);
+        panel.add(sale, 1);
         panel.open();
-        panel.sync(Map.of("villageId", village.getVillageId().toString(), "orders", List.of(
-                Map.of("id", "d", "side", "VILLAGE_BUYS", "itemId", OAK, "totalQty", 4,
-                        "unitPrice", 3, "optionalTag", LOGS),
-                Map.of("id", "s", "side", "VILLAGE_SELLS", "itemId", PLANKS, "totalQty", 2,
-                        "unitPrice", 4, "optionalTag", LOGS))), true);
         var display = new IndustryPanel.Display() {
             @Override public void rect(int x, int y, int w, int h, int color) {}
             @Override public void text(String text, int x, int y, int w, float scale, int color) {}
@@ -149,15 +149,17 @@ final class TagDeliveryTest {
                 return key.endsWith(".accepts_tag") ? String.valueOf(args[0]) : key;
             }
         };
-        panel.draw(display, 27, 76);
-        assertEquals(List.of(OAK, LOGS), panel.tooltip());
-        panel.draw(display, 85, 76);
-        assertTrue(panel.tooltip().isEmpty());
-        panel.layout(10, 50, 500, 255);
-        panel.draw(display, 29, 97);
-        assertEquals(List.of(OAK, LOGS), panel.tooltip());
-        panel.draw(display, 281, 97);
-        assertTrue(panel.tooltip().isEmpty());
+        for (int width : List.of(309, 500)) {
+            panel.layout(10, 50, width, width == 309 ? 95 : 255);
+            panel.draw(display, 0, 0);
+            int[] first = panel.actionPoint("check", 0), second = panel.actionPoint("check", 1);
+            panel.draw(display, first[0] + 7, first[1]);
+            assertTrue(panel.tooltip().contains(OAK));
+            assertTrue(panel.tooltip().contains(LOGS));
+            panel.draw(display, second[0] + 7, second[1]);
+            assertTrue(panel.tooltip().contains(PLANKS));
+            assertFalse(panel.tooltip().contains(LOGS));
+        }
         panel.close();
         assertTrue(panel.tooltip().isEmpty());
     }

@@ -80,7 +80,9 @@ final class HubLayoutTest {
                 assertFalse(l.onAction(i, x + l.actionWidth(), cy + 7));
                 assertFalse(l.onAction(i, x, cy + 15));
                 assertFalse(l.onAuto(i, x, cy));
-                assertTrue(l.onAuto(i, x - 6, cy + 7));
+                assertTrue(l.cartButton(i).contains(x - 6, cy + 7));
+                assertFalse(l.onAuto(i, x - 6, cy + 7));
+                assertTrue(l.onAuto(i, l.autoButton(i).x() + 3, cy + 7));
             }
             for (int i = 0; i < 3; i++) {
                 assertTrue(l.cancelY(i) >= l.aidY(i));

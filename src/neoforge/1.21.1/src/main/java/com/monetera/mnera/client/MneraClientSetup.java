@@ -13,7 +13,7 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * NeoForge 1.21.1 client setup registering all 6 Monetera menu screens,
+ * NeoForge 1.21.1 client setup registering all seven Monetera menu screens,
  * {@code mnera:comm_terminal} item model predicates ({@code mnera:empty} &amp; {@code mnera:charged}),
  * and client catalog sync cleanup on server disconnect.
  */
@@ -24,6 +24,9 @@ public final class MneraClientSetup {
 
     /** Installs client-only mod and game event bus listeners on 1.21.1. */
     public static void install(IEventBus modBus) {
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.RenderLevelStageEvent.class, LandRenderer::draw);
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class,
+                event -> com.monetera.mnera.village.Projection.clear());
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class,
                 event -> MneraDataLoader.clearClientCatalogSync());
 
@@ -32,6 +35,7 @@ public final class MneraClientSetup {
             event.register(MneraRegistries.MINT_MACHINE_MENU.get(), MintMachineScreen::new);
             event.register(MneraRegistries.ATM_MACHINE_MENU.get(), AtmMachineScreen::new);
             event.register(MneraRegistries.COOPERATION_HUB_MENU.get(), CooperationHubScreen::new);
+            event.register(MneraRegistries.BEACON_MENU.get(), BeaconScreen::new);
             event.register(MneraRegistries.COMM_TERMINAL_MENU.get(), CommTerminalScreen::new);
             event.register(MneraRegistries.MAYOR_NEGOTIATION_MENU.get(), MayorNegotiationScreen::new);
         });

@@ -29,20 +29,17 @@ public final class MayorNegotiationScreen extends MneraScreenBase<MayorNegotiati
     @Override
     protected void init() {
         super.init();
-        signBtn = addRenderableWidget(Button.builder(
-                Component.translatable("gui.mnera.mayor.sign"),
+        signBtn = addStyledButton(leftPos + 42, topPos + 122, 108, 18,
+                Component.translatable("gui.mnera.mayor.sign"), MneraTheme.ButtonStyle.ATM_PRIMARY,
                 b -> MneraNative.sendToServer(new MneraActionPayload(
                         "MAYOR",
                         menu.villagePos(),
                         "SIGN_PARTNERSHIP",
                         JsonLite.toJson(Map.of("villageId", menu.villageId().toString()))
                 ))
-        ).bounds(leftPos + 42, topPos + 122, 108, 18).build());
-
-        addRenderableWidget(Button.builder(
-                Component.translatable("gui.mnera.cancel"),
-                b -> onClose()
-        ).bounds(leftPos + 154, topPos + 122, 54, 18).build());
+        );
+        addStyledButton(leftPos + 154, topPos + 122, 54, 18,
+                Component.translatable("gui.mnera.cancel"), MneraTheme.ButtonStyle.ATM_STEEL, b -> onClose());
 
         MneraNative.sendToServer(new MneraActionPayload(
                 "MAYOR",
@@ -79,7 +76,7 @@ public final class MayorNegotiationScreen extends MneraScreenBase<MayorNegotiati
         // Left side of Contract Box (12..89, divider baked at x=92..93): Village Profile
         canvas.drawClippedString(
                 Component.translatable("gui.mnera.mayor.village_info").getString(),
-                12, 56, 78, 0xFF3A2D18
+                12, 56, 78, 0xFF27374A
         );
         canvas.drawClippedString(name, 12, 67, 78, 0xFF202020);
         canvas.drawClippedString(
@@ -95,7 +92,7 @@ public final class MayorNegotiationScreen extends MneraScreenBase<MayorNegotiati
         if (!trait.isBlank()) {
             MneraTheme.drawFitString(canvas, Component.translatable("gui.mnera.industry.trait",
                     Component.translatable("gui.mnera.industry." + trait)).getString(),
-                    12, 101, 77, 0.80F, 0xFF795321);
+                    12, 101, 77, 0.80F, 0xFF614619);
         }
 
         // Right side of Contract Box (95..208, right of x=92..93 divider): 4 Requirements

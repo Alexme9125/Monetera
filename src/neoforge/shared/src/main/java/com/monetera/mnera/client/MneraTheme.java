@@ -4,11 +4,7 @@ import com.monetera.mnera.village.SupplyCycleClock;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
 
-/**
- * Shared visual design tokens, UV coordinate tables, button style palettes, and HUD/GUI
- * formatting utilities for the bespoke dual-theme Cooperation Hub ("Gilded Bronze & Deep Ledger")
- * and Commerce Comm Terminal ("Deep-Space Cyan/Teal Tactical PDA") interfaces.
- */
+/** Machine controls, recessed displays and sprite coordinates for the industrial and village screens. */
 public final class MneraTheme {
 
     // --- Industrial ATM Texture Constants (atm_machine.png, 512x256) ---
@@ -21,7 +17,7 @@ public final class MneraTheme {
     public static final int HUB_TEX_SIZE = 512;
     public static final int HUB_SPRITE_V = 248;
     public static final int HUB_BIOME_V = 266;
-    public static final int HUB_TAG_V = 268;
+    public static final int HUB_TAG_V = 280;
     public static final int HUB_SLOT_NEUTRAL_U = 0;
     public static final int HUB_SLOT_INBOUND_U = 20;
     public static final int HUB_SLOT_OUTBOUND_U = 40;
@@ -30,21 +26,21 @@ public final class MneraTheme {
     public static final int HUB_CHUNK_LOADER_U = 192;
     public static final int HUB_MAYOR_CROWN_U = 212;
     public static final int HUB_CALENDAR_U = 232;
-    public static final int HUB_TAG_BIOME_U = 86;
-    public static final int HUB_TAG_SEASON_U = 96;
+    public static final int HUB_TAG_BIOME_U = 160;
+    public static final int HUB_TAG_SEASON_U = 180;
 
     // --- Comm Terminal Texture Constants (comm_terminal.png, 256x256) ---
     public static final String PDA_TEX = "comm_terminal";
     public static final int PDA_SPRITE_V = 216;
     public static final int PDA_BIOME_V = 236;
-    public static final int PDA_TAG_V = 238;
+    public static final int PDA_TAG_V = 248;
     public static final int PDA_BATTERY_GREEN_V = 216;
     public static final int PDA_BATTERY_RED_V = 228;
     public static final int PDA_VILLAGE_PIN_U = 64;
     public static final int PDA_MAYOR_CROWN_U = 82;
     public static final int PDA_CALENDAR_U = 160;
-    public static final int PDA_TAG_BIOME_U = 150;
-    public static final int PDA_TAG_SEASON_U = 160;
+    public static final int PDA_TAG_BIOME_U = 160;
+    public static final int PDA_TAG_SEASON_U = 180;
 
     // --- Semantic Order & Accent Colors ---
     public static final int STRIPE_SELL = 0xFF3B9EFF;
@@ -132,20 +128,15 @@ public final class MneraTheme {
                     0xFF131920,
                     0xFF2E3845,
                     0,
-                    0xFF637282
+                    0xFF94A7B8
             );
         }
         return switch (style) {
-            case HUB_TAB -> selected
-                    ? new ButtonVisual(0xFF243852, 0xFF345275, 0xFF142133, 0xFFE8B944, 0xFFF7CE4D, 0xFFFFF4C4)
-                    : (hovered
-                            ? new ButtonVisual(0xFF233247, 0xFF334966, 0xFF141E2B, 0xFFC79B3B, 0x80F2C446, 0xFFF5FAFF)
-                            : new ButtonVisual(0xFF192434, 0xFF26364D, 0xFF101824, 0xFF475B73, 0, 0xFFC4D7EB));
-            case HUB_SUBTAB -> selected
-                    ? new ButtonVisual(0xFF213A54, 0xFF31567A, 0xFF122336, 0xFFEAB944, 0xFFF5C846, 0xFFFFEA99)
-                    : (hovered
-                            ? new ButtonVisual(0xFF1D3044, 0xFF2C4866, 0xFF111D2B, 0xFF6991B8, 0, 0xFFEAF6FF)
-                            : new ButtonVisual(0xFF14202E, 0xFF1F3045, 0xFF0D1621, 0xFF354C66, 0, 0xFF9EB9D4));
+            case HUB_SUBTAB, PDA_SUBTAB -> selected
+                    ? new ButtonVisual(0xFF175064, 0xFF66E5F2, 0xFF0C313E, 0xFF6DE0ED, 0, 0xFFE9FFFF)
+                    : hovered
+                            ? new ButtonVisual(0xFF34475A, 0xFF587085, 0xFF192535, 0xFF9BBCCD, 0, 0xFFFFFFFF)
+                            : new ButtonVisual(0xFF202E3D, 0xFF36495C, 0xFF131E2B, 0xFF465F73, 0, 0xFFC9DBEB);
             case HUB_ACTION -> selected
                     ? new ButtonVisual(0xFF2A4563, 0xFF3F658F, 0xFF192B40, 0xFFE6B640, 0, 0xFFFFF0B8)
                     : (hovered
@@ -160,16 +151,6 @@ public final class MneraTheme {
             case HUB_DANGER -> hovered
                     ? new ButtonVisual(0xFF782B27, 0xFFA8423D, 0xFF4D1A17, 0xFFFF8078, 0, 0xFFFFFFFF)
                     : new ButtonVisual(0xFF541F1C, 0xFF7D312C, 0xFF361210, 0xFFB84E48, 0, 0xFFFFE6E4);
-            case PDA_TAB -> selected
-                    ? new ButtonVisual(0xFF123650, 0xFF1D547A, 0xFF0A2030, 0xFF42EBFF, 0xFF42EBFF, 0xFFE8FDFF)
-                    : (hovered
-                            ? new ButtonVisual(0xFF142D42, 0xFF204869, 0xFF0B1B29, 0xFF32B2D4, 0x8036E4FF, 0xFFE4FAFF)
-                            : new ButtonVisual(0xFF0D1B29, 0xFF172D42, 0xFF08121C, 0xFF21425E, 0, 0xFF8EC5DE));
-            case PDA_SUBTAB -> selected
-                    ? new ButtonVisual(0xFF143852, 0xFF205880, 0xFF0B2233, 0xFF46EEFF, 0xFF46EEFF, 0xFFE8FDFF)
-                    : (hovered
-                            ? new ButtonVisual(0xFF122C42, 0xFF1D4466, 0xFF0A1B29, 0xFF2FA7C9, 0, 0xFFDFF8FF)
-                            : new ButtonVisual(0xFF0C1926, 0xFF152B40, 0xFF08111A, 0xFF1E3C54, 0, 0xFF8AB8D1));
             case PDA_ACTION -> selected
                     ? new ButtonVisual(0xFF17405E, 0xFF26628C, 0xFF0E283B, 0xFF4AEBFF, 0, 0xFFEBFDFF)
                     : (hovered
@@ -195,7 +176,7 @@ public final class MneraTheme {
             case ATM_DANGER -> hovered
                     ? new ButtonVisual(0xFFD4AAAA, 0xFFF4DADA, 0xFF8C5C5C, 0xFF181D24, 0, 0xFF2B0D0D, false)
                     : new ButtonVisual(0xFFC49B9B, 0xFFE6C8C8, 0xFF7A5050, 0xFF181D24, 0, 0xFF3B1616, false);
-            case ATM_TAB -> selected
+            case ATM_TAB, HUB_TAB, PDA_TAB -> selected
                     ? new ButtonVisual(0xFF1A2B38, 0xFF22D3EE, 0xFF0E1B24, 0xFF22D3EE, 0xFF22D3EE, 0xFF8DE6EE, false)
                     : (hovered
                             ? new ButtonVisual(0xFFB8C4D0, 0xFFE8F0F8, 0xFF687788, 0xFF181D24, 0, 0xFF1B2632, false)
@@ -205,7 +186,7 @@ public final class MneraTheme {
 
     // --- UV Coordinate Lookups ---
 
-    /** Returns the U coordinate on {@code cooperation_hub.png} (v=226, 12x12) for {@code season}, or -1 if inactive. */
+    /** Returns the U coordinate on {@code cooperation_hub.png} (v=248, 12x12) for {@code season}, or -1 if inactive. */
     public static int hubSeasonU(String season) {
         if (season == null) {
             return -1;
@@ -219,7 +200,7 @@ public final class MneraTheme {
         };
     }
 
-    /** Returns the U coordinate on {@code cooperation_hub.png} (v=226, 10x10) for CPI inflation state. */
+    /** Returns the U coordinate on {@code cooperation_hub.png} (v=248, 10x10) for CPI inflation state. */
     public static int hubCpiArrowU(String inflationState) {
         if ("INFLATION".equalsIgnoreCase(inflationState) || "HYPERINFLATION".equalsIgnoreCase(inflationState)) {
             return 120;
@@ -230,7 +211,7 @@ public final class MneraTheme {
         return 144;
     }
 
-    /** Returns the U coordinate on {@code cooperation_hub.png} (v=244, 10x10) for {@code biomeId}. */
+    /** Returns the U coordinate on {@code cooperation_hub.png} (v=266, 10x10) for {@code biomeId}. */
     public static int hubBiomeU(String biomeId) {
         return biomeIndex(biomeId) * 12;
     }

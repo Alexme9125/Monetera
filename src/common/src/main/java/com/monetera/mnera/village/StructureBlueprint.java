@@ -1,6 +1,7 @@
 package com.monetera.mnera.village;
 
 import com.monetera.mnera.api.commerce.ProjectTypeRegistry.ProjectTypeSpec;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -26,6 +27,7 @@ public final class StructureBlueprint {
     private final List<SpawnMarker> spawnMarkers;
     private final int roadAttachDx;
     private final int roadAttachDz;
+    private final List<StructureBlueprint> alternatives;
 
     private StructureBlueprint(
             ProjectType projectType,
@@ -38,7 +40,8 @@ public final class StructureBlueprint {
             List<SpawnMarker> spawnMarkers,
             int roadAttachDx,
             int roadAttachDz,
-            ProjectTypeSpec policy) {
+            ProjectTypeSpec policy,
+            List<StructureBlueprint> alternatives) {
         this.policy = policy == null
                 ? ProjectTypeSpec.fromLegacy(projectType) : policy;
         this.projectType = Objects.requireNonNull(projectType, "projectType");
@@ -57,6 +60,50 @@ public final class StructureBlueprint {
         this.spawnMarkers = List.copyOf(Objects.requireNonNull(spawnMarkers, "spawnMarkers"));
         this.roadAttachDx = roadAttachDx;
         this.roadAttachDz = roadAttachDz;
+        this.alternatives = List.copyOf(alternatives);
+        for (var other : alternatives) {
+            if (other.projectType != projectType
+                    || other.biomeStyle != biomeStyle
+                    || other.facing != facing
+                    || other.width != width
+                    || other.height != height
+                    || other.depth != depth
+                    || other.roadAttachDx != roadAttachDx
+                    || other.roadAttachDz != roadAttachDz
+                    || !other.alternatives.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Site variants must share a footprint and entrance");
+            }
+        }
+    }
+
+    /**
+     * Selects a layout by the world coordinates of the lot centre. Turning the entrance, reloading
+     * a reservation or retrying construction must not change the house drawn by the beacon.
+     */
+    public StructureBlueprint forSite(int centerX, int centerZ) {
+        if (alternatives.isEmpty()) return this;
+        int hash = centerX * 73856093 ^ centerZ * 19349663;
+        int index = Math.floorMod(hash ^ (hash >>> 16), alternatives.size() + 1);
+        return index == 0 ? this : alternatives.get(index - 1);
+    }
+
+    StructureBlueprint fixedAt(int x, int z) {
+        var selected = forSite(x, z);
+        if (selected.alternatives.isEmpty()) return selected;
+        return new StructureBlueprint(
+                projectType,
+                biomeStyle,
+                facing,
+                width,
+                height,
+                depth,
+                placements,
+                spawnMarkers,
+                roadAttachDx,
+                roadAttachDz,
+                policy,
+                List.of());
     }
 
     /** Registry identity and placement constraints, also retained by rotated copies. */
@@ -66,8 +113,19 @@ public final class StructureBlueprint {
 
     StructureBlueprint withPolicy(ProjectTypeSpec registered) {
         if (registered.equals(policy)) return this;
-        return new StructureBlueprint(projectType, biomeStyle, facing, width, height, depth, placements,
-                spawnMarkers, roadAttachDx, roadAttachDz, registered);
+        return new StructureBlueprint(
+                projectType,
+                biomeStyle,
+                facing,
+                width,
+                height,
+                depth,
+                placements,
+                spawnMarkers,
+                roadAttachDx,
+                roadAttachDz,
+                registered,
+                alternatives.stream().map(plan -> plan.withPolicy(registered)).toList());
     }
 
     /**
@@ -208,7 +266,8 @@ public final class StructureBlueprint {
                 rotatedPlacements,
                 rotatedMarkers,
                 rotAttach.x(),
-                rotAttach.z(), policy);
+                rotAttach.z(), policy,
+                alternatives.stream().map(plan -> plan.rotated(targetFacing)).toList());
     }
 
     /**
@@ -401,6 +460,10 @@ public final class StructureBlueprint {
          * @return constructed blueprint
          */
         public StructureBlueprint build() {
+            return build(List.of());
+        }
+
+        StructureBlueprint build(List<StructureBlueprint> alternatives) {
             List<BlockPlacement> list = new ArrayList<>(blocks.size());
             for (Map.Entry<BlockPos3i, String> e : blocks.entrySet()) {
                 BlockPos3i p = e.getKey();
@@ -416,7 +479,7 @@ public final class StructureBlueprint {
                     list,
                     markers,
                     roadAttachDx,
-                    roadAttachDz, null);
+                    roadAttachDz, null, alternatives);
         }
 
         private void checkBounds(int dx, int dy, int dz) {

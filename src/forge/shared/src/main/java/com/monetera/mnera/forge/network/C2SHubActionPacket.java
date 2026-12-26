@@ -45,7 +45,7 @@ public final class C2SHubActionPacket {
         CANCEL_AID,
         SELECT_PROJECT,
         SET_INDUSTRY,
-        SETTLE_BASKET
+        SETTLE_BASKET, PLAN
     }
 
     public final BlockPos hubPos;
@@ -89,6 +89,13 @@ public final class C2SHubActionPacket {
     public static void handle(C2SHubActionPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
         NetworkEvent.Context ctx = ctxSupplier.get();
         ServerPlayer player = ctx.getSender();
+        if (player != null && pkt.action == Action.PLAN
+                && player.containerMenu instanceof com.monetera.mnera.village.BeaconMenu post
+                && post.pos.equals(pkt.hubPos)) {
+            MoneteraForgeWorldManager.beaconAction(player,post,pkt.textArg);
+            ctx.setPacketHandled(true);
+            return;
+        }
         if (player == null
                 || !(player.containerMenu instanceof CooperationHubMenu menu)
                 || !pkt.hubPos.equals(menu.getHubPos())) {
@@ -145,6 +152,7 @@ public final class C2SHubActionPacket {
                 );
                 feedback = res.toComponent();
             }
+            case PLAN -> MoneteraForgeWorldManager.planLand(player,vid,pkt.textArg);
             case SETTLE_BASKET -> feedback = MoneteraForgeWorldManager.settleBasket(player, vid, pkt.textArg, null);
             case SET_INDUSTRY -> feedback = MoneteraForgeWorldManager.configureIndustry(player, vid, pkt.textArg);
             case SELECT_PROJECT -> feedback = MoneteraForgeWorldManager.selectProject(player, vid, pkt.textArg);

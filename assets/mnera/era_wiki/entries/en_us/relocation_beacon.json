@@ -1,0 +1,64 @@
+{
+  "id": "relocation_beacon",
+  "category": "machines",
+  "order": 46,
+  "title": "Relocation Beacon",
+  "summary": "Move a partnered village of level 1 to 5 within the same dimension. Check the census, fee and materials before paying.",
+  "icon": "mnera:relocation_beacon",
+  "tags": [
+    "mnera",
+    "relocation_beacon",
+    "village",
+    "Relocation Beacon"
+  ],
+  "item_bindings": [
+    "mnera:relocation_beacon"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Taking a census",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "Place the beacon within 8 blocks of the §<link;mnera:cooperation_hub#overview;Cooperation Hub> and use it. The signing player, the owner of the signing company or a server operator can authorize a move. Finish or cancel pending projects and empty the cash and upgrade slots first. Wait for residents to wake up, finish trading and leave their vehicles."
+        },
+        {
+          "type": "recipe",
+          "item": "mnera:relocation_beacon",
+          "title": "Crafting a Relocation Beacon"
+        }
+      ]
+    },
+    {
+      "id": "payment",
+      "title": "Fees and materials",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "The census looks for a door, a roof and a bed or workstation inside. It also counts registered farms and ranches that are still intact. Check the totals before you pay, especially for connected rooms or unusual buildings.",
+            "Your personal account pays 100 UC plus 50 UC per building and 25 UC per resident. A house kept at the old site still gets a replacement, so the fee includes it.",
+            "Open Buildings to check coordinates. Choose Keep to spare an eligible building for this move. The beacon protects buildings of uncertain origin, detected player alterations and unsafe sites. You cannot override this protection. Chests, contents and supports stay in place.",
+            "Each building actually dismantled contributes half its standard material cost. The total for each material rounds down. Salvage goes directly toward reconstruction. Inbound stock covers the shortfall first, followed by your inventory. Preserved buildings give no credit.",
+            "Confirm to move the residents and Hub and get the beacon back. The village keeps its level, treasury and remaining stock. Review the quote again if the site or inventory changes."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "destination",
+      "title": "Choosing the new site",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Place the beacon in open ground in the same dimension, more than 96 blocks from other village centers and away from villagers. Use the beacon to preview the layout. Choose the local biome or the original style.",
+            "Once you confirm, the beacon becomes the Cooperation Hub. The village regains its buildings and residents. Old zoning and plot reservations expire.",
+            "If the site is blocked, choose another spot at no extra charge. Your world stores the move, so a replacement beacon works if you lose the first one."
+          ]
+        }
+      ]
+    }
+  ]
+}

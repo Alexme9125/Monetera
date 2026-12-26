@@ -60,6 +60,15 @@ def run(args):
     run_dir = build / "run" / f"natural-qa-{args.seed}-{'live' if args.photos else 'server'}"
     if args.obstruct:
         run_dir = run_dir.with_name(run_dir.name + "-obstruct")
+    if args.relocate:
+        run_dir = run_dir.with_name(run_dir.name + "-relocation")
+    elif args.census:
+        run_dir = run_dir.with_name(run_dir.name + "-census")
+    if args.homes:
+        run_dir = run_dir.with_name(run_dir.name + "-homes")
+    if args.site_work:
+        run_dir = run_dir.with_name(run_dir.name + "-site-work")
+        manifest["server"]["jvmArgs"].append("-Dmnera.qa.siteWork=true")
     session = NaturalSession(args.mc, "standalone", "zh_cn", manifest, run_dir, pick_free_port())
     session.seed = args.seed
     report = {"mc": args.mc, "seed": args.seed, "villages": {}}
@@ -100,7 +109,56 @@ def run(args):
             print("Survey", info, survey, flush=True)
             if survey["population"] < 2:
                 continue
-            for project in PROJECTS:
+            if args.relocate:
+                before = record["depart"] = session.command("depart")
+                print("Departed", before, flush=True)
+                save()
+                if args.photos:
+                    session.act("clear_hud")
+                    time.sleep(3.0)
+                    photo = session.wait_screenshot(f"{biome}-departed.png")
+                    shutil.copyfile(photo, run_dir / photo.name)
+                for dx, dz in [(14, 0), (-14, 0), (0, 14), (0, -14), (15, 15), (-15, -15)]:
+                    session.command(f"destination_{pos[0] // 16 + dx}_{pos[1] // 16 + dz}")
+                    time.sleep(1.5)
+                    site = session.command("rebuild")
+                    print("Destination", dx, dz, site, flush=True)
+                    if site["settled"]:
+                        break
+                if not site["settled"]:
+                    raise AssertionError("No safe site in the surveyed regions")
+                record["destination"] = site
+                time.sleep(1.5)
+                after = record["census"] = session.command("census")
+                print("Recount", after, flush=True)
+                save()
+                for key in ("people", "buildings", "homes"):
+                    assert before[key] == after[key], (key, before, after)
+                if args.photos:
+                    session.act("clear_hud")
+                    time.sleep(6.0)
+                    photo = session.wait_screenshot(f"{biome}-relocation.png")
+                    shutil.copyfile(photo, run_dir / photo.name)
+                continue
+            if args.census:
+                record["census"] = session.command("census")
+                print("Census", record["census"], flush=True)
+                record["audit"] = session.command("audit")
+                save()
+                continue
+            if args.homes:
+                for key in ("SMALL_COTTAGE", "MEDIUM_RESIDENCE", "MULTI_STORY_TOWNHOUSE"):
+                    result = session.command("home_" + key)
+                    print(key, result, flush=True)
+                    record["orders"][key] = result
+                    save()
+                    if args.photos and result["status"] == "complete":
+                        session.command("view_" + key)
+                        session.act("clear_hud")
+                        time.sleep(2.6)
+                        photo = session.wait_screenshot(f"{biome}-{key}.png")
+                        shutil.copyfile(photo, run_dir / photo.name)
+            for project in ([] if args.homes else PROJECTS):
                 for size in (["LARGE", "SMALL"] if i % 2 == 0 else ["SMALL"]):
                     key = f"{project}_{size}"
                     result = session.command("build_" + key)
@@ -121,9 +179,13 @@ def run(args):
             record["audit"] = session.command("audit")
             print("Audit", record["audit"], flush=True)
             save()
-        done = {key.rsplit("_", 1)[0] for entry in report["villages"].values()
+        done = {key if args.homes else key.rsplit("_", 1)[0] for entry in report["villages"].values()
                 for key, result in entry["orders"].items() if result["status"] == "complete"}
-        if missing := set(PROJECTS) - done:
+        expected = {"SMALL_COTTAGE", "MEDIUM_RESIDENCE", "MULTI_STORY_TOWNHOUSE"} if args.homes else set(PROJECTS)
+        if args.census or args.relocate:
+            if not any("census" in entry for entry in report["villages"].values()):
+                raise AssertionError("No villages surveyed")
+        elif missing := expected - done:
             raise AssertionError(f"No site exercised for {sorted(missing)}")
     finally:
         print("Shutdown", session.stop(), flush=True)
@@ -139,6 +201,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mc", choices=["1.21.1", "26.1.2", "26.2"], default="26.1.2")
     parser.add_argument("--seed", type=int, default=20261212)
+    parser.add_argument("--site-work", action="store_true", help="Test opt-in grading, pier posts and forestry")
+    parser.add_argument("--relocate", action="store_true", help="Move a generated village and repeat the census on ungraded land")
+    parser.add_argument("--census", action="store_true", help="Survey the residents and buildings of vanilla villages")
+    parser.add_argument("--homes", action="store_true", help="Exercise the three ordinary residential projects")
     parser.add_argument("--photos", action="store_true")
     parser.add_argument("--obstruct", action="store_true", help="Place a chest at the townhouse site after payment")
     parser.add_argument("--villages", nargs="+", choices=["plains", "savanna", "desert", "taiga", "snowy"],

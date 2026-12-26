@@ -119,12 +119,15 @@ final class ExpansionTerrainTest {
         }
     }
 
+    // Pin the original hillside when testing stairs and spatial queries. A free survey now prefers level ground.
+    private Aabb3i hillside() { return Aabb3i.of(14,65,-7,26,77,7); }
+
     @Test
     void fullFourBlockRiseGetsFiveSupportedStairsAndTwoLevelLandings() {
         World world = new World();
         world.heights = (x, z) -> x >= 21 ? 68 : 64;
         village.setExpansionRadiusBounds(20, 20);
-        var plan = planner.planBlueprintIgnoringZone(village, house(15, 13), world, "factory", true, null);
+        var plan = planner.planBlueprintIgnoringZone(village, house(15, 13), world, "factory", true, hillside());
         assertTrue(plan.success(), plan.failureReason());
         assertEquals(Facing2D.WEST, plan.facing());
         var job = plan.job();
@@ -355,7 +358,7 @@ final class ExpansionTerrainTest {
         var bp = house(15, 13);
         World empty = new World();
         empty.heights = (x, z) -> x >= 21 ? 68 : 64;
-        var preview = planner.planBlueprint(village, bp, empty, "office", true);
+        var preview = planner.planBlueprintIgnoringZone(village, bp, empty, "office", true, hillside());
         assertTrue(preview.success());
         assertEquals(1, empty.volumeQueries);
         assertEquals(15, empty.cellQueries, "only the five steps and ten exterior supports should be queried");

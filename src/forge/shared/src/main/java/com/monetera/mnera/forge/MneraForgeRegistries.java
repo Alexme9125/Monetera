@@ -20,6 +20,9 @@ import com.monetera.mnera.forge.item.CommTerminalItem;
 import com.monetera.mnera.forge.item.MneraBlockItem;
 import com.monetera.mnera.forge.util.ForgeCompat;
 import com.monetera.mnera.forge.util.MneraIds;
+import com.monetera.mnera.village.BeaconMenu;
+import com.monetera.mnera.village.SurveyPost;
+
 import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
@@ -61,6 +64,19 @@ public final class MneraForgeRegistries {
 
     public static final RegistryObject<Block> ATM_MACHINE_BLOCK =
             BLOCKS.register("atm_machine", MheraBridge::createAtmBlock);
+
+    public static final RegistryObject<Block> BEACON = BLOCKS.register("construction_beacon",
+            () -> new SurveyPost(ForgeCompat.metalBlockProperties().strength(2.5F).noOcclusion().lightLevel(s -> 10)));
+
+    public static final RegistryObject<Block> MOVE_BEACON =
+            BLOCKS.register(
+                    "relocation_beacon",
+                    () ->
+                            new SurveyPost(
+                                    ForgeCompat.metalBlockProperties()
+                                            .strength(2.5F)
+                                            .noOcclusion()
+                                            .lightLevel(s -> 12)));
 
     public static final RegistryObject<Block> COOPERATION_HUB_BLOCK =
             BLOCKS.register("cooperation_hub", CooperationHubBlock::new);
@@ -123,6 +139,14 @@ public final class MneraForgeRegistries {
                     tabProps().stacksTo(1)
             ));
 
+    public static final RegistryObject<Item> BEACON_ITEM = ITEMS.register("construction_beacon",
+            () -> new MneraBlockItem(BEACON.get(),tabProps(),"gui.mnera.land.hint"));
+
+    public static final RegistryObject<Item> MOVE_BEACON_ITEM =
+            ITEMS.register(
+                    "relocation_beacon",
+                    () -> new MneraBlockItem(MOVE_BEACON.get(), tabProps(), "gui.mnera.move.hint"));
+
     public static final RegistryObject<Item> COIN_1 = registerCoin(CurrencyDenomination.X1);
     public static final RegistryObject<Item> COIN_5 = registerCoin(CurrencyDenomination.X5);
     public static final RegistryObject<Item> COIN_10 = registerCoin(CurrencyDenomination.X10);
@@ -136,7 +160,10 @@ public final class MneraForgeRegistries {
     public static final RegistryObject<Item> COMM_TERMINAL =
             ITEMS.register("comm_terminal", () -> new CommTerminalItem(tabProps().stacksTo(1)));
 
-    // --- Menus (6) ---
+    public static final RegistryObject<MenuType<BeaconMenu>> BEACON_MENU =
+            MENUS.register("construction_beacon", () -> IForgeMenuType.create(
+                    (id, inv, buf) -> new BeaconMenu(MneraForgeRegistries.BEACON_MENU.get(),
+                            id,null,buf.readBlockPos(), BEACON.get())));
 
     public static final RegistryObject<MenuType<PrimitiveMintMachineMenu>> PRIMITIVE_MINT_MACHINE_MENU =
             MENUS.register("primitive_mint_machine", () -> IForgeMenuType.create(PrimitiveMintMachineMenu::new));

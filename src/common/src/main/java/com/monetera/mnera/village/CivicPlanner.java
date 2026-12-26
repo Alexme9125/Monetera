@@ -46,6 +46,9 @@ public final class CivicPlanner {
                 }
             }
         }
+        for (var plot : village.planning().plots()) {
+            if (!plot.zone() || plot.use() == VillagePlanning.Use.EXCLUDE) blocked.add(plot.box());
+        }
         for (ConstructionJob job : village.getConstructionQueue()) {
             blocked.add(job.getBoundingBox());
             for (WorldBlockPlacement placement : job.getPlacements()) queued.add(placement.pos());
@@ -73,17 +76,20 @@ public final class CivicPlanner {
     public static ExpansionPlanner.PlanResult planAid(
             ExpansionPlanner planner, VillageRecord village, WorkplaceSpec spec, WorkplaceSize size,
             TerrainProbe terrain, String jobId, Aabb3i reserved) {
+        if (village.inTransit()) return ExpansionPlanner.PlanResult.fail("Village in transit");
         if (village.style().isEmpty() || !spec.hasArchetype()) {
             return ExpansionPlanner.PlanResult.fail("Missing workplace or biome style");
         }
         CivicProject type = CivicProject.fromId(spec.professionId());
+        terrain = new SiteTerrain(village,terrain,type == null || type.isBuilding());
+        String key = "aid/" + spec.professionId() + "/" + size.name();
         if (type == null) {
             StructureBlueprint blueprint = WorkplaceArchitectureCatalog.forPalette(spec, size, village.getBiomeStyle(), village.palette());
-            return planner.planBlueprintIgnoringZone(village, blueprint, terrain, jobId, true, reserved);
+            return planner.planFor(village,blueprint,terrain,jobId,true,reserved,key,VillagePlanning.use(spec));
         }
         if (type.isBuilding()) {
             StructureBlueprint blueprint = DistrictArchitecture.blueprint(type, size, village.getBiomeStyle(), village.palette());
-            return planner.planBlueprintIgnoringZone(village, blueprint, terrain, jobId, true, reserved);
+            return planner.planFor(village,blueprint,terrain,jobId,true,reserved,key,VillagePlanning.use(spec));
         }
         CivicPlanner civic = new CivicPlanner(village, terrain, type, size, jobId, reserved);
         if (RoadWorks.handles(type)) {
@@ -412,7 +418,8 @@ public final class CivicPlanner {
     }
 
     private static boolean clear(TerrainProbe terrain, BlockPos3i pos) {
-        return available(terrain, pos) && terrain.isNaturalReplaceable(pos.x(), pos.y(), pos.z())
+        return available(terrain, pos) && (!(terrain instanceof SiteTerrain site) || site.allowed(pos))
+                && terrain.isNaturalReplaceable(pos.x(), pos.y(), pos.z())
                 && !terrain.isProtectedOrOccupied(pos.x(), pos.y(), pos.z());
     }
 

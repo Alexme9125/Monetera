@@ -74,16 +74,18 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "Choose Pick under Orders to sign or replace §<link;mnera:cooperation_hub#projects;long-term contracts> remotely. Selection costs no energy. The same replacement fee applies at the Hub and on the terminal."
+          "text": "Choose Pick goods under Orders to sign or replace §<link;mnera:cooperation_hub#projects;long-term contracts> remotely. Selection costs no energy. The same replacement fee applies at the Hub and on the terminal."
         },
         {
           "type": "bullets",
           "items": [
+            "Growth / Land survey can find a site automatically. Use a §<link;mnera:construction_beacon#overview;Construction Beacon> to reserve a specific lot or mark a no-build zone. The target area must be loaded.",
             "Sneak-right-click a deployed Village Cooperation Hub to bind it, then right-click anywhere while holding the terminal to open Orders, Stock, CPI, Growth, and Services.",
             "Remote buy-order fulfillment consumes matching items from the Hub's 500 Inbound slots and credits your active Personal or Company bank account; remote sell-order purchases debit your bank account and deposit purchased goods into the Hub's 500 Outbound slots for automated extraction.",
             "The CPI tab shows weekly change, net issuance, player trade balance, and price trends. Hover over the chart for up to 48 readings.",
             "You can also toggle Auto-Fulfill, upgrade the village, supply expansion materials, manage aid, and locate nearby Transitera stations.",
-            "Choose Net to match one inbound delivery with up to 16 purchases. The bank settles only the difference; previewing is free and confirming costs 200 FE.",
+            "Choose Add to cart to combine purchases and sales from one village. The Hub takes goods you sell from Inbound and sends purchases to Outbound after confirmation.",
+            "The bank settles only the difference for the selected items. Browsing, editing and reviewing are free. A successful checkout costs 200 FE in total. Closing the screen or switching villages clears your cart.",
             "Industry under Growth shows estimated wages, remaining days, and last week's tax, exports, and support. The account holder or company owner can set a reserve."
           ]
         },

@@ -58,6 +58,7 @@ public final class VillageLabor {
             industry.put("renewalDays", renewalDays(balance, reserve.amount(), daily));
         }
         view.put("industry", industry);
+        view.put("planning", village.planning().snapshot(village, actor, manager));
         return view;
     }
 

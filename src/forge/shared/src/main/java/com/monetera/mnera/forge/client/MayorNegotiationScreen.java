@@ -39,13 +39,14 @@ public class MayorNegotiationScreen extends ForgeContainerScreen<MayorNegotiatio
         signBtn = addRenderableWidget(new MneraUiWidgets.CompactButton(
                 leftPos + 36, topPos + 123, 114, 16,
                 Component.translatable("gui.mnera.mayor.sign"),
-                btn -> MneraForgeNetwork.sendToServer(new C2SMayorNegotiatePacket(menu.getVillageId(), true))
-        ).setHighlighted(true).setAccentColor(0xFF2E8B57));
+                btn -> MneraForgeNetwork.sendToServer(new C2SMayorNegotiatePacket(menu.getVillageId(), true)),
+                MneraUiWidgets.ButtonTheme.ATM_PRIMARY
+        ));
 
         addRenderableWidget(new MneraUiWidgets.CompactButton(
                 leftPos + 156, topPos + 123, 50, 16,
                 Component.translatable("gui.mnera.cancel"),
-                btn -> onClose()
+                btn -> onClose(), MneraUiWidgets.ButtonTheme.ATM_STEEL
         ));
 
         if (menu.getLatestSync() != null) {
@@ -73,7 +74,7 @@ public class MayorNegotiationScreen extends ForgeContainerScreen<MayorNegotiatio
         g.blit(TEXTURE, leftPos + 12, topPos + 121, 64, 196, 20, 20);
 
         if (sync != null) {
-            // Right column of parchment contract box (divider at x=92..93): check/cross at x=95
+            // Right column of contract box (divider at x=92..93): check/cross at x=95
             drawCheckOrCross(g, leftPos + 95, topPos + 54, sync.currencyMet());
             drawCheckOrCross(g, leftPos + 95, topPos + 68, sync.logsMet());
             drawCheckOrCross(g, leftPos + 95, topPos + 82, sync.ironMet());
@@ -107,7 +108,7 @@ public class MayorNegotiationScreen extends ForgeContainerScreen<MayorNegotiatio
             // Left half of Contract Box (12..89, 77px wide): Village Profile
             g.drawString(font, font.plainSubstrByWidth(
                     Component.translatable("gui.mnera.mayor.village_info").getString(), 77
-            ), 12, 56, 0x3A2D18, false);
+            ), 12, 56, 0x27374A, false);
             g.drawString(font, font.plainSubstrByWidth(sync.villageName, 77), 12, 67, 0x202020, false);
             g.drawString(font, font.plainSubstrByWidth(
                     Component.translatable("biome.mnera." + sync.biomeStyleId).getString(), 77
@@ -119,10 +120,10 @@ public class MayorNegotiationScreen extends ForgeContainerScreen<MayorNegotiatio
             if (!sync.originalTrait.isBlank()) {
                 MneraUiWidgets.drawFittedString(g, font, Component.translatable("gui.mnera.industry.trait",
                         Component.translatable("gui.mnera.industry." + sync.originalTrait)).getString(),
-                        12, 100, 77, 0.68F, 0x795321);
+                        12, 100, 77, 0.68F, 0x614619);
             }
 
-            // Right half of Contract Box (95..208): 4 Requirements with high-contrast ink on parchment (100% localized)
+            // Right half of Contract Box (95..208): 4 Requirements on the steel panel
             long totalIc = sync.cashIc + sync.bankIc;
             drawReqLine(g, 57, sync.currencyMet(),
                     Component.translatable("gui.mnera.mayor.req_currency", MneraUiWidgets.compactIc(totalIc) + "/" + sync.reqIc).getString());

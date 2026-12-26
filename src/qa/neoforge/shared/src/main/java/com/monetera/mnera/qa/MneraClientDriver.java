@@ -35,8 +35,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Client-side QA driver ({@code mnera.qa.clientDriver=true}) for real graphical
  * Client ↔ Dedicated Server live joint testing on NeoForge 1.21.1, 26.1.2, and 26.2.
- * Audits all 29 Mnera sprites/textures, connects over TCP, verifies packet sync &amp;
- * all 5 Mnera Screens (Mint, ATM, Hub, Comm Terminal, Mayor Negotiation), and captures PNGs.
+ * Checks the block and item atlases and GUI textures, connects to a dedicated server,
+ * exercises the live screens and captures screenshots.
  */
 public final class MneraClientDriver {
 
@@ -60,7 +60,9 @@ public final class MneraClientDriver {
             "mnera:block/cooperation_hub_front",
             "mnera:block/cooperation_hub_side",
             "mnera:block/cooperation_hub_top",
-            "mnera:block/cooperation_hub_bottom"
+            "mnera:block/cooperation_hub_bottom",
+            "mnera:block/construction_beacon",
+            "mnera:block/relocation_beacon"
     );
 
     private static final List<String> REQUIRED_ITEM_SPRITES = List.of(
@@ -214,12 +216,18 @@ public final class MneraClientDriver {
                         .map(x -> (net.minecraft.client.gui.components.EditBox) x).findFirst().orElseThrow();
                 input.setValue(req.get("amount").getAsString());
             }
+            case "relocation" -> {
+                if (MneraQaClientPlatform.currentScreen(mc) instanceof com.monetera.mnera.client.BeaconScreen beacon)
+                    result.add("move",new com.google.gson.Gson().toJsonTree(beacon.getMenu().snapshot()));
+            }
             case "click_trade_panel", "click_trade_row" -> {
                 Screen screen = MneraQaClientPlatform.currentScreen(mc);
                 int row = req.get("row").getAsInt();
                 String control = req.has("control") ? req.get("control").getAsString() : "";
                 int[] point;
-                if (screen instanceof com.monetera.mnera.client.CooperationHubScreen hub) {
+                if (screen instanceof com.monetera.mnera.client.BeaconScreen beacon) {
+                    point = beacon.basketActionPoint(control,row);
+                } else if (screen instanceof com.monetera.mnera.client.CooperationHubScreen hub) {
                     point = control.isEmpty() ? hub.projectActionPoint(row) : hub.basketActionPoint(control, row);
                 } else if (screen instanceof com.monetera.mnera.client.CommTerminalScreen terminal) {
                     point = control.isEmpty() ? terminal.projectActionPoint(row) : terminal.basketActionPoint(control, row);

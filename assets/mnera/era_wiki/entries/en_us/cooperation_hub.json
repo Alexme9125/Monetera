@@ -38,7 +38,7 @@
             ],
             [
               "Paginated warehouse zones",
-              "500 Inbound slots + 500 Outbound slots (50 slots per page, 10 pages per zone, searchable)"
+              "500 Inbound slots + 500 Outbound slots (up to 64 slots per page, 8 pages per zone, searchable)"
             ],
             [
               "Local GUI slots (3 slots)",
@@ -66,17 +66,23 @@
     },
     {
       "id": "projects",
-      "title": "Long-term and seasonal projects",
+      "title": "Seasonal and long-term orders",
       "blocks": [
         {
           "type": "bullets",
           "items": [
-            "Open Orders and choose Pick. Each village offers 10 goods to buy and 10 to sell, with 3 slots per side at the start. Levels 3, 5, and 7 each add one slot per side without resetting the week.",
+            "Growth / Land survey can find a site automatically. Use a §<link;mnera:construction_beacon#overview;Construction Beacon> to reserve a specific lot or mark a no-build zone. The target area must be loaded.",
+            "Use a §<link;mnera:relocation_beacon#overview;Relocation Beacon> to move a partnered village of level 1 to 5 with its residents and buildings.",
+            "In Orders, select Seasonal or Long-term. Choose Village buys to sell your goods for UC, or Village sells to buy goods with UC. Switching between order types keeps your direction filter.",
+            "Choose Pick goods to view available contracts. Each village offers 10 goods to buy and 10 to sell, with 3 slots per side at the start. Levels 3, 5, and 7 each add one slot per side without resetting the week.",
             "The signing player, company owner, or a server operator can choose goods, and initial selection is free. To switch an item, choose Replace on a signed good, pick a new one on the same side, and confirm the fee. By default, each replacement costs the partnership account 100 UC per village level at confirmation and takes effect next week.",
             "Every seven game days, long-term contracts receive fresh quotes and stock; Auto-Fulfill stays on if selected, and unused quantities do not carry over. Seasonal offers reflect biome, season, village level, and industrial progress. If a new contract overlaps this week's order, it starts next week.",
             "Village quotes vary by up to an extra 10% at generation and stay fixed that week. Deliveries pause when the village runs out of money and resume when it can pay. Villages reject damaged goods and used reactor components.",
             "Seasonal purchases with a base value of at least 100 UC scale to receipts over the last four full weeks and surplus reserves. Each line keeps at least one unit.",
-            "Select Net to offset one inbound delivery against up to 16 purchases, then confirm to settle only the difference through the bank. Insufficient stock, space, or funds cancel the entire exchange."
+            "A medal marks local specialties and a warning sign marks shortages. Seasonal icons show changes in supply or demand. Hover over an order for details.",
+            "Trade immediately or add seasonal and long-term orders to the cart. You can buy up to 16 different items and sell up to 16 in one checkout. Put goods to sell in Inbound first. The cart reserves neither stock nor funds.",
+            "Select items, adjust quantities and choose Checkout. Review the difference, then choose Place order. Your bank settles only the difference and purchases go to Outbound. A shortage of goods, space or funds cancels the whole transaction.",
+            "Unchecked items stay in the cart until you close the screen or switch villages."
           ]
         }
       ]

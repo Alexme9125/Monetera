@@ -9,12 +9,11 @@ import com.monetera.mnera.api.ledger.TransactionKind;
 import com.monetera.mnera.api.peripheral.CommercialPeripheralApi;
 import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.core.IndustrialTier;
+import com.monetera.mnera.core.MneraConfig;
 import com.monetera.mnera.core.Season;
 import com.monetera.mnera.core.TradeGood;
 import com.monetera.mnera.core.TriModePowerMath;
-import com.monetera.mnera.core.MneraConfig;
-import com.monetera.mnera.progress.CommerceProgress;
-import com.monetera.mnera.village.VillageLevelTable;
+import com.monetera.mnera.currency.CashTransactions;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.block.CooperationHubBlockEntity;
 import com.monetera.mnera.forge.compat.MheraBridge;
@@ -24,14 +23,15 @@ import com.monetera.mnera.forge.gui.MayorNegotiationMenu;
 import com.monetera.mnera.forge.item.CommTerminalItem;
 import com.monetera.mnera.forge.item.MneraBlockItem;
 import com.monetera.mnera.forge.network.S2CCatalogSyncPacket;
-import com.monetera.mnera.forge.util.MneraChunkTickets;
 import com.monetera.mnera.forge.util.ForgeCompat;
+import com.monetera.mnera.forge.util.MneraChunkTickets;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.forge.util.MneraVillagerHelpers;
+import com.monetera.mnera.progress.CommerceProgress;
 import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
-import com.monetera.mnera.village.VillageIds;
-import com.monetera.mnera.village.VillageResources;
+import com.monetera.mnera.village.BasketSettlement;
+import com.monetera.mnera.village.BeaconMenu;
 import com.monetera.mnera.village.CivicPlanner;
 import com.monetera.mnera.village.CivicProject;
 import com.monetera.mnera.village.ConstructionJob;
@@ -40,30 +40,23 @@ import com.monetera.mnera.village.ExpansionPlanner;
 import com.monetera.mnera.village.MayorElectionRules;
 import com.monetera.mnera.village.OrderSide;
 import com.monetera.mnera.village.ProjectType;
+import com.monetera.mnera.village.ServerSurvey;
 import com.monetera.mnera.village.SlotStack;
 import com.monetera.mnera.village.SpawnMarker;
 import com.monetera.mnera.village.SupplyCycleClock;
+import com.monetera.mnera.village.SurveyDesk;
 import com.monetera.mnera.village.VillageEmploymentStats;
-import com.monetera.mnera.village.VillageLevelTable;
+import com.monetera.mnera.village.VillageIds;
 import com.monetera.mnera.village.VillageIndustry;
-import com.monetera.mnera.village.BasketSettlement;
 import com.monetera.mnera.village.VillageLabor;
+import com.monetera.mnera.village.VillageLevelTable;
 import com.monetera.mnera.village.VillageRecord;
+import com.monetera.mnera.village.VillageResources;
 import com.monetera.mnera.village.VillageTradeOrder;
 import com.monetera.mnera.village.WorkplaceCatalog;
 import com.monetera.mnera.village.WorkplaceSize;
 import com.monetera.mnera.village.WorkplaceSpec;
-import java.util.ArrayList;
-import com.monetera.mnera.currency.CashTransactions;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Random;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
-import javax.annotation.Nullable;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -119,6 +112,18 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.server.ServerLifecycleHooks;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+
+import javax.annotation.Nullable;
 
 /**
  * Authoritative Forge 1.19.2 server lifecycle coordinator for Monetera:
@@ -227,6 +232,147 @@ public final class MoneteraForgeWorldManager {
         }
     }
 
+    @SubscribeEvent
+    public static void onBeaconUse(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND
+                || !(event.getEntity() instanceof ServerPlayer player)
+                || !(ForgeCompat.level(player) instanceof ServerLevel level)) return;
+        BlockPos pos = event.getPos();
+        if (!level.hasChunkAt(pos)) return;
+        Block block = level.getBlockState(pos).getBlock();
+        boolean moving = block == MneraForgeRegistries.MOVE_BEACON.get();
+        if (!moving && block != MneraForgeRegistries.BEACON.get()) return;
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS);
+        if (!moving && player.isShiftKeyDown()) {
+            readBeacon(player, level, pos, null, "rotate");
+            return;
+        }
+        var provider =
+                new SimpleMenuProvider(
+                        (id, inv, user) ->
+                                new BeaconMenu(
+                                        MneraForgeRegistries.BEACON_MENU.get(),
+                                        id,
+                                        level,
+                                        pos,
+                                        block),
+                        Component.translatable(
+                                moving
+                                        ? "block.mnera.relocation_beacon"
+                                        : "block.mnera.construction_beacon"));
+        net.minecraftforge.network.NetworkHooks.openScreen(
+                player, provider, buf -> buf.writeBlockPos(pos));
+    }
+
+    private static String readBeacon(
+            ServerPlayer player, ServerLevel level, BlockPos pos, BeaconMenu menu, String cmd) {
+        var data = MoneteraForgeSavedData.get(level);
+        if (menu != null && level.getBlockState(pos).is(MneraForgeRegistries.MOVE_BEACON.get())) {
+            String dim = level.dimension().location().toString();
+            var world =
+                    new com.monetera.mnera.village.RelocationService.World(
+                            dim,
+                            level.getBiome(pos)
+                                    .unwrapKey()
+                                    .map(k -> k.location().toString())
+                                    .orElse(""),
+                            data.allVillages(),
+                            v -> canManageVillage(player, data, v),
+                            v -> {
+                                var where = v.getHubPos();
+                                return level.getBlockEntity(
+                                                        new BlockPos(
+                                                                where.x(), where.y(), where.z()))
+                                                instanceof CooperationHubBlockEntity hub
+                                        && v.getVillageId().equals(hub.getVillageId())
+                                        && hub.upgradeContainer.isEmpty();
+                            },
+                            data.bank(),
+                            data.ledger(),
+                            new ServerTerrainProbe(level, data.placedBlocks()),
+                            MneraRuntimeData.workplaceCatalog(),
+                            MneraIds::toSlotStack,
+                            MneraIds.ITEM_TAG_MATCHER,
+                            MneraIds::parseBlockState,
+                            s -> MneraIds.blockId(s.getBlock()),
+                            ForgeCompat.villageHouses(level),
+                            MneraForgeRegistries.MOVE_BEACON.get(),
+                            MneraForgeRegistries.COOPERATION_HUB_BLOCK.get(),
+                            (p, id) -> {
+                                if (!(level.getBlockEntity(p)
+                                        instanceof CooperationHubBlockEntity hub)) return false;
+                                hub.setVillageId(id);
+                                return true;
+                            },
+                            p -> data.placedBlocks().markRemoved(dim, p),
+                            () -> {
+                                data.syncMacroAccountTotals();
+                                data.setDirty();
+                            });
+            return menu.relocation().action(level, player, pos, world, cmd);
+        }
+        return ServerSurvey.beacon(
+                player,
+                pos,
+                menu,
+                data.allVillages(),
+                level.dimension().location().toString(),
+                v -> canManageVillage(player, data, v),
+                cmd,
+                new ServerTerrainProbe(level, data.placedBlocks()),
+                MneraRuntimeData.workplaceCatalog(),
+                MneraIds::blockExists,
+                level.getGameTime());
+    }
+
+    /** Handle a physical construction or relocation beacon. */
+    public static void beaconAction(ServerPlayer player, BeaconMenu menu, String command) {
+        if (player.containerMenu != menu
+                || !menu.stillValid(player)
+                || !(ForgeCompat.level(player) instanceof ServerLevel level)) return;
+        if (!menu.inLevel(level)) return;
+        var json = readBeacon(player, level, menu.pos, menu, command);
+        com.monetera.mnera.forge.network.MneraForgeNetwork.sendToPlayer(
+                player, new com.monetera.mnera.forge.network.S2CBeaconPacket(menu.pos, json));
+    }
+
+    private static void drawSites(ServerPlayer player, ServerLevel level) {
+        var data = MoneteraForgeSavedData.get(level);
+        boolean holding =
+                player.getMainHandItem().is(MneraForgeRegistries.BEACON_ITEM.get())
+                        || player.getOffhandItem().is(MneraForgeRegistries.BEACON_ITEM.get());
+        String frame =
+                ServerSurvey.project(
+                        player,
+                        level,
+                        level.dimension().location().toString(),
+                        holding,
+                        data.allVillages(),
+                        v -> canManageVillage(player, data, v));
+        if (!frame.isEmpty())
+            com.monetera.mnera.forge.network.MneraForgeNetwork.sendToPlayer(
+                    player, new com.monetera.mnera.forge.network.S2CBeaconPacket(null, frame));
+    }
+
+    /** Validates both handheld and physical-hub planning requests. */
+    public static void planLand(ServerPlayer player, UUID villageId, String command) {
+        var data = MoneteraForgeSavedData.get(player.getServer());
+        var village = data.getVillage(villageId).orElse(null);
+        if (village == null || village.inTransit() || !canManageVillage(player, data, village)) return;
+        ServerLevel target = resolveLevel(player.getServer(), village.getDimensionId());
+        if (target != null
+                && SurveyDesk.action(
+                        village,
+                        player.getUUID(),
+                        command,
+                        new ServerTerrainProbe(target, data.placedBlocks()),
+                        MneraRuntimeData.workplaceCatalog(),
+                        MneraIds::blockExists,
+                        target.getGameTime(),
+                        false)) data.setDirty();
+    }
+
     // --- Forge Event Bus Handlers ---
 
     @SubscribeEvent
@@ -243,6 +389,9 @@ public final class MoneteraForgeWorldManager {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(server);
         MneraConfig cfg = MneraRuntimeData.config();
 
+        if (gameTime % 10 == 0) for (var player : server.getPlayerList().getPlayers()) {
+            if (ForgeCompat.level(player) instanceof ServerLevel current) drawSites(player,current);
+        }
         MneraRuntimeData.runPendingGoodsAudit();
         // 0. Keep actively negotiating Mayors stationary and facing the player every server tick
         tickActiveNegotiations(server);
@@ -302,6 +451,8 @@ public final class MoneteraForgeWorldManager {
                     placed |= data.placedBlocks().markPlaced(dim, part.getPos());
                 }
             }
+            if (player instanceof ServerPlayer sp && event.getPlacedBlock().is(MneraForgeRegistries.BEACON.get()))
+                readBeacon(sp,level,event.getPos(),null,"open");
             String blockId = MneraIds.blockId(event.getPlacedBlock().getBlock());
             boolean milestone = data.tiers().recordItemMilestone(
                     player.getUUID(), blockId, mod -> ModList.get() != null && ModList.get().isLoaded(mod),
@@ -547,6 +698,7 @@ public final class MoneteraForgeWorldManager {
 
         // B. Evaluate Mayor lifecycle, population & employment stats on all tracked villages whose Hub chunk is loaded
         for (VillageRecord village : new ArrayList<>(data.allVillages())) {
+            if (village.inTransit()) continue;
             ServerLevel level = resolveLevel(server, village.getDimensionId());
             if (level == null) {
                 continue;
@@ -711,6 +863,7 @@ public final class MoneteraForgeWorldManager {
     /** Anchors each loaded village's Mayor near the Bell / Cooperation Hub plaza during daytime. */
     private static void tickMayorAnchors(MinecraftServer server, MoneteraForgeSavedData data) {
         for (VillageRecord village : data.allVillages()) {
+            if (village.inTransit()) continue;
             UUID mayorUuid = village.getMayorState().getMayorEntityUuid();
             if (mayorUuid == null || ACTIVE_NEGOTIATIONS.containsKey(mayorUuid)) {
                 continue;
@@ -778,6 +931,7 @@ public final class MoneteraForgeWorldManager {
             double clampedRate = Double.isFinite(cfg.municipalUpkeepRate())
                     ? Math.min(0.25, Math.max(0.0, cfg.municipalUpkeepRate())) : 0.0;
             for (VillageRecord v : data.allVillages()) {
+                if (v.inTransit()) continue;
                 if (clampedRate > 0.0 && v.getVillageBalance() > 0L) {
                     double target = VillageLevelTable.active().targetReserveFor(v.getLevel());
                     if (v.getVillageBalance() > target) {
@@ -811,6 +965,7 @@ public final class MoneteraForgeWorldManager {
             data.setDirty();
         }
         for (VillageRecord village : data.allVillages()) {
+            if (village.inTransit()) continue;
             if (!village.isPartnered()) {
                 continue;
             }
@@ -934,11 +1089,12 @@ public final class MoneteraForgeWorldManager {
 
     private static void tickConstructionJobs(MinecraftServer server, MoneteraForgeSavedData data) {
         for (VillageRecord village : data.allVillages()) {
+            if (village.inTransit()) continue;
             if (village.getConstructionQueue().isEmpty()) continue;
             ServerLevel level = resolveLevel(server, village.getDimensionId());
             BlockPos hub = MneraIds.toMc(village.getHubPos());
             if (level == null || !level.hasChunkAt(hub)) continue;
-            ServerTerrainProbe probe = new ServerTerrainProbe(level, data.placedBlocks());
+            var probe = village.planning().terrain(village, new ServerTerrainProbe(level, data.placedBlocks()));
             ConstructionJob job = ConstructionJob.runnable(village, probe, level.getGameTime()).orElse(null);
             if (job == null) continue;
             boolean wasBlocked = job.isBlocked();
@@ -1138,7 +1294,7 @@ public final class MoneteraForgeWorldManager {
         if (result.success()) {
             data.syncMacroAccountTotals();
             data.setDirty();
-            CommerceProgress.basket(player, terminal != null);
+            CommerceProgress.cart(player, terminal != null, result);
         }
         return Component.translatable("status.mnera.basket." + result.status(), result.net());
     }
@@ -1416,7 +1572,7 @@ public final class MoneteraForgeWorldManager {
             @Nullable ItemStack terminalStack
     ) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty()) {
             return new ActionFeedback(false, "gui.mnera.hub.no_orders");
         }
@@ -1533,7 +1689,7 @@ public final class MoneteraForgeWorldManager {
     ) {
         boolean isTerminal = terminalStack != null || !allowPlayerInventoryFallback;
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty()) {
             return new ActionFeedback(false, "gui.mnera.hub.no_orders");
         }
@@ -1644,7 +1800,7 @@ public final class MoneteraForgeWorldManager {
     /** Toggles per-order auto-fulfill flag. */
     public static boolean toggleOrderAutoFulfill(MinecraftServer server, UUID villageId, String orderId) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(server);
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty()) {
             return false;
         }
@@ -1671,7 +1827,7 @@ public final class MoneteraForgeWorldManager {
             @Nullable ItemStack terminalStack
     ) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty()) {
             return new ActionFeedback(false, "status.mnera.hub.upgrade_failed");
         }
@@ -1728,7 +1884,7 @@ public final class MoneteraForgeWorldManager {
             @Nullable ItemStack terminalStack
     ) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty()) {
             return new ActionFeedback(false, "gui.mnera.expansion.none");
         }
@@ -1861,7 +2017,9 @@ public final class MoneteraForgeWorldManager {
         if (!plan.success()) {
             return new ActionFeedback(false, "status.mnera.expansion.no_site");
         }
-        long cost = exp.constructionBudgetCost();
+        if (Long.MAX_VALUE - exp.constructionBudgetCost() < plan.job().earthworksCost())
+            return new ActionFeedback(false, "status.mnera.expansion.no_site");
+        long cost = exp.constructionBudgetCost() + plan.job().earthworksCost();
         if (cost > 0L) {
             LedgerReceipt receipt = data.ledger().execute(LedgerTransaction.sink(
                     null,
@@ -1945,7 +2103,7 @@ public final class MoneteraForgeWorldManager {
     ) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
         MneraConfig cfg = MneraRuntimeData.config();
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty() || !vOpt.get().isPartnered()) {
             return new ActionFeedback(false, "status.mnera.hub.not_owner");
         }
@@ -2076,7 +2234,7 @@ public final class MoneteraForgeWorldManager {
             boolean allowCashRefund
     ) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty()) {
             return new ActionFeedback(false, "gui.mnera.aid.queue_empty");
         }
@@ -2325,6 +2483,7 @@ public final class MoneteraForgeWorldManager {
      * server OP, or any player while unpartnered).
      */
     public static boolean canAccessVillage(ServerPlayer player, MoneteraForgeSavedData data, VillageRecord village) {
+        if (village != null && village.inTransit()) return false;
         if (player == null || village == null) {
             return false;
         }
@@ -2344,6 +2503,7 @@ public final class MoneteraForgeWorldManager {
 
     /** Restores a partnered village's Cooperation Hub block and block entity at its canonical coordinates. */
     public static BlockPos restoreHubBlock(ServerLevel fallbackLevel, VillageRecord village) {
+        if (village.inTransit()) throw new IllegalStateException("Village in transit");
         ServerLevel targetLevel = resolveLevel(fallbackLevel.getServer(), village.getDimensionId());
         if (targetLevel == null) {
             targetLevel = fallbackLevel;
@@ -2378,7 +2538,7 @@ public final class MoneteraForgeWorldManager {
     /** Packs the Cooperation Hub safely into a bound item without losing any of its 1,000 warehouse slots. */
     public static ActionFeedback relocateHub(ServerPlayer player, UUID villageId) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty()) {
             return new ActionFeedback(false, "status.mnera.hub.not_owner");
         }
@@ -2419,7 +2579,7 @@ public final class MoneteraForgeWorldManager {
     /** Terminates partnership, refunds pending aid projects, restores the village Bell, and clears queues safely. */
     public static ActionFeedback terminatePartnership(ServerPlayer player, UUID villageId) {
         MoneteraForgeSavedData data = MoneteraForgeSavedData.get(player.getServer());
-        Optional<VillageRecord> vOpt = data.getVillage(villageId);
+        Optional<VillageRecord> vOpt = data.getVillage(villageId).filter(v -> !v.inTransit());
         if (vOpt.isEmpty()) {
             return new ActionFeedback(false, "status.mnera.hub.not_owner");
         }

@@ -326,6 +326,83 @@ def scan_log_for_errors(log_path: Path, role: str) -> None:
         raise AssertionError(f"Errors detected in {role} log ({log_path}):\n" + "\n".join(bad[:25]))
 
 
+def verify_land(session, hub, lang, prefix, capture):
+    def click(name):
+        session.act("click_trade_panel", control=name, row=0)
+        time.sleep(.32)
+
+    def open_growth():
+        session.act("click_button_contains", text="发展" if lang == "zh_cn" else "Growth")
+        time.sleep(.25)
+        session.act("click_button_contains", text="土地勘察" if lang == "zh_cn" else "Land survey")
+        time.sleep(.35)
+
+    # A previous paid shift can already have delivered torches to outbound storage.
+    initial_stock = session.server_live_action("prepare_land")["torchStock"]
+    time.sleep(.7)
+    session.act("right_click_block",x=28,y=hub[1]-1,z=10,face="up")
+    time.sleep(.8)
+    placed=session.server_live_action("dump_state")
+    if placed.get("lightPlan")!="16":
+        raise AssertionError(f"Placing an actual beacon did not trigger a valid survey: {placed}")
+    capture(f"{prefix}_08_post.png")
+    session.act("right_click_block",x=28,y=hub[1],z=10,face="south")
+    session.wait_until("beacon",lambda s: s.get("screen")=="BeaconScreen",timeout=12)
+    time.sleep(.6)
+    capture(f"{prefix}_08_beacon.png")
+    first = session.server_live_action("dump_state")
+    if (first["lightPlan"] != "16" or first["pins"] or first["groundTorches"] != 16
+            or first["oldMarkers"] != 16 or not first["fixed"] or first["torchStock"] != initial_stock):
+        raise AssertionError(f"Standing lights wrongly blocked or moved during preview: {first}")
+    click("rotate")
+    capture(f"{prefix}_08_rotation.png")
+    click("view")
+    session.act("close_screen")
+    session.server_live_action("view_land")
+    time.sleep(.9)
+    capture(f"{prefix}_08_outline.png")
+    session.server_live_action("tp_hub")
+    time.sleep(.6)
+    session.act("right_click_block",x=hub[0],y=hub[1],z=hub[2],face="south")
+    session.wait_until("hub_planning",lambda s: s.get("screen")=="CooperationHubScreen",timeout=12)
+    time.sleep(.4)
+    open_growth()
+    capture(f"{prefix}_08_hub_survey.png")
+    click("confirm")
+    pinned = session.server_live_action("dump_state")
+    if pinned["pins"] != 1 or pinned["villageBalance"] != 500 or pinned["plannedFace"] != "EAST":
+        raise AssertionError(f"Failed to reserve the rotated site: {pinned}")
+    click("rules")
+    capture(f"{prefix}_08_permissions.png")
+    session.act("close_screen")
+    time.sleep(.3)
+    session.server_live_action("land_terminal")
+    time.sleep(.35)
+    session.act("right_click_air")
+    session.wait_until("terminal_planning",lambda s: s.get("screen")=="CommTerminalScreen",timeout=12)
+    time.sleep(.45)
+    open_growth()
+    click("list")
+    capture(f"{prefix}_08_remote_sites.png")
+    click("locate")
+    session.act("close_screen")
+    session.server_live_action("view_land")
+    live=session.server_live_action("launch_land")
+    deadline=time.monotonic()+38
+    while live["work"] and time.monotonic()<deadline:
+        time.sleep(1)
+        live=session.server_live_action("dump_state")
+    recovered = live["torchStock"] - initial_stock
+    lights = live["groundTorches"] + recovered
+    if (live["work"] or live["pins"] or not live["built"] or not live["fixed"]
+            or recovered < 0 or lights != 16 or live["oldMarkers"] or live["villageBalance"] != 280):
+        raise AssertionError(f"Beacon job did not preserve all lights and consume one budget: {live}")
+    capture(f"{prefix}_08_complete.png")
+    report = {k: live[k] for k in ("pins", "work", "groundTorches", "oldMarkers", "fixed", "built", "villageBalance")}
+    report.update(lights=lights, initialTorchStock=initial_stock, recoveredTorches=recovered)
+    return report
+
+
 def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Path | None, gui_scale: int = 3) -> dict:
     manifest_path = ROOT / "src" / "neoforge" / mc_version / "build" / "client-server-live" / "launch.json"
     if not manifest_path.is_file():
@@ -354,15 +431,16 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
     try:
         site = session.start()
 
-        # 1. Wait for client title screen ready, verify ALL 35 Monetera textures/sprites loaded
+        # Include new assets in the expected count even if the client checklist is stale.
+        expected_sprites = sum(1 for _ in (ROOT / "assets/mnera/textures").rglob("*.png"))
         session.wait_until("client_booted", lambda s: not s.get("overlay", True), timeout=120.0)
         sprites = session.act("check_sprites")
-        if not sprites.get("spritesOk") or sprites.get("spritesChecked") != 35:
+        if not sprites.get("spritesOk") or sprites.get("spritesChecked") != expected_sprites:
             raise AssertionError(
-                f"Missing Monetera sprites/textures on {mc_version}: checked={sprites.get('spritesChecked')}, "
+                f"Sprite audit on {mc_version}: checked={sprites.get('spritesChecked')}/{expected_sprites}, "
                 f"missing={sprites.get('missingSprites')}"
             )
-        print(f"[{mc_version}/{profile}] Sprite audit PASSED ({sprites['spritesChecked']}/35 textures)", flush=True)
+        print(f"[{mc_version}/{profile}] Sprite audit PASSED ({sprites['spritesChecked']}/{expected_sprites} textures)", flush=True)
 
         # 2. Connect real client to dedicated server over TCP
         session.act("connect")
@@ -384,6 +462,8 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
             raise AssertionError(f"Unexpected /mnera status chat response: {last_chat}")
 
         # Screenshot 1: Daylight showcase plaza (Primitive Mint lit firebox + Electric Mint + ATM + Hub [+ Machinera/Transitera])
+        session.act("clear_hud")
+        session.act("hide_gui", value=True)
         session.server_live_action("tp_plaza")
         time.sleep(0.8)
         session.act("look", yaw=180.0, pitch=11.0)
@@ -391,6 +471,12 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         lang_suffix = "" if lang == "en_us" else f"_{lang}"
         prefix = f"mnera_{mc_version.replace('.', '_')}_{profile}{lang_suffix}"
         capture(f"{prefix}_01_plaza.png")
+        session.server_live_action("tp_hub")
+        time.sleep(0.5)
+        session.act("look", yaw=180.0, pitch=29.0)
+        time.sleep(0.4)
+        capture(f"{prefix}_01b_hub_block.png")
+        session.act("hide_gui", value=False)
 
         # Screenshot 2a & 2b: Open PrimitiveMintMachineScreen (active coal minting + amber upgrade-required warning!)
         prim_mint = site["primMint"]
@@ -433,6 +519,12 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         hub_st = session.wait_until("hub_screen_open", lambda s: s.get("screen") == "CooperationHubScreen", timeout=15.0)
         time.sleep(0.6)
         capture(f"{prefix}_04_hub_orders.png")
+        session.act("click_button_contains", text="村庄收购" if lang == "zh_cn" else "Village buys")
+        time.sleep(0.3)
+        capture(f"{prefix}_04a_hub_purchases.png")
+        session.act("click_button_contains", text="长期订单" if lang == "zh_cn" else "Long-term")
+        time.sleep(0.3)
+        capture(f"{prefix}_04a_hub_unsigned.png")
         pick = "选品" if lang == "zh_cn" else "Pick"
         back = "返回" if lang == "zh_cn" else "Back"
         session.act("click_button_contains", text=pick)
@@ -505,7 +597,7 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         capture(f"{prefix}_06_comm_terminal.png")
         session.act("click_button_contains", text=pick)
         time.sleep(0.3)
-        session.act("click_button_contains", text="收购" if lang == "zh_cn" else "Buy")
+        session.act("click_button_contains", text="村庄出售" if lang == "zh_cn" else "Village sells")
         time.sleep(0.3)
         capture(f"{prefix}_06e_offers.png")
         for row in range(3):
@@ -601,26 +693,34 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
             expected_screen = "CommTerminalScreen" if remote else "CooperationHubScreen"
             session.wait_until("basket_open", lambda s: s.get("screen") == expected_screen, timeout=15.0)
             time.sleep(0.5)
-            # Opening a terminal consumes 20 EU before any order is selected.
+            # Opening a terminal consumes 80 FE before any order is selected.
             opened = session.server_live_action("dump_state")
-            if opened["terminalEu"] != before["terminalEu"] - (20 if remote else 0):
+            if opened["terminalFe"] != before["terminalFe"] - (80 if remote else 0):
                 raise AssertionError(f"Unexpected opening energy: {before} -> {opened}")
             before = opened
-            session.act("click_button_contains", text="差额" if lang == "zh_cn" else "Net")
+            capture(f"{prefix}_06k_{'remote' if remote else 'local'}_badges.png")
+            # Go from 16 to one, then add from different filters while the treasury is short.
+            for _ in range(3):
+                session.act("click_button_contains", text="数量 " if lang == "zh_cn" else "Qty ")
+            session.act("click_button_contains", text="村庄收购" if lang == "zh_cn" else "Village buys")
+            basket_click("add", 0)
+            session.act("click_button_contains", text="村庄出售" if lang == "zh_cn" else "Village sells")
+            basket_click("add", 1)
+            basket_click("add", 0)
+            capture(f"{prefix}_06k_{'remote' if remote else 'local'}_added.png")
+            session.act("click_button_contains", text="购物车 3" if lang == "zh_cn" else "Cart 3")
             time.sleep(0.3)
-            # Select one delivery, two different purchases, then adjust the second quantity.
-            basket_click("check")
-            basket_click("buy")
-            basket_click("check")
+            # Unchecking the books leaves the village short, checking again restores the draft.
+            basket_click("check", 1)
+            capture(f"{prefix}_06k_{'remote' if remote else 'local'}_short.png")
             basket_click("check", 1)
             for _ in range(books - 1):
                 basket_click("plus", 1)
-            if not remote:
-                capture(f"{prefix}_06k_basket_buy.png")
+            capture(f"{prefix}_06k_{'remote' if remote else 'local'}_cart.png")
             basket_click("confirm")
             capture(f"{prefix}_06m_basket_pay.png" if remote else f"{prefix}_06l_basket_receive.png")
             expected = {"playerBalance": net, "villageBalance": -net, "goldIn": -1, "paperOut": 1,
-                        "bookOut": books, "terminalEu": -50 if remote else 0, "tradeVolume": 30 + 4 + books * 11,
+                        "bookOut": books, "terminalFe": -200 if remote else 0, "tradeVolume": 30 + 4 + books * 11,
                         "qa_basket_gold": 1, "qa_basket_paper": 1, "qa_basket_book": books}
             preview = session.server_live_action("dump_state")
             if any(preview[key] != before[key] for key in expected):
@@ -635,6 +735,8 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
             actual = {key: after[key] - before[key] for key in expected}
             if actual != expected:
                 raise AssertionError(f"Net settlement on {expected_screen}: expected {expected}, got {actual}")
+            time.sleep(0.3)
+            capture(f"{prefix}_06m_{'remote' if remote else 'local'}_settled.png")
             basket_evidence.append({"screen": expected_screen, "changes": actual})
             session.act("close_screen")
             time.sleep(0.3)
@@ -648,6 +750,75 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         if (close["cpiHistoryPoints"] != 37 or close["playerTradeBalance"] != 4 - 7
                 or not 1 / 1.05 - 1e-10 <= close["cpi"] / before["cpi"] <= 1.05 + 1e-10):
             raise AssertionError(f"Weekly market disagrees with paid settlements: {close}")
+
+        # After closing the week, exercise both directions through the actual row hitboxes.
+        # A purchase of 16 paper replenishes village funds enough for exactly two gold ingots.
+        direct_trades = []
+        for remote in (False, True):
+            if remote:
+                session.act("right_click_air")
+            else:
+                session.act("right_click_block", x=hub[0], y=hub[1], z=hub[2], face="south")
+            screen = "CommTerminalScreen" if remote else "CooperationHubScreen"
+            session.wait_until("direct_trade", lambda s: s.get("screen") == screen, timeout=15.0)
+            time.sleep(0.5)
+            for buying, label, units, payment in [
+                (False, "村庄出售" if lang == "zh_cn" else "Village sells", 16, -64),
+                (True, "村庄收购" if lang == "zh_cn" else "Village buys", 2, 60),
+            ]:
+                start = session.server_live_action("dump_state")
+                session.act("click_button_contains", text=label)
+                time.sleep(0.3)
+                session.act("click_trade_row", row=0)
+                expected = {"playerBalance": payment, "villageBalance": -payment,
+                            "terminalFe": -200 if remote else 0, "tradeVolume": abs(payment),
+                            "goldIn": -units if buying else 0, "paperOut": 0 if buying else units,
+                            "qa_basket_gold": units if buying else 0, "qa_basket_paper": 0 if buying else units}
+                deadline = time.monotonic() + 6.0
+                while True:
+                    current = session.server_live_action("dump_state")
+                    if current["tradeVolume"] != start["tradeVolume"] or time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.15)
+                actual = {key: current[key] - start[key] for key in expected}
+                if actual != expected:
+                    raise AssertionError(f"{screen} {label}: expected {expected}, got {actual}")
+                direct_trades.append({"screen": screen, "filter": label, "changes": actual})
+            session.act("close_screen")
+            time.sleep(0.3)
+
+        # Checkout only paper, then the retained book. Neither receipt needs a delivery.
+        session.act("right_click_block", x=hub[0], y=hub[1], z=hub[2], face="south")
+        session.wait_until("partial_cart", lambda s: s.get("screen") == "CooperationHubScreen", timeout=15.0)
+        time.sleep(0.5)
+        for _ in range(3):
+            session.act("click_button_contains", text="数量 " if lang == "zh_cn" else "Qty ")
+        session.act("click_button_contains", text="村庄出售" if lang == "zh_cn" else "Village sells")
+        basket_click("add", 0)
+        basket_click("add", 1)
+        session.act("click_button_contains", text="购物车 2" if lang == "zh_cn" else "Cart 2")
+        time.sleep(0.3)
+        basket_click("check", 1)
+        partial_trades = []
+        for index, price in enumerate((4, 11)):
+            if index:
+                basket_click("check", 0)
+            start = session.server_live_action("dump_state")
+            basket_click("confirm")
+            preview = session.server_live_action("dump_state")
+            expected = {"paperOut": 1 - index, "bookOut": index, "goldIn": 0, "tradeVolume": price,
+                        "villageBalance": price, "playerBalance": -price, "terminalFe": 0}
+            if any(preview[k] != start[k] for k in expected):
+                raise AssertionError("Cart review moved goods, money or power")
+            basket_click("confirm")
+            time.sleep(0.4)
+            end = session.server_live_action("dump_state")
+            delta = {k: end[k] - start[k] for k in expected}
+            if delta != expected:
+                raise AssertionError(f"Partial cart checkout failed: {delta}")
+            partial_trades.append(delta)
+        session.act("close_screen")
+        time.sleep(0.3)
 
         # Screenshot 7: Teleport to Village #2 and right-click Golden Mayor -> MayorNegotiationScreen + verify live hold!
         session.server_live_action("tp_mayor")
@@ -666,7 +837,8 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
             raise AssertionError(f"Mayor did not release tradingPlayer after closing negotiation: {closed_state}")
 
         srv_state = session.server_live_action("dump_state")
-        print(f"[{mc_version}/{profile}] All 6 GUIs + CPI chart + 35/35 sprites verified! serverState={srv_state}", flush=True)
+        land = verify_land(session, hub, lang, prefix, capture)
+        print(f"[{mc_version}/{profile}] 7 GUIs, torch relocation, CPI and {expected_sprites} sprites passed", flush=True)
     finally:
         client_rc, server_rc = session.stop()
         print(f"[{mc_version}/{profile}] Shutdown exits: client={client_rc}, server={server_rc}", flush=True)
@@ -681,9 +853,12 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
         "guiScale": gui_scale,
         "status": "PASSED",
         "port": port,
-        "spritesChecked": 35,
+        "spritesChecked": sprites["spritesChecked"],
         "mayorNegotiationHoldVerified": True,
+        "land": land,
         "netSettlements": basket_evidence,
+        "directTrades": direct_trades,
+        "partialCart": partial_trades,
         "market": [{k: row[k] for k in ("cpi", "cpiHistoryPoints", "weeklyIssuance", "playerTradeBalance",
                                          "weeklyChange")} for row in (before, close)],
         "payrollReserve": stopped["payrollReserve"],
@@ -694,6 +869,7 @@ def run_joint_test(mc_version: str, profile: str, lang: str, screenshots_dir: Pa
             "CooperationHubScreen (Orders + Warehouse + Economy/CPI + Expansion + Aid + Industry)",
             "CommTerminalScreen (Orders + Stock + CPI + Growth + Industry + Services)",
             "MayorNegotiationScreen",
+            "BeaconScreen",
         ],
         "screenshots": saved_shots,
         "serverLog": str(run_dir / "server.log"),

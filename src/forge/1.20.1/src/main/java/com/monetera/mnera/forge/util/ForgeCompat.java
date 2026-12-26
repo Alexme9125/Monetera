@@ -47,6 +47,8 @@ public final class ForgeCompat {
                         output.accept(MneraForgeRegistries.MINT_MACHINE_ITEM.get());
                         output.accept(MneraForgeRegistries.ATM_MACHINE_ITEM.get());
                         output.accept(MneraForgeRegistries.COOPERATION_HUB_ITEM.get());
+                        output.accept(MneraForgeRegistries.BEACON_ITEM.get());
+                        output.accept(MneraForgeRegistries.MOVE_BEACON_ITEM.get());
                         output.accept(MneraForgeRegistries.COMM_TERMINAL.get());
                         ItemStack chargedTerminal = new ItemStack(MneraForgeRegistries.COMM_TERMINAL.get());
                         CommTerminalItem.setStoredFe(chargedTerminal, 20_000);
@@ -143,5 +145,16 @@ public final class ForgeCompat {
     public static boolean isDesertVillage(ServerLevel level, Structure structure) {
         var id = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).getKey(structure);
         return id != null && "minecraft:village_desert".equals(id.toString());
+    }
+
+    /** Only built-in village starts can attest to a naturally generated house. */
+    public static com.monetera.mnera.village.RelocationService.Houses villageHouses(ServerLevel level) {
+        return new com.monetera.mnera.village.RelocationService.Houses(
+                structure -> {
+                    var id = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).getKey(structure);
+                    return id != null && id.toString().startsWith("minecraft:village_");
+                },
+                name -> level.getStructureManager().get(ResourceLocation.tryParse(name)),
+                info -> info.pos());
     }
 }
