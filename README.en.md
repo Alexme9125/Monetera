@@ -4,11 +4,11 @@
 
 ![Monetera (经贸纪元) project cover](assets/brand/cover.jpg)
 
-> `main` tracks 4.x, and `Legacy` retains 3.9.9. Keep your original world and upgrade only a copy on the same Minecraft and loader versions. Machinera 4.0.0 [backs up and migrates the copy](https://github.com/spectrum527/Machinera/blob/v4.0.0/tools/migration/README.md) on first opening a 3.2.5 or 3.9.9 save, and 4.x worlds cannot be downgraded.
+> `main` tracks 4.x, and `Legacy` retains 3.9.9. Keep your original world and upgrade only a copy on the same Minecraft and loader versions. Machinera 4.0.0 [backs up and migrates the copy](https://github.com/Alexme9125/Machinera/blob/v4.0.0/tools/migration/README.md) on first opening a 3.2.5 or 3.9.9 save, and 4.x worlds cannot be downgraded.
 
 Monetera (`mnera`) is the currency, banking, village trade, and dynamic macroeconomy mod of the Era tech mod ecosystem. Built around Universal Currency (`UC`), it connects coin minting, personal and company bank accounts, bulk village trade hubs, weekly price fluctuations, and village employment and construction. It runs standalone in vanilla Minecraft with no required dependencies.
 
-When [Machinera (`mhera`)](https://github.com/spectrum527/Machinera) or [Transitera (`trera`)](https://github.com/spectrum527/Transitera) is also installed, soft integrations activate automatically: the Industrial Minting Machine connects to FE power grids and accepts Machinera upgrades, `1x` coins unify onto `mhera:coin`, industrial materials and modded crops join village trade catalogs, and Cooperation Hubs support Transitera chunk loading and automated boat or drone freight.
+When [Machinera (`mhera`)](https://github.com/Alexme9125/Machinera) or [Transitera (`trera`)](https://github.com/Alexme9125/Transitera) is also installed, soft integrations activate automatically: the Industrial Minting Machine connects to FE power grids and accepts Machinera upgrades, `1x` coins unify onto `mhera:coin`, industrial materials and modded crops join village trade catalogs, and Cooperation Hubs support Transitera chunk loading and automated boat or drone freight.
 
 ## Gallery
 
@@ -53,7 +53,7 @@ The release notes, checksums, and downloads below apply only to the `Legacy` (3.
 
 Monetera detects optional companion mods at startup and skips any that are not installed.
 
-- Era ecosystem companions: [Machinera (`mhera` 4.x)](https://github.com/spectrum527/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/spectrum527/Advera), [Transitera (`trera`)](https://github.com/spectrum527/Transitera), [Cultivera (`cvera`)](https://github.com/spectrum527/Cultivera), [Wikiera (`wikiera`)](https://github.com/spectrum527/Wikiera)
+- Era ecosystem companions: [Machinera (`mhera` 4.x)](https://github.com/Alexme9125/Machinera), [Ecolera (`ecera`)](https://github.com/Alexme9125/Ecolera), [Advera (`avera`)](https://github.com/Alexme9125/Advera), [Transitera (`trera`)](https://github.com/Alexme9125/Transitera), [Cultivera (`cvera`)](https://github.com/Alexme9125/Cultivera), [Wikiera (`wikiera`)](https://github.com/Alexme9125/Wikiera)
 - Seasons and farming: Serene Seasons, Ecliptic Seasons, Farmer's Delight, Kaleidoscope Cookery
 - HUD and recipe viewers: JEI, EMI, Jade, WTHIT, The One Probe
 

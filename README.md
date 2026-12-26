@@ -4,11 +4,11 @@
 
 ![经贸纪元 (Monetera) 项目封面](assets/brand/cover.jpg)
 
-> `main` 分支仅维护 4.x，3.9.9 保留在 `Legacy` 分支。升级旧存档前请先保留原档，仅在相同 Minecraft 与加载器版本的副本上迁移。机电纪元 4.0.0 首次打开 3.2.5 或 3.9.9 世界时会[自动备份并迁移](https://github.com/spectrum527/Machinera/blob/v4.0.0/tools/migration/README.md)，4.x 世界无法降级。
+> `main` 分支仅维护 4.x，3.9.9 保留在 `Legacy` 分支。升级旧存档前请先保留原档，仅在相同 Minecraft 与加载器版本的副本上迁移。机电纪元 4.0.0 首次打开 3.2.5 或 3.9.9 世界时会[自动备份并迁移](https://github.com/Alexme9125/Machinera/blob/v4.0.0/tools/migration/README.md)，4.x 世界无法降级。
 
 经贸纪元（Monetera，Mod ID：`mnera`）是纪元（Era）科技模组生态的货币银行、村庄贸易与动态宏观经济模组。模组围绕通用货币（Universal Currency，`UC`）涵盖铸币与商业银行、村庄合作枢纽大宗订单，并包含宏观物价波动以及村庄产业雇佣与扩建，在纯原版环境中即可独立运行，无需任何前置模组。
 
-同时安装 [机电纪元（`mhera`）](https://github.com/spectrum527/Machinera) 或 [物流纪元（`trera`）](https://github.com/spectrum527/Transitera) 时，软联动会自动启用：工业铸币机接入 FE 电网并兼容机电纪元机器升级，`1x` 硬币统一使用 `mhera:coin`，村庄贸易目录纳入工业材料与农林产物，合作枢纽也支持物流纪元的区块加载升级与自动船运、空运收发。
+同时安装 [机电纪元（`mhera`）](https://github.com/Alexme9125/Machinera) 或 [物流纪元（`trera`）](https://github.com/Alexme9125/Transitera) 时，软联动会自动启用：工业铸币机接入 FE 电网并兼容机电纪元机器升级，`1x` 硬币统一使用 `mhera:coin`，村庄贸易目录纳入工业材料与农林产物，合作枢纽也支持物流纪元的区块加载升级与自动船运、空运收发。
 
 ## 游戏画廊
 
@@ -49,7 +49,7 @@
 
 下列联动模组均为按需选装，未安装时自动跳过。
 
-- 纪元生态联动：[机电纪元（`mhera` 4.x）](https://github.com/spectrum527/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/spectrum527/Advera)、[物流纪元（`trera`）](https://github.com/spectrum527/Transitera)、[农厨纪元（`cvera`）](https://github.com/spectrum527/Cultivera)、[百科纪元（`wikiera`）](https://github.com/spectrum527/Wikiera)
+- 纪元生态联动：[机电纪元（`mhera` 4.x）](https://github.com/Alexme9125/Machinera)、[环保纪元（`ecera`）](https://github.com/Alexme9125/Ecolera)、[冒险纪元（`avera`）](https://github.com/Alexme9125/Advera)、[物流纪元（`trera`）](https://github.com/Alexme9125/Transitera)、[农厨纪元（`cvera`）](https://github.com/Alexme9125/Cultivera)、[百科纪元（`wikiera`）](https://github.com/Alexme9125/Wikiera)
 - 季节与饮食联动：静谧四季（Serene Seasons）、节气（Ecliptic Seasons）、农夫乐事（Farmer's Delight）、森罗物语：厨房（Kaleidoscope Cookery）
 - 界面与配方查询：JEI、EMI、Jade、WTHIT、The One Probe
 

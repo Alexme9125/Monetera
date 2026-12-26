@@ -51,7 +51,7 @@ jobs:
       - name: Check out the Wikiera API
         uses: actions/checkout@v4
         with:
-          repository: spectrum527/Wikiera
+          repository: Alexme9125/Wikiera
           ref: 1476f0b34f5ab3aa2b5740942ea8b9487cba7934
           path: build/dependencies/Wikiera
           persist-credentials: false
@@ -59,7 +59,7 @@ jobs:
       - name: Check out Machinera
         uses: actions/checkout@v4
         with:
-          repository: spectrum527/Machinera
+          repository: Alexme9125/Machinera
           ref: 031102478655f3d129e9f80f0e6c223105c76c2e
           path: build/dependencies/Machinera
           persist-credentials: false
