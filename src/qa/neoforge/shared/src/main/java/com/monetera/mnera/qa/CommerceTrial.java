@@ -42,6 +42,7 @@ final class CommerceTrial {
     private Map<String,Object> screen;
     private int stage;
     private long balance;
+    private UUID companyOwner;
     private long initialFe;
     private long initialWater;
     private int started;
@@ -250,7 +251,15 @@ final class CommerceTrial {
             barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity)level.getBlockEntity(intake);
             barrel.setItem(0,MneraNative.stack("cvera:bottle/wine/aromatic_beer/reserve",1));
             barrel.setItem(1,pick.copy());
-            barrel.setItem(2,new ItemStack(Items.STONE_PICKAXE));
+            companyOwner = UUID.randomUUID();
+            var guild = data.bank().createCompany(companyOwner,"Manager","Commerce QA");
+            village.setCompanyAccountId(guild.companyId());
+            village.district().nextWeek(village,data.ledgerService(),level.getGameTime(),MneraNative::itemExists);
+            var tools = village.district().shops().stream().filter(s->s.kind==Kind.TOOLS).findFirst().orElseThrow();
+            checks.check("dispatch.other_seller_order",village.district().contract(
+                    village,tools,"minecraft:iron_pickaxe",companyOwner,true,data.ledgerService(),level.getGameTime()));
+            barrel.setItem(2,new ItemStack(Items.IRON_PICKAXE));
+            barrel.setItem(3,new ItemStack(Items.STONE_PICKAXE));
             open(level,bell);
             click(level,"services");
             click(level,"planSTABLE");
@@ -294,12 +303,14 @@ final class CommerceTrial {
                 }
             }
             stage++;
-        } else if (stage==4 && barrel.getItem(2).isEmpty()) {
+        } else if (stage==4 && barrel.getItem(3).isEmpty()) {
             checks.check("dispatch.only_eligible",!barrel.getItem(0).isEmpty() && !barrel.getItem(1).isEmpty());
             checks.check("dispatch.await_arrival",village.district().openShipments()==1 && cash(level)==balance);
             stage++;
         } else if (stage==5 && village.district().openShipments()==0) {
             checks.check("dispatch.pay_once",cash(level)==balance+4);
+            checks.check("dispatch.no_third_party_debit",barrel.getItem(2).is(Items.IRON_PICKAXE)
+                    && data.bank().getActiveBalance(companyOwner)==0);
             level.setBlockAndUpdate(intake,Blocks.AIR.defaultBlockState());
             level.setBlockAndUpdate(intake,Blocks.BARREL.defaultBlockState());
             barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity)level.getBlockEntity(intake);
@@ -309,6 +320,16 @@ final class CommerceTrial {
         } else if (stage==6 && ticks-started>50) {
             checks.check("dispatch.replacement_not_authorized",!village.district().hasInlet() && !barrel.getItem(0).isEmpty());
             checks.check("dispatch.no_double_payment",cash(level)==balance+4);
+            var meter = village.district().supply;
+            for (int i=1; i<=10000; i++) meter.offer(village,level.getGameTime()+i,512,20);
+            village.setVillageBalance(0);
+            open(level,bell);
+            click(level,"services");
+            click(level,"planOFF");
+            checks.check("contract.stop_in_debt",meter.plan()==MunicipalSupply.Plan.OFF
+                    && meter.due()>0 && meter.offer(village,level.getGameTime(),512,20)[0]==0,screen.toString());
+            click(level,"planMETERED");
+            checks.check("contract.debt_blocks_restart",meter.plan()==MunicipalSupply.Plan.OFF && meter.due()>0);
             return true;
         }
         return false;

@@ -227,7 +227,7 @@ public final class MneraWorldManager {
                 }
                 if (event.getPlacedBlock().is(MneraRegistries.BEACON.get()))
                     readBeacon(player,serverLevel,event.getPos(),null,"open");
-                if (DepotInlet.placed(serverLevel,dimensionId,player,event.getPos(),data.allVillages())) data.setDirty();
+                if (DepotInlet.placed(serverLevel,dimensionId,player,event.getPos(),data.allVillages(),data.bank())) data.setDirty();
                 String placedId = MneraNative.blockId(event.getPlacedBlock());
                 if (data.industrialTiers().recordItemMilestone(
                         player.getUUID(), placedId, MneraNative::isModLoaded, MneraNative::itemIdHasTag)) {
@@ -879,7 +879,7 @@ public final class MneraWorldManager {
                 if (v.district().hasInlet()) {
                     var districtLevel = resolveDimensionLevel(overworld.getServer(),v.getDimensionId(),null);
                     if (districtLevel != null && DepotInlet.dispatch(districtLevel,v,
-                            new LevelTerrainProbe(districtLevel,data),data.ledgerService(),data.economy())) data.setDirty();
+                            new LevelTerrainProbe(districtLevel,data),data.ledgerService(),data.economy(),data.bank())) data.setDirty();
                 }
             }
 
@@ -892,7 +892,7 @@ public final class MneraWorldManager {
                     if (neverInitialized) {
                         v.anchorStipendIfUnset(dayTime);
                     } else if (v.finance().settleWeek(v, dayTime, refreshTicks,
-                            cfg.weeklyMunicipalStipendRatio(), data.ledgerService(), data.economy(), gameTime)) {
+                            cfg.weeklyMunicipalStipendRatio(), data.ledgerService(), data.economy(), gameTime, MneraNative::itemExists)) {
                         data.setDirty();
                     }
                     refreshVillageOrders(overworld, data, v, dayTime);

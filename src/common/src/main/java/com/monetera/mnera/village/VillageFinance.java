@@ -180,6 +180,12 @@ public final class VillageFinance {
     /** Settles exports, resident tax and means-tested support on the same non-replayable weekly clock. */
     public boolean settleWeek(VillageRecord v, long dayTime, int period, double stipendRatio,
             LedgerService ledger, MacroEconomyEngine economy, long gameTime) {
+        return settleWeek(v,dayTime,period,stipendRatio,ledger,economy,gameTime,id -> true);
+    }
+
+    /** Both game adapters resolve optional merchandise against the current item registry. */
+    public boolean settleWeek(VillageRecord v, long dayTime, int period, double stipendRatio,
+            LedgerService ledger, MacroEconomyEngine economy, long gameTime, java.util.function.Predicate<String> available) {
         if (closing || !v.canGenerateOrders() || !v.isWeeklyStipendDue(dayTime, period)) return false;
         closing = true;
         try {
@@ -204,7 +210,7 @@ public final class VillageFinance {
                 recordIncome(tax);
             }
             v.district().supply.close(v, ledger, gameTime);
-            v.district().nextWeek(v, ledger, gameTime);
+            v.district().nextWeek(v, ledger, gameTime, available);
             closeWeek();
             return true;
         } finally {

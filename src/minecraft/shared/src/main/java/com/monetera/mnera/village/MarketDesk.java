@@ -206,10 +206,8 @@ public final class MarketDesk {
         var supply = v.district().supply;
         if (action.startsWith("plan/")) {
             var next = MunicipalSupply.Plan.valueOf(action.substring(5));
-            if (supply.plan()!=next) {
-                supply.close(v,ledger,now);
-                feedback = supply.change(next,p.getUUID()) ? "ok" : "blocked";
-            }
+            boolean changed = supply.select(next,p.getUUID(),v,ledger,now);
+            feedback = supply.due() > 0 ? "arrears" : changed ? "ok" : "blocked";
         }
         boolean works = supply.plan()==MunicipalSupply.Plan.WORKS;
         line("","meter","@"+supply.plan().name(),works?supply.energy():supply.usedFe(),works?supply.water():supply.usedWater());
@@ -229,30 +227,32 @@ public final class MarketDesk {
                 shop.goods.remove(id);
                 shop.sellers.remove(id);
                 feedback = "stopped";
-            } else feedback = district.contract(v,shop,id,p.getUUID(),false,ledger,now) ? "reserved" : "blocked";
+            } else feedback = exists && district.contract(v,shop,id,p.getUUID(),false,ledger,now) ? "reserved" : "blocked";
         }
-        if (manager && action.equals("temporary"))
+        if (manager && exists && action.equals("temporary"))
             feedback = district.contract(v,shop,id,p.getUUID(),true,ledger,now) ? "reserved" : "blocked";
         if (action.startsWith("cancel/")) {
             var order = district.orders().stream().filter(o -> o.id().equals(action.substring(7))).findFirst().orElse(null);
-            if (order != null && order.shop().equals(shop.key) && order.customer().equals(p.getUUID()))
+            if (order != null && order.shop().equals(shop.key) && order.item().equals(id)
+                    && (order.customer().equals(p.getUUID()) || manager && !exists))
                 feedback = district.cancel(v,order,ledger,now) ? "refunded" : "busy";
         }
         line("product","product",name(id),TradeDistrict.unit(id));
         line("","quota",district.openVolume(v,id),district.extra(id),shop.goods.size(),shop.large ? 3 : 1);
-        if (manager && exists) {
+        if (manager && (exists || shop.goods.contains(id)))
             line("regular",shop.goods.contains(id) ? "stop" : "regular");
-            if (district.extra(id)>0) line("temporary","temporary");
-        } else if (!exists) line("","noitem");
+        if (manager && exists && district.extra(id)>0) line("temporary","temporary");
+        if (!exists) line("","noitem");
         for (var order : district.orders()) {
-            if (order.shop().equals(shop.key) && order.item().equals(id) && order.customer().equals(p.getUUID()))
+            if (order.shop().equals(shop.key) && order.item().equals(id)
+                    && (order.customer().equals(p.getUUID()) || manager && !exists))
                 line("cancel/"+order.id(),"cancel", order.count(), district.inFlight(order.id()));
         }
         line("sell","sell");
     }
 
     private void counter(String action, ServerPlayer p, ServerLevel level, VillageRecord v, Shop s,
-                         LedgerService ledger, MacroEconomyEngine market, TerrainProbe ground, boolean manager) {
+                         LedgerService ledger, MacroEconomyEngine market, TerrainProbe ground, boolean manager, boolean eligible) {
         long now = level.getGameTime();
         var d = v.district();
         if (action.equals("sell") || action.equals("one")) {
@@ -335,8 +335,8 @@ public final class MarketDesk {
             line("","traffic",s.fuel,d.openShipments(),s.improved?2:1);
             line("fuel","fuel");
             line("sell","dispatch");
-            if (manager && p.getUUID().equals(v.getOwnerPlayerUuid())) {
-                if (action.equals("link")) {
+            if (manager) {
+                if (eligible && action.equals("link") && s.seal.isEmpty() && (s.bindUntil <= now || p.getUUID().equals(s.operator))) {
                     s.unbind();
                     s.operator = p.getUUID();
                     s.bindUntil = now + 1200;
@@ -351,7 +351,7 @@ public final class MarketDesk {
                 } else if (s.bindUntil > now) {
                     line("unlink","abort");
                     line("","placeBarrel");
-                } else line("link","link");
+                } else if (eligible) line("link","link");
             }
             line("open","reload");
         } else if (s.kind == Kind.OFFICE) {
@@ -393,7 +393,7 @@ public final class MarketDesk {
             case "plans" -> build(action,p,v,level.getGameTime(),ground);
             case "listings" -> list(action,v);
             case "services" -> contracts(action,p,v,ledger,level.getGameTime());
-            case "trade" -> counter(action,p,level,v,shop,ledger,market,ground,canManage);
+            case "trade" -> counter(action,p,level,v,shop,ledger,market,ground,canManage,DepotInlet.eligible(v,manager,p.getUUID()));
             default -> {
                 line("bank","bank");
                 line("plans","plans");

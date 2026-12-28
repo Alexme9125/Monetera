@@ -29,6 +29,14 @@ public final class MunicipalSupply {
         if (demandFe <= 0 || demandWater <= 0) return 0;
         return (int)Math.min(100,Math.min(usedFe*100/demandFe,usedWater*100/demandWater));
     }
+    /** Finalize the old contract first. A short payment must never restart supply or move the debt. */
+    public boolean select(Plan next, UUID actor, VillageRecord town, LedgerService ledger, long tick) {
+        if (paying || next == null || actor == null) return false;
+        if (plan == next && next != Plan.OFF) return true;
+        suspend(town, ledger, tick);
+        return next == Plan.OFF || change(next, actor);
+    }
+
     public boolean change(Plan next, UUID actor) {
         if (paying || due > 0 || usedFe > 0 || usedWater > 0) return false;
         supplier = actor;
@@ -67,7 +75,7 @@ public final class MunicipalSupply {
         return new long[]{accepted,volume};
     }
 
-    /** Stop accepting supply when the partnership ends. Preserve any still-unpaid balance. */
+    /** Stop accepting supply and preserve unpaid invoices under the previous supplier. */
     void suspend(VillageRecord town, LedgerService ledger, long tick) {
         close(town,ledger,tick);
         plan = Plan.OFF;

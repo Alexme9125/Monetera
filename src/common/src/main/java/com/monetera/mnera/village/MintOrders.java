@@ -56,6 +56,19 @@ public final class MintOrders {
         if (order != null && order.kind() == Kind.FIRST) p.putExtension(KEY, null);
     }
 
+    /** Pre-commission saves have the signing player only on partnered village records. */
+    public static boolean restoreSigners(BankAccountManager bank, Collection<VillageRecord> villages) {
+        boolean changed = false;
+        for (var village : villages) {
+            UUID owner = village.getOwnerPlayerUuid();
+            if (!village.isPartnered() || owner == null) continue;
+            if (!beginner(bank.getOrCreatePersonal(owner,null))) continue;
+            signed(bank,owner);
+            changed = true;
+        }
+        return changed;
+    }
+
     private static BankAccountManager.CustomAccount budget(BankAccountManager bank) {
         return bank.getOrCreateCustomAccount(BANK, "Mint");
     }

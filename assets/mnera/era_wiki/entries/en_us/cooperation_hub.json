@@ -208,7 +208,8 @@
             "Build small stores at level 1 and large ones at level 3. Use the cartography table in the electronics store. It buys Chemiera phones for 72 UC, laptops for 144 UC and graphics cards for 180 UC. Small stores carry one regular line, large ones three. Both take special orders.",
             "Stores share local demand. The village sets money aside when you sign. Deliver all or part of an order from your main hand. The bank pays your personal account for what arrives. Open quantities and reserves carry over. Weekly renewal only fills the shortfall. Stop renewal and cancel an order before dispatch to release its funds.",
             "Use the grindstone in a tool shop to sign regular contracts and take special orders. An intact stone, iron or diamond pickaxe fetches 4, 30 or 150 UC respectively. Damaged tools are refused.",
-            "Use the smoker in a restaurant with bread, baked potatoes, steak or another meal in your main hand. Restaurants take basic or fine foods the village catalog permits for purchase. Spot sales pay half the base price."
+            "Use the smoker in a restaurant with bread, baked potatoes, steak or another meal in your main hand. Restaurants take basic or fine foods the village catalog permits for purchase. Spot sales pay half the base price.",
+            "If a mod is missing, regular orders for its products pause. You can stop renewal or cancel an undispatched order to release its funds."
           ]
         }
       ]
@@ -235,8 +236,8 @@
           "items": [
             "Build a small distribution center at level 5 or a large one at level 7. Connect it to stores with dirt paths, stone bricks or black concrete. End the road within nine blocks of each counter. Keep the route loaded when dispatching.",
             "Sneak-use the smithing table with goods or bottles. Payment follows arrival. Orders in transit cannot be cancelled. Supply diesel or a charged item to speed things up. A power cabinet increases capacity.",
-            "The signer can authorize a freight barrel at the distribution center. Place a new empty barrel against the smithing table within 60 seconds. Feed it with a Transitera station ejector or a hopper. Existing containers are never linked.",
-            "Only funded orders are collected. Payment goes to the contractor on arrival. Spot goods, damaged tools and excess items remain in the barrel. A replacement barrel requires a new authorization even in the same place."
+            "The signer or their guild leader can authorize a freight barrel at the distribution center. Place a new empty barrel against the smithing table within 60 seconds. Feed it with a Transitera station ejector or a hopper. Existing containers are never linked.",
+            "Only funded orders signed by the barrel operator are collected. Payment goes to that operator on arrival. Others can still submit their own goods by hand at a store or the depot. Spot goods, damaged tools and excess items remain in the barrel. A replacement barrel requires a new authorization even in the same place."
           ]
         }
       ]
@@ -250,7 +251,8 @@
           "items": [
             "Place a Chemiera service station next to the hub. Sneak-use the hub to select a plan. Internal power and water boost local output. Public contracts pay 1 UC per 200,000 FE or 10,000 mB of water actually received.",
             "Meeting at least 90% of both water and electricity demand earns a 25% premium under a stable contract. Missed targets still earn the base rate. Only running hub ticks count towards demand.",
-            "Install a laptop in a finished office to inspect demand or a workshop controller in a factory to select its production focus. The workplaces operate without these upgrades."
+            "Install a laptop in a finished office to inspect demand or a workshop controller in a factory to select its production focus. The workplaces operate without these upgrades.",
+            "Stopping service immediately stops deliveries. Any debt remains payable to the previous supplier. Settlement is retried weekly or when signing a new contract. Service stays off until that invoice is paid."
           ]
         }
       ]

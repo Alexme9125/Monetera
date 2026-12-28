@@ -54,6 +54,10 @@ public final class TradeDistrict {
         String dispatchStatus = "await";
         UUID operator;
         long bindUntil;
+        boolean authorizes(Order order) {
+            return kind == Kind.DEPOT && !seal.isBlank() && order.customer().equals(operator);
+        }
+
         void unbind() {
             operator = null;
             seal = side = "";
@@ -272,6 +276,11 @@ public final class TradeDistrict {
     }
 
     public void nextWeek(VillageRecord town, LedgerService ledger, long tick) {
+        nextWeek(town,ledger,tick,id -> true);
+    }
+
+    /** Missing optional products keep their cancellable backorders without creating new liabilities. */
+    public void nextWeek(VillageRecord town, LedgerService ledger, long tick, java.util.function.Predicate<String> available) {
         week++;
         sold.clear();
         if (!town.isPartnered() || !town.isHubDeployed() || town.inTransit()) return;
@@ -279,14 +288,15 @@ public final class TradeDistrict {
             if (shops.stream().noneMatch(s -> s.ready && s.kind == type)) continue;
             var line = type.catalog();
             String item = line.get(Math.floorMod(week,line.size()));
-            if (orders.stream().noneMatch(o -> o.extra && o.item.equals(item))) specials.merge(item,1,Math::max);
-            if (town.getLevel() >= 7 && town.industry().workers() > 0) specials.merge(line.get(2),1,Math::max);
+            if (available.test(item) && orders.stream().noneMatch(o -> o.extra && o.item.equals(item))) specials.merge(item,1,Math::max);
+            if (town.getLevel() >= 7 && town.industry().workers() > 0 && available.test(line.get(2))) specials.merge(line.get(2),1,Math::max);
         }
         UUID owner = town.getOwnerPlayerUuid();
         if (owner == null) return;
         for (int i = 0; i < shops.size(); i++) {
             var s = shops.get((i + Math.floorMod(week, shops.size())) % shops.size());
-            for (var id : s.goods) contract(town,s,id,s.sellers.getOrDefault(id,owner),false,ledger,tick);
+            for (var id : s.goods) if (available.test(id))
+                contract(town,s,id,s.sellers.getOrDefault(id,owner),false,ledger,tick);
         }
     }
 

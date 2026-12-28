@@ -260,6 +260,111 @@ final class TradeDistrictTest {
     }
 
     @Test
+    void stopImmediatelyAndKeepUnpaidServiceWithOriginalSupplierUntilSettled() {
+        var v = town(true);
+        var other = UUID.randomUUID();
+        bank.getOrCreatePersonal(other,"other");
+        var meter = v.district().supply;
+        v.setVillageBalance(2);
+        assertTrue(meter.select(MunicipalSupply.Plan.METERED,seller,v,ledger(v),0));
+        for (int i=1;i<=5000;i++) meter.offer(v,i,512,20);
+        assertTrue(meter.select(MunicipalSupply.Plan.OFF,other,v,ledger(v),5001));
+        assertEquals(2,cash());
+        assertEquals(5,meter.due());
+        assertEquals(MunicipalSupply.Plan.OFF,meter.plan());
+        assertArrayEquals(new long[2],meter.offer(v,5002,512,20));
+        assertEquals(0,meter.requestedFe());
+        assertEquals(0,meter.usedWater());
+        reload(v);
+        meter = v.district().supply;
+        assertFalse(meter.select(MunicipalSupply.Plan.STABLE,other,v,ledger(v),5003));
+        assertEquals(MunicipalSupply.Plan.OFF,meter.plan());
+        assertEquals(5,meter.due());
+        v.setVillageBalance(7);
+        assertTrue(meter.select(MunicipalSupply.Plan.STABLE,other,v,ledger(v),5004));
+        assertEquals(7,cash());
+        assertEquals(0,bank.getBalance(AccountId.personal(other)));
+        assertEquals(0,meter.due());
+        assertEquals(2,v.getVillageBalance());
+        for (int i=5005;i<6255;i++) meter.offer(v,i,512,20);
+        meter.close(v,ledger(v),6255);
+        assertEquals(1,bank.getBalance(AccountId.personal(other)));
+        assertEquals(7,cash());
+    }
+
+    @Test
+    void privateBarrelRequiresAnOrderForTheActualOperatorEvenAfterReload() {
+        var v = town(true);
+        var depot = build(v,Kind.DEPOT,WorkplaceSize.SMALL,BiomeStyle.PLAINS);
+        var shop = build(v,Kind.TOOLS,WorkplaceSize.SMALL,BiomeStyle.PLAINS);
+        var companyOwner = UUID.randomUUID();
+        bank.getOrCreatePersonal(companyOwner,"other");
+        var id = TradeDistrict.IMPLEMENTS.get(0);
+        assertTrue(v.district().contract(v,shop,id,companyOwner,false,ledger(v),1));
+        var order = v.district().orders().get(0);
+        depot.seal = "bound";
+        depot.side = "EAST";
+        depot.operator = seller;
+        assertFalse(depot.authorizes(order));
+        reload(v);
+        var restored = v.district().shops().get(0);
+        assertFalse(restored.authorizes(order));
+        restored.operator = companyOwner;
+        assertTrue(restored.authorizes(order));
+        restored.unbind();
+        assertFalse(restored.authorizes(order));
+        // A registered seller may still deliver manually from their own inventory.
+        assertEquals(1,v.district().sell(v,v.district().shops().get(1),order,id,companyOwner,
+                1,1,0,2,ledger(v),market,null,n -> true));
+        assertEquals(4,bank.getBalance(AccountId.personal(companyOwner)));
+        assertEquals(0,cash());
+    }
+
+    @Test
+    void missingProductSkipsTopUpsButTheOldOrderCanBeCancelled() {
+        var v = town(true);
+        var store = build(v,Kind.ELECTRONICS,WorkplaceSize.SMALL,BiomeStyle.PLAINS);
+        String phone = TradeDistrict.GOODS.get(0);
+        long before = v.getVillageBalance();
+        assertTrue(v.district().contract(v,store,phone,seller,false,ledger(v),0));
+        var order = v.district().orders().get(0);
+        assertEquals(2,v.district().sell(v,store,order,phone,seller,2,2,0,1,ledger(v),market,null,n -> true));
+        reload(v);
+        var d = v.district();
+        d.nextWeek(v,ledger(v),2,item -> !item.startsWith("chera:"));
+        assertEquals(2,d.orders().get(0).count());
+        assertEquals(144,bank.getBalance(TradeDistrict.escrow(v)));
+        assertEquals(before-288,v.getVillageBalance());
+        assertTrue(d.cancel(v,d.orders().get(0),ledger(v),3));
+        d.nextWeek(v,ledger(v),4,item -> false);
+        assertEquals(before-144,v.getVillageBalance());
+        assertTrue(d.orders().isEmpty());
+    }
+
+    @Test
+    void oldSignersCannotClaimAnotherFirstFeeAndNewAccountsKeepLegitimateCredit() {
+        var signed = town(true);
+        var available = town(false);
+        var newPlayer = UUID.randomUUID();
+        var missingAccount = UUID.randomUUID();
+        var oldTown = town(true);
+        oldTown.setOwnerPlayerUuid(missingAccount);
+        var order = MintOrders.issue(bank,newPlayer,available,MintOrders.Kind.FIRST,false,() -> true);
+        assertTrue(MintOrders.redeem(bank,ledger(available),newPlayer,available,order.stamp(),1,() -> true));
+        var villages = List.of(signed,oldTown,available);
+        assertTrue(MintOrders.restoreSigners(bank,villages));
+        bank = BankAccountManager.fromJson(bank.toJson());
+        assertFalse(MintOrders.restoreSigners(bank,villages));
+        for (var player : List.of(seller,missingAccount)) {
+            assertFalse(MintOrders.beginner(bank.getPersonal(player).orElseThrow()));
+            assertNull(MintOrders.issue(bank,player,available,MintOrders.Kind.FIRST,false,() -> true));
+            assertEquals(100,MintOrders.cost(bank,player,100));
+        }
+        assertEquals(0,MintOrders.cost(bank,newPlayer,100));
+        assertNotNull(MintOrders.issue(bank,UUID.randomUUID(),available,MintOrders.Kind.FIRST,false,() -> true));
+    }
+
+    @Test
     void checkedRoadRejectsGapsAndUnloadedSections() {
         var road = new Plain() {
             boolean unloaded, gap;

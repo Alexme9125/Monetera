@@ -2,6 +2,7 @@ package com.monetera.mnera.village;
 
 import com.monetera.mnera.api.ledger.LedgerService;
 import com.monetera.mnera.core.MacroEconomyEngine;
+import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.village.TradeDistrict.Kind;
 import com.monetera.mnera.village.TradeDistrict.Shop;
 import java.util.Collection;
@@ -24,15 +25,20 @@ public final class DepotInlet {
         return new BlockPos(depot.pos.x(),depot.pos.y(),depot.pos.z());
     }
 
+    static boolean eligible(VillageRecord town, BankAccountManager bank, UUID actor) {
+        return actor != null && (actor.equals(town.getOwnerPlayerUuid()) || town.getCompanyAccountId() != null
+                && bank.getCompany(town.getCompanyAccountId()).map(c -> actor.equals(c.ownerUuid())).orElse(false));
+    }
+
     /** Called only from the platform placement event. Old, locked or unrelated inventories are never scanned. */
     public static boolean placed(ServerLevel level, String dimension, ServerPlayer owner, BlockPos pos,
-                                 Collection<VillageRecord> towns) {
+                                 Collection<VillageRecord> towns, BankAccountManager bank) {
         if (owner.isSpectator() || !level.getBlockState(pos).is(Blocks.BARREL)
                 || owner.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)>64
                 || !(level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel)) return false;
         for (var town : towns) {
             if (!town.getDimensionId().equals(dimension) || town.inTransit() || !town.isHubDeployed()
-                    || !town.isPartnered() || !owner.getUUID().equals(town.getOwnerPlayerUuid())) continue;
+                    || !town.isPartnered() || !eligible(town,bank,owner.getUUID())) continue;
             for (var shop : town.district().shops()) {
                 if (shop.kind != Kind.DEPOT || !owner.getUUID().equals(shop.operator)
                         || shop.bindUntil <= level.getGameTime() || !shop.seal.isEmpty()
@@ -56,7 +62,7 @@ public final class DepotInlet {
 
     /** One checked batch per depot per automatic fulfillment interval. Goods in transit cannot be sold twice. */
     public static boolean dispatch(ServerLevel level, VillageRecord town, TerrainProbe ground, LedgerService ledger,
-                                   MacroEconomyEngine market) {
+                                   MacroEconomyEngine market, BankAccountManager bank) {
         if (!town.isPartnered() || !town.isHubDeployed() || town.inTransit()) return false;
         boolean changed = false;
         for (var depot : town.district().shops()) {
@@ -71,7 +77,7 @@ public final class DepotInlet {
             }
             BlockPos pos = counter(depot).relative(side);
             if (!level.hasChunkAt(pos) || !MarketDesk.present(level,depot)) continue;
-            if (!java.util.Objects.equals(town.getOwnerPlayerUuid(),depot.operator) || !level.getBlockState(pos).is(Blocks.BARREL)
+            if (!eligible(town,bank,depot.operator) || !level.getBlockState(pos).is(Blocks.BARREL)
                     || !(level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel)
                     || !depot.seal.equals(TradeItems.value(barrel.getPersistentData(),SEAL))) {
                 depot.unbind();
@@ -95,7 +101,8 @@ public final class DepotInlet {
             final int index = slot;
             String id = TradeItems.id(stack);
             for (var order : orders) {
-                if (!order.item().equals(id) || order.count()<=district.inFlight(order.id())) continue;
+                if (!depot.authorizes(order) || !order.item().equals(id)
+                        || order.count()<=district.inFlight(order.id())) continue;
                 var target = district.shops().stream().filter(s -> s.key.equals(order.shop())).findFirst().orElse(null);
                 if (target == null || !target.kind.catalog().contains(id) || !MarketDesk.present(level,target)) continue;
                 var path = TradeDistrict.route(ground,depot.pos,target.pos).orElse(null);
@@ -107,7 +114,7 @@ public final class DepotInlet {
                 boolean motor = depot.fuel >= cost;
                 int max = Math.min(depot.limit(),path.capacity(motor,depot.improved));
                 if (motor) max = Math.min(max,depot.fuel/cost);
-                int qty = district.sell(town,target,order,id,order.customer(),stack.getCount(),max,
+                int qty = district.sell(town,target,order,id,depot.operator,stack.getCount(),max,
                         path.ticks(motor),level.getGameTime(),ledger,market,TradeItems.catalog(),
                         n -> barrel.getItem(index)==stack && stack.getCount()>=n && barrel.removeItem(index,n).getCount()==n);
                 if (qty>0) {

@@ -473,7 +473,7 @@ public final class MoneteraForgeWorldManager {
             }
             if (player instanceof ServerPlayer sp && event.getPlacedBlock().is(MneraForgeRegistries.BEACON.get()))
                 readBeacon(sp,level,event.getPos(),null,"open");
-            if (player instanceof ServerPlayer owner && DepotInlet.placed(level,dim,owner,event.getPos(),data.allVillages())) {
+            if (player instanceof ServerPlayer owner && DepotInlet.placed(level,dim,owner,event.getPos(),data.allVillages(),data.bank())) {
                 data.setDirty();
             }
             String blockId = MneraIds.blockId(event.getPlacedBlock().getBlock());
@@ -1002,7 +1002,7 @@ public final class MoneteraForgeWorldManager {
             if (gameTime % Math.max(20, cfg.autoFulfillIntervalTicks()) == 0L) {
                 runAutoFulfill(data, village, gameTime);
                 if (exactLevel != null && village.district().hasInlet() && DepotInlet.dispatch(exactLevel,village,
-                        new ServerTerrainProbe(exactLevel,data.placedBlocks()),data.ledger(),data.economy())) data.setDirty();
+                        new ServerTerrainProbe(exactLevel,data.placedBlocks()),data.ledger(),data.economy(),data.bank())) data.setDirty();
             }
 
             // 3. Fixed Weekly Calendar Demand Refresh (dayTime-based; never early-reset on all-orders-completed)
@@ -1020,7 +1020,7 @@ public final class MoneteraForgeWorldManager {
                 if (neverInitialized) {
                     village.anchorStipendIfUnset(dayTime);
                 } else if (village.finance().settleWeek(village, dayTime, refreshTicks,
-                        cfg.weeklyMunicipalStipendRatio(), data.ledger(), data.economy(), gameTime)) {
+                        cfg.weeklyMunicipalStipendRatio(), data.ledger(), data.economy(), gameTime, MneraIds::itemExists)) {
                     data.setDirty();
                 }
                 refreshVillageOrders(dimLevel, data, village, dayTime);
