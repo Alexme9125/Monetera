@@ -4,9 +4,22 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+    paths-ignore:
+      - 'README.md'
+      - 'README.en.md'
+      - 'docs/gallery/**'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - 'README.en.md'
+      - 'docs/gallery/**'
   workflow_dispatch:
+
+concurrency:
+  # Only supersede older automatic builds of this PR or main.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 permissions:
   contents: read
@@ -48,7 +61,28 @@ jobs:
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Verify Gradle wrapper
+        run: sha256sum -c gradle/wrapper/gradle-wrapper.jar.sha256
+
+      # The workflow pins every dependency commit. Never restore a partial key.
+      - uses: actions/cache/restore@v4
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        id: deps
+        with:
+          path: .mhera-deps
+          key: era-jars-v1-${{ runner.os }}-${{ hashFiles('.github/workflows/build.yml', 'gradle.properties') }}
+
+      - name: Check cached dependencies
+        id: verify-deps
+        if: steps.deps.outputs.cache-hit == 'true'
+        shell: bash
+        run: |
+          if (cd .mhera-deps && sha256sum *.jar | cmp -s - SHA256SUMS); then
+            echo 'valid=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check out the Wikiera API
+        if: steps.verify-deps.outputs.valid != 'true'
         uses: actions/checkout@v4
         with:
           repository: Alexme9125/Wikiera
@@ -57,6 +91,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out Machinera
+        if: steps.verify-deps.outputs.valid != 'true'
         uses: actions/checkout@v4
         with:
           repository: Alexme9125/Machinera
@@ -65,10 +100,10 @@ jobs:
           persist-credentials: false
 
       - name: Build the pinned 4.x dependencies
+        if: steps.verify-deps.outputs.valid != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          sha256sum -c gradle/wrapper/gradle-wrapper.jar.sha256
           mkdir -p .mhera-deps
           (
             cd build/dependencies/Wikiera
@@ -85,9 +120,10 @@ jobs:
           for target in forge/1.19.2 forge/1.20.1 neoforge/1.21.1 neoforge/26.1.2 neoforge/26.2; do
             cp "build/dependencies/Machinera/src/$target/build/libs/mhera-${target/\//-}-4.1.0.jar" .mhera-deps/
           done
-          (cd .mhera-deps && sha256sum *.jar | tee SHA256SUMS)
+          (cd .mhera-deps && sha256sum *.jar > SHA256SUMS)
 
       - name: Share the exact dependencies with the server test
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v4
         with:
           name: era-build-dependencies
@@ -103,6 +139,14 @@ jobs:
 
       - name: Static JAR & Bytecode Audit (All 5 Targets)
         run: python3 src/qa/audit_jars.py
+
+      - uses: actions/cache/save@v4
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.deps.outputs.cache-primary-key != '' && steps.deps.outputs.cache-hit != 'true'
+        with:
+          path: .mhera-deps
+          key: ${{ steps.deps.outputs.cache-primary-key }}
 
       - name: Upload 5-Target JAR Artifacts
         uses: actions/upload-artifact@v4
