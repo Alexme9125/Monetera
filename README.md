@@ -95,15 +95,15 @@
 | JDK 25 | OpenJDK 25 | 构建 NeoForge 26.1.2 与 26.2 |
 | Python 3 | 3.10+ | 生成多版本资源与执行发行 JAR 静态审计 |
 
-构建可选联动桥接代码前，请先构建机电纪元 4.1.0 并将下列五个 JAR 放入本仓 `.mhera-deps/` 目录（运行时机电纪元仍为可选依赖）。
+构建可选联动桥接代码前，请先构建机电纪元 4.2.0 并将下列五个 JAR 放入本仓 `.mhera-deps/` 目录（运行时机电纪元仍为可选依赖）。
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-4.1.0.jar
-├── mhera-forge-1.20.1-4.1.0.jar
-├── mhera-neoforge-1.21.1-4.1.0.jar
-├── mhera-neoforge-26.1.2-4.1.0.jar
-└── mhera-neoforge-26.2-4.1.0.jar
+├── mhera-forge-1.19.2-4.2.0.jar
+├── mhera-forge-1.20.1-4.2.0.jar
+├── mhera-neoforge-1.21.1-4.2.0.jar
+├── mhera-neoforge-26.1.2-4.2.0.jar
+└── mhera-neoforge-26.2-4.2.0.jar
 ```
 
 ### 构建与校验命令

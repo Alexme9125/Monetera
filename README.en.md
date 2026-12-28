@@ -93,15 +93,15 @@ This repository builds all five targets from a single Gradle 9.2.1 + ModDevGradl
 | JDK 25 | OpenJDK 25 | NeoForge `26.1.2` and `26.2` |
 | Python 3 | 3.10+ | Cross-version resource generation and release JAR audits |
 
-Build Machinera 4.1.0 first and place the five JARs below in `.mhera-deps/` for optional bridge compilation (Machinera remains optional at runtime).
+Build Machinera 4.2.0 first and place the five JARs below in `.mhera-deps/` for optional bridge compilation (Machinera remains optional at runtime).
 
 ```text
 .mhera-deps/
-├── mhera-forge-1.19.2-4.1.0.jar
-├── mhera-forge-1.20.1-4.1.0.jar
-├── mhera-neoforge-1.21.1-4.1.0.jar
-├── mhera-neoforge-26.1.2-4.1.0.jar
-└── mhera-neoforge-26.2-4.1.0.jar
+├── mhera-forge-1.19.2-4.2.0.jar
+├── mhera-forge-1.20.1-4.2.0.jar
+├── mhera-neoforge-1.21.1-4.2.0.jar
+├── mhera-neoforge-26.1.2-4.2.0.jar
+└── mhera-neoforge-26.2-4.2.0.jar
 ```
 
 ### Build and verification commands
