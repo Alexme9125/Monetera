@@ -2,6 +2,7 @@ package com.monetera.mnera.forge.block;
 
 import com.monetera.mnera.api.commerce.FuelRegistry;
 import com.monetera.mnera.core.MintRecipe;
+import com.monetera.mnera.village.MintPress;
 import com.monetera.mnera.core.MintRecipeRegistry;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.forge.MneraForgeRegistries;
@@ -150,26 +151,11 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
     public void serverTick(ServerLevel level) {
         ItemStack in0 = items.get(SLOT_INPUT_0);
         ItemStack in1 = items.get(SLOT_INPUT_1);
-        String in0Id = MneraIds.itemId(in0);
-        String in1Id = MneraIds.itemId(in1);
-
-        MintRecipeRegistry registry = MneraRuntimeData.mintRecipes();
-        Optional<MintRecipeRegistry.MatchResult> matchOpt = registry.findMatch(
-                in0Id,
-                in0.getCount(),
-                in1Id,
-                in1.getCount(),
-                MneraIds.ITEM_TAG_MATCHER,
-                ModList.get()::isLoaded,
-                true
-        );
+        Optional<MintRecipeRegistry.MatchResult> matchOpt = MintPress.match(in0, in1, true);
 
         boolean blocked = false;
         if (matchOpt.isEmpty()) {
-            blocked = registry.requiresIndustrialMint(
-                    in0Id, in0.getCount(), in1Id, in1.getCount(), MneraIds.ITEM_TAG_MATCHER, ModList.get()::isLoaded
-            ) || isIndustrialOnlyIngredient(registry, in0, in0Id)
-                    || isIndustrialOnlyIngredient(registry, in1, in1Id);
+            blocked = MintPress.accepts(in0, false) || MintPress.accepts(in1, false);
         }
         if (this.blockedByIndustrialTier != blocked) {
             this.blockedByIndustrialTier = blocked;
@@ -188,7 +174,7 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
 
         MintRecipeRegistry.MatchResult match = matchOpt.get();
         MintRecipe recipe = match.recipe();
-        ItemStack outputSample = resolveOutputStack(recipe);
+        ItemStack outputSample = MintPress.output(in0, in1, match);
         if (outputSample.isEmpty() || !canAcceptOutput(outputSample)) {
             updateActiveState(level, false);
             return;
@@ -238,30 +224,12 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
             } else {
                 existingOut.grow(outputSample.getCount());
             }
-            // Inject newly minted currency face value into Global Money Supply (with CurrencyMintEvent hooks)
-            MoneteraForgeSavedData data = MoneteraForgeSavedData.get(level);
-            data.economy().recordMinting(
-                    recipe,
-                    MneraIds.itemId(outputSample),
-                    outputSample.getCount(),
-                    recipe.totalFaceValue(),
-                    true,
-                    null,
-                    level.getGameTime()
-            );
-            data.setDirty();
+
         }
         setChanged();
         updateActiveState(level, true);
     }
 
-    private static boolean isIndustrialOnlyIngredient(MintRecipeRegistry registry, ItemStack stack, String itemId) {
-        if (stack.isEmpty() || itemId.isEmpty()) {
-            return false;
-        }
-        return !registry.isValidPrimitiveInputItem(itemId, MneraIds.ITEM_TAG_MATCHER, ModList.get()::isLoaded)
-                && registry.isValidInputItem(itemId, MneraIds.ITEM_TAG_MATCHER, ModList.get()::isLoaded);
-    }
 
     private void tryConsumeFuelItem() {
         ItemStack fuelStack = items.get(SLOT_FUEL);
@@ -285,17 +253,6 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
         setChanged();
     }
 
-    private ItemStack resolveOutputStack(MintRecipe recipe) {
-        String id = recipe.outputItemId(mod -> ModList.get() != null && ModList.get().isLoaded(mod));
-        Item item = MneraIds.getItem(id);
-        if (item == null) {
-            item = MneraIds.getItem(recipe.outputTender().primaryItemId());
-        }
-        if (item == null && recipe.outputDenomination() != null) {
-            item = MneraIds.getItem(recipe.outputDenomination().mneraItemId());
-        }
-        return item == null ? ItemStack.EMPTY : new ItemStack(item, recipe.outputCount());
-    }
 
     private boolean canAcceptOutput(ItemStack produced) {
         ItemStack existing = items.get(SLOT_OUTPUT);
@@ -371,9 +328,7 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
     @Override
     public boolean canPlaceItemThroughFace(int slot, ItemStack stack, @Nullable Direction dir) {
         if (slot == SLOT_INPUT_0 || slot == SLOT_INPUT_1) {
-            return MneraRuntimeData.mintRecipes().isValidPrimitiveInputItem(
-                    MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER, ModList.get()::isLoaded
-            );
+            return MintPress.accepts(stack, true);
         }
         if (slot == SLOT_FUEL) {
             return isBurnableFuel(stack);
@@ -394,7 +349,7 @@ public class PrimitiveMintMachineBlockEntity extends BlockEntity implements Worl
         if (slot == SLOT_FUEL) {
             return isBurnableFuel(stack);
         }
-        return true;
+        return (slot == SLOT_INPUT_0 || slot == SLOT_INPUT_1) && MintPress.accepts(stack, true);
     }
 
     @Override

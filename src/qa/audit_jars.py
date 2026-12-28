@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static production JAR auditor for all 5 Monetera (mnera) 4.0.0 targets.
+"""Static production JAR auditor for all 5 Monetera (mnera) 4.x targets.
 
 Enforces:
   - Zero Mixin JSON / zero refmap / zero MixinConfigs / zero [[mixins]] / zero /mixin/ classes
@@ -537,6 +537,32 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
                 for tok in legacy_ns_tokens:
                     if tok in text:
                         issues.append(f"[{name}] Legacy namespace token {tok} found in {e}")
+
+        # A valid JSON book can still send a player to a deleted anchor or a free-mint recipe.
+        for lang in ("zh_cn", "en_us"):
+            prefix = f"assets/mnera/era_wiki/entries/{lang}/"
+            pages = {}
+            for entry in entries:
+                if not entry.startswith(prefix) or not entry.endswith(".json"):
+                    continue
+                try:
+                    pages[entry[len(prefix):-5]] = json.loads(zf.read(entry))
+                except ValueError:
+                    continue  # Already reported in the JSON audit above.
+            for item in ("bank_blank", "mint_case"):
+                if f"mnera:{item}" not in pages.get(item, {}).get("item_bindings", []):
+                    issues.append(f"[{name}] No bound {lang} article for {item}")
+            sections = {page: {part["id"] for part in data.get("sections", [])} for page, data in pages.items()}
+            for section in ("shops", "tavern", "depot", "service"):
+                if section not in sections.get("cooperation_hub", set()):
+                    issues.append(f"[{name}] Missing {lang} hub section {section}")
+            for page, data in pages.items():
+                source = json.dumps(data, ensure_ascii=False)
+                for target, anchor in re.findall(r"§<link;mnera:([a-z0-9_]+)#([a-z0-9_]+);", source):
+                    if anchor not in sections.get(target, set()):
+                        issues.append(f"[{name}] Broken {lang} link {page} -> {target}#{anchor}")
+                if page.startswith("coin_") and '"machine_recipe"' in source:
+                    issues.append(f"[{name}] Obsolete {lang} mint output on {page}")
 
         # 14. Bytecode audit:
         #   a) ZERO legacy package prefixes anywhere in the JAR

@@ -203,6 +203,8 @@ public final class VillageFinance {
                 lastGrant = grant;
                 recordIncome(tax);
             }
+            v.district().supply.close(v, ledger, gameTime);
+            v.district().nextWeek(v, ledger, gameTime);
             closeWeek();
             return true;
         } finally {

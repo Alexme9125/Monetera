@@ -182,6 +182,9 @@ public final class MneraRegistries {
 
     // --- Coins (9) ---
 
+    public static final DeferredItem<Item> BANK_BLANK = MneraNative.registerItem(ITEMS, "bank_blank", Item::new, () -> new Item.Properties().stacksTo(1));
+    public static final DeferredItem<Item> MINT_CASE = MneraNative.registerItem(ITEMS, "mint_case", Item::new, () -> new Item.Properties().stacksTo(1));
+
     public static final DeferredItem<CoinItem> COIN_1 = registerCoin(CurrencyDenomination.X1);
     public static final DeferredItem<CoinItem> COIN_5 = registerCoin(CurrencyDenomination.X5);
     public static final DeferredItem<CoinItem> COIN_10 = registerCoin(CurrencyDenomination.X10);

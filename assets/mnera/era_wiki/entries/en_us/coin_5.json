@@ -3,7 +3,7 @@
   "category": "currency",
   "order": 20,
   "title": "Universal Currency (5x)",
-  "summary": "5 UC denomination minted from an Iron Ingot in either Minting Machine, or from Copper plus Tin Ingots in an Industrial Minting Machine.",
+  "summary": "Withdraw these 5 UC coins from a bank account or use them to pay for village orders.",
   "icon": "mnera:coin_5",
   "tags": [
     "mnera",
@@ -19,103 +19,24 @@
   "sections": [
     {
       "id": "overview",
-      "title": "Face value and minting recipes",
+      "title": "Value and exchange",
       "blocks": [
         {
-          "type": "paragraph",
-          "text": "§<item;mnera:coin_5> is worth 5 UC per coin (320 UC per stack of 64) and is the standard iron-tier early currency, craftable in both the §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> and the §<link;mnera:mint_machine#overview;Industrial Minting Machine>."
-        },
-        {
-          "type": "table",
-          "headers": [
-            "Parameter",
-            "Value"
-          ],
-          "rows": [
-            [
-              "Single-coin face value",
-              "5 UC"
-            ],
-            [
-              "Full-stack value (64 coins)",
-              "320 UC"
-            ],
-            [
-              "Primitive Minting Machine",
-              "Supported (1.5x base time, solid fuel)"
-            ],
-            [
-              "Banking and village settlement",
-              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
-            ],
-            [
-              "Published item tags",
-              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
-            ]
+          "type": "bullets",
+          "items": [
+            "A stack of 64 is worth 320 UC. Deposit it at the §<link;mnera:atm_machine#overview;Industrial ATM> to withdraw another denomination or pay in cash at the §<link;mnera:cooperation_hub#overview;Village Cooperation Hub>."
           ]
-        },
-        {
-          "type": "table",
-          "headers": [
-            "Minting machine",
-            "Metal / gem inputs",
-            "Output per cycle",
-            "Energy and duration"
-          ],
-          "rows": [
-            [
-              "Primitive Minting Machine",
-              "1x Iron Ingot (#ingots/iron)",
-              "1 coin (5 UC)",
-              "Solid fuel, 120 ticks (6.0s)"
-            ],
-            [
-              "Industrial Minting Machine",
-              "1x Iron Ingot (#ingots/iron)",
-              "1 coin (5 UC)",
-              "1,600 FE (20 FE/t), 80 ticks (4.0s)"
-            ],
-            [
-              "Industrial Minting Machine",
-              "1x Copper Ingot + 1x Tin Ingot (#ingots/tin)",
-              "2 coins (10 UC)",
-              "2,000 FE, 80 ticks (4.0s)"
-            ]
-          ]
-        },
-        {
-          "type": "machine_recipe",
-          "machine": "mnera:mint_machine",
-          "machine_name": "Industrial Minting Machine (Iron Ingot)",
-          "inputs": [
-            {
-              "item": "minecraft:iron_ingot",
-              "count": 1
-            }
-          ],
-          "outputs": [
-            {
-              "item": "mnera:coin_5",
-              "count": 1
-            }
-          ],
-          "energy_per_tick": 5,
-          "duration_ticks": 80,
-          "fluid_input": "",
-          "fluid_output": "",
-          "progress_style": "compress"
         }
       ]
     },
     {
       "id": "circulation",
-      "title": "ATM exchange and CPI supply rules",
+      "title": "Circulation and minting",
       "blocks": [
         {
           "type": "bullets",
           "items": [
-            "When a mod providing #ingots/tin (such as Machinera) is present, combining 1 Copper Ingot and 1 Tin Ingot in an Industrial Minting Machine yields 2x 5 UC coins (10 UC total) without bronze dust mixing.",
-            "Can be deposited 1:1 into Personal or Company accounts at any §<link;mnera:atm_machine#overview;Industrial ATM> or withdrawn directly via the Withdraw 5x button."
+            "Existing coins remain valid. Mints take a §<link;mnera:bank_blank#overview;bank mint blank>. The bank checks the §<link;mnera:mint_case#overview;sealed mint case> before paying the contractor’s account."
           ]
         }
       ]

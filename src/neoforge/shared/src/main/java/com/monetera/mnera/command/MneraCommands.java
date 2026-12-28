@@ -529,7 +529,7 @@ public final class MneraCommands {
         MneraDataLoader.reloadExternalConfigsOnly();
         src.sendSuccess(() -> Component.literal(
                 "[Monetera] Reloaded config/mnera/*.json while preserving datapack layers ("
-                        + MneraDataLoader.mintRecipes().allRecipes().size() + " mint recipes, "
+                        + MneraDataLoader.mintRecipes().allRecipes().size() + " legacy mint valuation entries (bank blanks only), "
                         + MneraDataLoader.goodsCatalog().allGoods().size() + " catalog goods, "
                         + LegalTenderRegistry.global().allTenders().size() + " legal tenders, "
                         + MneraDataLoader.levelTable().maxLevel() + " levels, "

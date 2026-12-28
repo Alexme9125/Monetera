@@ -130,6 +130,7 @@ public final class MneraQaHarness {
     private final String profile = System.getProperty("mnera.qa.profile", "standalone");
     private final String phase = System.getProperty("mnera.qa.phase", "write");
     private final MneraQaChecks checks = new MneraQaChecks();
+    private final CommerceTrial commerce = new CommerceTrial(checks);
     private final MneraClientLiveServer clientLiveServer = new MneraClientLiveServer();
 
     private int ticks = 0;
@@ -289,6 +290,10 @@ public final class MneraQaHarness {
         ServerLevel level = server.overworld();
         ticks++;
         try {
+            if ("commission".equals(phase)) {
+                if (commerce.step(level,bellPos,primMintPos,ticks)) complete(server,null);
+                return;
+            }
             if (ticks > 5_000) {
                 throw new AssertionError("Mnera QA tick budget exceeded at profile=" + profile + " phase=" + phase + " stage=" + stage);
             }

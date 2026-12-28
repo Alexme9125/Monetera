@@ -9,6 +9,10 @@ import com.monetera.mnera.core.BankAccountManager;
 import com.monetera.mnera.core.CurrencyDenomination;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.block.AtmMachineBlockEntity;
+import com.monetera.mnera.forge.block.PrimitiveMintMachineBlockEntity;
+import com.monetera.mnera.village.MarketDesk;
+import com.monetera.mnera.village.MintOrders;
+import com.monetera.mnera.village.MintPress;
 import com.monetera.mnera.forge.data.MneraRuntimeData;
 import com.monetera.mnera.forge.util.MneraIds;
 import com.monetera.mnera.forge.world.MoneteraForgeSavedData;
@@ -53,6 +57,11 @@ public final class ForgeGoodsCheck {
         FakePlayer player = FakePlayerFactory.get(level, new GameProfile(owner, "MneraTradeQA"));
         var data = MoneteraForgeSavedData.get(server);
         data.bank().getOrCreatePersonal(owner, "MneraTradeQA");
+        checkBankCommission(data,player,level);
+        if (java.nio.file.Files.isRegularFile(java.nio.file.Path.of("mnera-commerce-test"))) {
+            checkStores(data,player,level);
+            return;
+        }
         data.bank().creditAccount(BankAccountManager.AccountRef.personal(owner), 100L,
                 BankAccountManager.TransactionType.SYSTEM_ADJUST, level.getGameTime(), "QA", "Trade fixture");
         VillageRecord village = new VillageRecord(UUID.randomUUID(), "minecraft:overworld", "Trade QA",
@@ -68,6 +77,133 @@ public final class ForgeGoodsCheck {
             data.removeVillage(village.getVillageId());
             data.syncMacroAccountTotals();
         }
+    }
+
+    private static void checkBankCommission(MoneteraForgeSavedData data, FakePlayer player,
+                                            net.minecraft.server.level.ServerLevel level) {
+        var v = new VillageRecord(UUID.randomUUID(),"minecraft:overworld","Bank QA",
+                new BlockPos3i(8,64,8),BiomeStyle.PLAINS);
+        var pos = new BlockPos(9,64,8);
+        level.setBlockAndUpdate(pos,MneraForgeRegistries.PRIMITIVE_MINT_MACHINE_BLOCK.get().defaultBlockState());
+        var mint = (PrimitiveMintMachineBlockEntity)level.getBlockEntity(pos);
+        check("bank.reject_free_copper",!mint.canPlaceItem(0,new ItemStack(Items.COPPER_INGOT)),"copper");
+        mint.setItem(0,new ItemStack(Items.COPPER_INGOT));
+        mint.setItem(PrimitiveMintMachineBlockEntity.SLOT_FUEL,new ItemStack(Items.COAL));
+        mint.setItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT,MneraIds.createStack("mnera:coin_1",1,null,null));
+        for (int i=0;i<200;i++) mint.serverTick(level);
+        check("bank.old_machine_inventory",mint.getItem(0).is(Items.COPPER_INGOT)
+                && mint.getItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT).getCount()==1
+                && !mint.canPlaceItemThroughFace(0,new ItemStack(Items.COPPER_INGOT),net.minecraft.core.Direction.UP),
+                "stored copper and old coin preserved without output");
+        mint.removeItem(0,1);
+        mint.removeItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT,1);
+        for (int i=0;i<100;i++) mint.serverTick(level);
+        check("bank.empty_machine",mint.getItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT).isEmpty(),
+                "empty press remains idle");
+        var viewer = com.monetera.mnera.forge.compat.JeiSoftBridge.getActiveMintingRecipes();
+        check("bank.viewer",viewer.size()==2 && viewer.stream().allMatch(recipe ->
+                recipe.ingredients().get(0).spec().equals(MintOrders.BLANK)
+                && MintOrders.CASE.equals(recipe.outputItemId(mod -> true))),"only bank blanks and sealed cases");
+        player.getInventory().clearContent();
+        player.setShiftKeyDown(true);
+        check("bank.first_order", MarketDesk.mayor(player,v,data.bank(),data.ledger(),
+                level.getGameTime(),data::setDirty),"first order");
+        player.setShiftKeyDown(false);
+        var blank = player.getInventory().removeItem(0,1);
+        check("bank.valid_blank",mint.canPlaceItem(0,blank),blank.toString());
+        var stamp = MintPress.stamp(blank);
+        mint.setItem(0,blank);
+        mint.setItem(PrimitiveMintMachineBlockEntity.SLOT_FUEL,new ItemStack(Items.COAL));
+        for (int i=0;i<180;i++) mint.serverTick(level);
+        var result = mint.removeItem(PrimitiveMintMachineBlockEntity.SLOT_OUTPUT,1);
+        check("bank.real_case",MintOrders.CASE.equals(MneraIds.itemId(result))
+                && stamp.equals(MintPress.stamp(result)),result.toString());
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,result);
+        check("bank.first_redeem", MarketDesk.mayor(player,v,data.bank(),data.ledger(),
+                level.getGameTime(),data::setDirty),"sealed case");
+        check("bank.credit_only",MintOrders.cost(data.bank(),player.getUUID(),100)==0
+                && data.bank().getActiveBalance(player.getUUID())==0,"first signing covered");
+        MintOrders.signed(data.bank(),player.getUUID());
+        check("bank.not_repeatable",MintOrders.cost(data.bank(),player.getUUID(),100)==100,"consumed");
+        level.setBlockAndUpdate(pos,net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        LogUtils.getLogger().info("MNERA_COMMISSION_CHECKS_OK");
+    }
+
+    private static void checkStores(MoneteraForgeSavedData data, FakePlayer player, net.minecraft.server.level.ServerLevel level) {
+        var town = new VillageRecord(UUID.randomUUID(),"minecraft:overworld","Harbor",
+                new BlockPos3i(5,64,5),BiomeStyle.PLAINS);
+        town.establishPartnership(player.getUUID(),null,500);
+        town.setHubDeployed(true);
+        town.setPopulation(4);
+        data.putVillage(town);
+        data.syncMacroAccountTotals();
+        var entries = new ArrayList<Map<String,Object>>();
+        var kinds = com.monetera.mnera.village.TradeDistrict.BLUEPRINTS;
+        for (int i=0; i<kinds.size(); i++) {
+            var type = kinds.get(i);
+            BlockPos pos = new BlockPos(7+i,64,5);
+            var block = net.minecraft.world.level.block.Block.byItem(MneraIds.createStack(type.station,1,null,null).getItem());
+            level.setBlockAndUpdate(pos,block.defaultBlockState());
+            entries.add(Map.of("id",type.name(),"kind",type.name(),"x",7+i,"y",64,"z",5,"ready",true));
+        }
+        town.loadExtensionsFromJson(com.monetera.mnera.core.JsonLite.toJson(
+                Map.of("mnera:shops",Map.of("shops",entries,"sold",Map.of(),"extra",Map.of()))));
+        var ground = new com.monetera.mnera.forge.world.ServerTerrainProbe(level,data.placedBlocks());
+        for (int i=0;i<kinds.size();i++) {
+            var type=kinds.get(i);
+            BlockPos pos = new BlockPos(7+i,64,5);
+            player.setPos(pos.getX()+.5,64.0,pos.getZ()+1.5);
+            var desk = MarketDesk.find(pos,MneraIds.blockId(level.getBlockState(pos).getBlock()),
+                    "minecraft:overworld",data.allVillages());
+            check("stores."+type,desk!=null,"physical counter");
+            var menu = new com.monetera.mnera.village.BeaconMenu(MneraForgeRegistries.BEACON_MENU.get(),
+                    4,level,pos,level.getBlockState(pos).getBlock()).merchant(desk);
+            player.containerMenu=menu;
+            java.util.function.Function<String,Map<String,Object>> run = token -> com.monetera.mnera.core.JsonLite.parseObject(
+                    desk.run(player, level,data.allVillages(),v->player.getUUID().equals(v.getOwnerPlayerUuid()),
+                            ground,data.bank(),data.ledger(),data.economy(),token,data::setDirty));
+            class Counter {
+                Map<String,Object> current=run.apply("open");
+                void press(String label) {
+                    String token = com.monetera.mnera.core.JsonLite.asArray(current.get("lines")).stream()
+                            .map(com.monetera.mnera.core.JsonLite::asObject)
+                            .filter(row -> label.equals(row.get("text"))).map(row -> row.get("action").toString())
+                            .findFirst().orElseThrow(() -> new AssertionError(label+" "+current));
+                    current = run.apply(token);
+                }
+                void sell(String item, int grade, int damage) {
+                    var stack = MneraIds.createStack(item,1,null,null);
+                    check("stores.present."+item,!stack.isEmpty(),"registry item");
+                    if (damage!=0) stack.setDamageValue(damage);
+                    player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,stack);
+                    long before = data.bank().getActiveBalance(player.getUUID());
+                    press("sell");
+                    long paid = data.bank().getActiveBalance(player.getUUID())-before;
+                    check("stores.price."+item,paid==grade && stack.isEmpty()==(grade>0),"expected="+grade+" actual="+paid+" "+current);
+                }
+            }
+            var counter = new Counter();
+            switch(type) {
+                case ELECTRONICS -> {
+                    counter.press("regular");
+                    counter.sell("chera:mobile_phone",72,0);
+                }
+                case TAVERN -> {
+                    counter.sell("cvera:bottle/wine/aromatic_beer/young",12,0);
+                    counter.sell("cvera:bottle/wine/aromatic_beer/aged",20,0);
+                    counter.sell("cvera:bottle/wine/aromatic_beer/reserve",32,0);
+                }
+                case TOOLS -> {
+                    counter.press("regular");
+                    counter.sell("minecraft:stone_pickaxe",0,5);
+                    counter.sell("minecraft:stone_pickaxe",4,0);
+                }
+                case RESTAURANT -> counter.sell("minecraft:bread",3,0);
+                default -> {}
+            }
+        }
+        check("stores.receipts",data.bank().getActiveBalance(player.getUUID())==143,"143 UC");
+        LogUtils.getLogger().info("MNERA_STORE_CHECKS_OK");
     }
 
     private static void checkCash(MoneteraForgeSavedData data, FakePlayer player, net.minecraft.server.level.ServerLevel level) {

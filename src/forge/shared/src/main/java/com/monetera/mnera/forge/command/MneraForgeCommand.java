@@ -209,7 +209,7 @@ public final class MneraForgeCommand {
         int activeEvents = econ.macroEventRegistry().activeEventsAt(src.getServer().overworld().getGameTime()).size();
         ForgeCompat.sendSuccess(src, Component.literal(String.format(
                 Locale.ROOT,
-                "[MNERA] Machinera=%s Transitera=%s Season=%s | CPI=%.2f (%s) M=%d Q=%.0f Events=%d | Villages=%d (%d partnered, %d bonus, %d aid) | Recipes=%d Goods=%d Workplaces=%d",
+                "[MNERA] Machinera=%s Transitera=%s Season=%s | CPI=%.2f (%s) M=%d Q=%.0f Events=%d | Villages=%d (%d partnered, %d bonus, %d aid) | LegacyMintValuations=%d Goods=%d Workplaces=%d",
                 MheraBridge.isLoaded(),
                 TreraSoftBridge.isLoaded(),
                 season.name(),
@@ -315,7 +315,7 @@ public final class MneraForgeCommand {
         MneraRuntimeData.reloadExternalConfigOnly();
         ForgeCompat.sendSuccess(src, Component.literal(String.format(
                 Locale.ROOT,
-                "[MNERA] Reloaded config/mnera/*.json (%d mint recipes, %d goods, %d workplaces).",
+                "[MNERA] Reloaded config/mnera/*.json (%d legacy mint valuation entries (bank blanks only), %d goods, %d workplaces).",
                 MneraRuntimeData.mintRecipes().allRecipes().size(),
                 MneraRuntimeData.goodsCatalog().allGoods().size(),
                 MneraRuntimeData.workplaceCatalog().getAvailableWorkplaces(MneraIds::blockExists).size()

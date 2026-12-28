@@ -198,9 +198,17 @@ public final class VillageIndustry {
         Random random = new Random(villageId.getMostSignificantBits() ^ villageId.getLeastSignificantBits()
                 ^ (now / DAY) * 0x9e3779b97f4a7c15L);
         Product product = choose(GOODS.get(trait(factory)), level, random, stackLimit);
+        if (factory && village.district().improved(TradeDistrict.Kind.FACTORY)) {
+            String target = TradeDistrict.PRODUCTS.get(village.district().product);
+            if (!target.isEmpty() && stackLimit.applyAsInt(target) > 0)
+                product = GOODS.get("manufacturing").staples().stream()
+                        .filter(p -> target.equals(p.item())).findFirst().orElse(product);
+        }
         if (factory && product == null) product = choose(VANILLA_FACTORY, level, random, stackLimit);
         if (product == null) return "unavailable";
         long quantity = (long) count * product.perWorker();
+        int bonus = village.district().supply.bonus((int)Math.min(Integer.MAX_VALUE, quantity), factory);
+        quantity += bonus;
         int limit = stackLimit.applyAsInt(product.item());
         if (quantity > Integer.MAX_VALUE || !village.getStorage().canFitInOutbound(
                 product.item(), (int) quantity, PayrollDelivery.marker(villageId), limit)) return "full";
@@ -208,6 +216,7 @@ public final class VillageIndustry {
         try {
             String payment = pay.apply(count * wage(factory));
             if (!"ok".equals(payment)) return payment;
+            village.district().supply.consume(bonus, factory);
             village.finance().payroll(product.item(), count * wage(factory));
             batch = new Batch(factory, count, now, product.item(), (int) quantity, 0);
             return "working";

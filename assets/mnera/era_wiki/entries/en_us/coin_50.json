@@ -3,7 +3,7 @@
   "category": "currency",
   "order": 50,
   "title": "Universal Currency (50x)",
-  "summary": "50 UC bimetallic denomination minted by pairing a Gold Ingot with an Iron, Steel, Silver, or Refined Iron Ingot.",
+  "summary": "Withdraw these 50 UC coins from a bank account or use them to pay for village orders.",
   "icon": "mnera:coin_50",
   "tags": [
     "mnera",
@@ -19,113 +19,24 @@
   "sections": [
     {
       "id": "overview",
-      "title": "Face value and minting recipes",
+      "title": "Value and exchange",
       "blocks": [
         {
-          "type": "paragraph",
-          "text": "§<item;mnera:coin_50> is worth 50 UC per coin (3,200 UC per stack of 64). Pairing 1 Gold Ingot with a secondary metal ingot yields 50 UC in one cycle, compared to 25 UC if 1 Gold Ingot (20 UC) and 1 Iron Ingot (5 UC) were minted separately."
-        },
-        {
-          "type": "table",
-          "headers": [
-            "Parameter",
-            "Value"
-          ],
-          "rows": [
-            [
-              "Single-coin face value",
-              "50 UC"
-            ],
-            [
-              "Full-stack value (64 coins)",
-              "3,200 UC"
-            ],
-            [
-              "Primitive Minting Machine",
-              "Supported (1.5x base time, solid fuel)"
-            ],
-            [
-              "Banking and village settlement",
-              "Zero-fee deposit, withdrawal, and exchange at Industrial ATMs; accepted at Cooperation Hubs"
-            ],
-            [
-              "Published item tags",
-              "#mnera:coins and #c:coins (#forge:coins on Forge 1.19.2)"
-            ]
+          "type": "bullets",
+          "items": [
+            "A stack of 64 is worth 3,200 UC. Deposit it at the §<link;mnera:atm_machine#overview;Industrial ATM> to withdraw another denomination or pay in cash at the §<link;mnera:cooperation_hub#overview;Village Cooperation Hub>."
           ]
-        },
-        {
-          "type": "table",
-          "headers": [
-            "Minting machine",
-            "Metal / gem inputs",
-            "Output per cycle",
-            "Energy and duration"
-          ],
-          "rows": [
-            [
-              "Primitive Minting Machine",
-              "1x Gold Ingot + 1x Iron Ingot",
-              "1 coin (50 UC)",
-              "Solid fuel, 180 ticks (9.0s)"
-            ],
-            [
-              "Industrial Minting Machine",
-              "1x Gold Ingot + 1x Iron Ingot",
-              "1 coin (50 UC)",
-              "4,800 FE (40 FE/t), 120 ticks (6.0s)"
-            ],
-            [
-              "Industrial Minting Machine",
-              "1x Gold Ingot + 1x Steel (#ingots/steel) or 1x Silver (#ingots/silver)",
-              "1 coin (50 UC)",
-              "4,800 FE (40 FE/t), 120 ticks (6.0s)"
-            ],
-            [
-              "Industrial Minting Machine (Machinera)",
-              "1x Gold Ingot + 1x Refined Iron Ingot (mhera:refined_iron_ingot)",
-              "1 coin (50 UC)",
-              "4,800 FE (40 FE/t), 120 ticks (6.0s)"
-            ]
-          ]
-        },
-        {
-          "type": "machine_recipe",
-          "machine": "mnera:mint_machine",
-          "machine_name": "Industrial Minting Machine (Gold + Iron)",
-          "inputs": [
-            {
-              "item": "minecraft:gold_ingot",
-              "count": 1
-            },
-            {
-              "item": "minecraft:iron_ingot",
-              "count": 1
-            }
-          ],
-          "outputs": [
-            {
-              "item": "mnera:coin_50",
-              "count": 1
-            }
-          ],
-          "energy_per_tick": 10,
-          "duration_ticks": 120,
-          "fluid_input": "",
-          "fluid_output": "",
-          "progress_style": "compress"
         }
       ]
     },
     {
       "id": "circulation",
-      "title": "ATM exchange and CPI supply rules",
+      "title": "Circulation and minting",
       "blocks": [
         {
           "type": "bullets",
           "items": [
-            "Both input slots are order-independent, so placing the Gold Ingot in either input slot produces the same result.",
-            "The Gold + Iron recipe works in the §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine>, while Steel, Silver, and Refined Iron variants require an §<link;mnera:mint_machine#overview;Industrial Minting Machine>. All 50x coins can be deposited or exchanged at zero fee at an §<link;mnera:atm_machine#overview;Industrial ATM>."
+            "Existing coins remain valid. Mints take a §<link;mnera:bank_blank#overview;bank mint blank>. The bank checks the §<link;mnera:mint_case#overview;sealed mint case> before paying the contractor’s account."
           ]
         }
       ]

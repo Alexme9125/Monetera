@@ -1,0 +1,47 @@
+{
+  "id": "bank_blank",
+  "category": "currency",
+  "order": 105,
+  "title": "银行委托币坯",
+  "summary": "凭银行登记的编号压制。首单免备料，后续委托在合作枢纽领取。",
+  "icon": "mnera:bank_blank",
+  "tags": [
+    "mnera",
+    "bank_blank",
+    "mint",
+    "银行委托币坯"
+  ],
+  "item_bindings": [
+    "mnera:bank_blank"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "首次签约",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "潜行右击尚未签约的村长。银行提供首批币坯，无需金属或启动资金。铸好后，主手拿着待验币箱右击村长，抵扣第一次签约的资金要求。原木、铁锭和食物仍需备齐。",
+            "将§<link;mnera:bank_blank#overview;银行委托币坯>放入原始或工业铸币机的任一输入槽。漏斗能取出§<link;mnera:mint_case#overview;待验币箱>，取出时不会发行货币。",
+            "遗失首单币坯或币箱时，手持纸潜行右击村长补发。以后的委托在枢纽补发。补发后旧编号作废，每份委托只结算一次。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commission",
+      "title": "后续代铸",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "签约后潜行右击§<link;mnera:cooperation_hub#overview;村庄合作枢纽>，选择银行代铸委托。常规委托交 1 金锭和 1 铁锭，验收后个人到账 39 UC，村库增加 11 UC。",
+            "村庄升级或首次竣工一种新规格的商业建筑可触发发展委托。备齐 4 金锭和 4 铁锭后接单，用工业铸币机压制。验收后个人到账 164 UC，村库增加 36 UC。两种委托共用每周发行额度。",
+            "手持币箱回签发委托的村庄，在枢纽的银行委托页提交。同一人一次只能接一单。"
+          ]
+        }
+      ]
+    }
+  ]
+}

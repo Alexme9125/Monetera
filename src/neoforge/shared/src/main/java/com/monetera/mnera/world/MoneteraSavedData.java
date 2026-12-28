@@ -577,6 +577,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         empTag.putString("profs_json", JsonLite.toJson(new LinkedHashMap<>(es.activeProfessionCounts())));
         empTag.putLong("scan_tick", es.lastScanTick());
         t.put("employment", empTag);
+        v.saveDistrict();
         if (!v.getExtensions().isEmpty()) {
             putLargeString(t, "extensions_json", v.extensionsToJson());
         }

@@ -5,6 +5,7 @@ import com.monetera.mnera.api.commerce.HubUpgradeRegistry;
 import com.monetera.mnera.block.MintMachineBlock;
 import com.monetera.mnera.compat.MheraSoftBridge;
 import com.monetera.mnera.core.MintRecipe;
+import com.monetera.mnera.village.MintPress;
 import com.monetera.mnera.core.MintRecipeRegistry;
 import com.monetera.mnera.core.FeInput;
 import com.monetera.mnera.core.TriModePowerMath;
@@ -260,14 +261,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
         pendingMintFePerTick = 0;
         ItemStack in0 = items.get(SLOT_INPUT_0);
         ItemStack in1 = items.get(SLOT_INPUT_1);
-        Optional<MintRecipeRegistry.MatchResult> matchOpt = MneraDataLoader.mintRecipes().findMatch(
-                MneraNative.itemId(in0),
-                in0.getCount(),
-                MneraNative.itemId(in1),
-                in1.getCount(),
-                MneraNative::itemIdHasTag,
-                ModList.get()::isLoaded
-        );
+        Optional<MintRecipeRegistry.MatchResult> matchOpt = MintPress.match(in0, in1, false);
 
         if (matchOpt.isEmpty()) {
             if (progressTicks != 0 || !activeRecipeId.isEmpty()) {
@@ -280,8 +274,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
 
         MintRecipeRegistry.MatchResult match = matchOpt.get();
         MintRecipe recipe = match.recipe();
-        String outputId = recipe.outputItemId(MneraNative::isModLoaded);
-        ItemStack expectedOut = MneraNative.stack(outputId, recipe.outputCount());
+        ItemStack expectedOut = MintPress.output(in0, in1, match);
         if (expectedOut.isEmpty() || !canAcceptOutput(expectedOut)) {
             return false;
         }
@@ -329,7 +322,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
                 existingOut.grow(expectedOut.getCount());
             }
             // Inject newly minted currency face value into global MacroEconomyEngine (firing CurrencyMintEvent)!
-            MneraWorldManager.recordCoinsMinted(level, recipe, outputId, expectedOut.getCount(), false, null);
+
             setChanged();
         }
         return true;
@@ -397,11 +390,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
                         16,
                         stack -> {
                             if (!MheraSoftBridge.matchesUpgradeFilter(upgrades, false, stack)
-                                    || !MneraDataLoader.mintRecipes().isValidInputItem(
-                                            MneraNative.itemId(stack),
-                                            MneraNative::itemIdHasTag,
-                                            ModList.get()::isLoaded
-                                    )) {
+                                    || !MintPress.accepts(stack, false)) {
                                 return 0;
                             }
                             return freeInputCapacity(stack);
@@ -538,9 +527,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
     @Override
     public boolean canPlaceItemThroughFace(int slot, ItemStack stack, Direction dir) {
         if (slot == SLOT_INPUT_0 || slot == SLOT_INPUT_1) {
-            return MneraDataLoader.mintRecipes().isValidInputItem(
-                    MneraNative.itemId(stack), MneraNative::itemIdHasTag, ModList.get()::isLoaded
-            );
+            return MintPress.accepts(stack, false);
         }
         if (slot == SLOT_FUEL) {
             return isAcceptedBattery(stack);
@@ -634,7 +621,7 @@ public final class MintMachineBlockEntity extends MneraBlockEntityBase
         if (slot == SLOT_FUEL) {
             return isAcceptedBattery(stack);
         }
-        return true;
+        return (slot == SLOT_INPUT_0 || slot == SLOT_INPUT_1) && MintPress.accepts(stack, false);
     }
 
     // --- MenuProvider ---

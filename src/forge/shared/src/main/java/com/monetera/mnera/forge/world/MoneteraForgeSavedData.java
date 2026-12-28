@@ -580,6 +580,7 @@ public final class MoneteraForgeSavedData extends SavedData {
         esTag.put("Profs", profCounts);
         t.put("EmpStats", esTag);
 
+        v.saveDistrict();
         if (!v.getExtensions().isEmpty()) {
             putLargeString(t, "ExtJson", v.extensionsToJson());
         }

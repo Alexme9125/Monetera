@@ -2,6 +2,7 @@ package com.monetera.mnera.forge.block;
 
 import com.monetera.mnera.api.commerce.HubUpgradeRegistry;
 import com.monetera.mnera.core.MintRecipe;
+import com.monetera.mnera.village.MintPress;
 import com.monetera.mnera.core.MintRecipeRegistry;
 import com.monetera.mnera.core.FeInput;
 import com.monetera.mnera.core.TriModePowerMath;
@@ -238,14 +239,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         lastTickMinted = false;
         ItemStack in0 = items.get(SLOT_INPUT_0);
         ItemStack in1 = items.get(SLOT_INPUT_1);
-        Optional<MintRecipeRegistry.MatchResult> matchOpt = MneraRuntimeData.mintRecipes().findMatch(
-                MneraIds.itemId(in0),
-                in0.getCount(),
-                MneraIds.itemId(in1),
-                in1.getCount(),
-                MneraIds.ITEM_TAG_MATCHER,
-                ModList.get()::isLoaded
-        );
+        Optional<MintRecipeRegistry.MatchResult> matchOpt = MintPress.match(in0, in1, false);
         if (matchOpt.isEmpty()) {
             if (progressTicks != 0 || !activeRecipeId.isEmpty()) {
                 progressTicks = 0;
@@ -257,7 +251,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
 
         MintRecipeRegistry.MatchResult match = matchOpt.get();
         MintRecipe recipe = match.recipe();
-        ItemStack outputSample = resolveOutputStack(recipe);
+        ItemStack outputSample = MintPress.output(in0, in1, match);
         if (outputSample.isEmpty() || !canAcceptOutput(outputSample)) {
             return 0;
         }
@@ -301,34 +295,12 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
             } else {
                 existingOut.grow(outputSample.getCount());
             }
-            // Inject newly minted currency face value into Global Money Supply (with CurrencyMintEvent hooks)
-            MoneteraForgeSavedData data = MoneteraForgeSavedData.get(level);
-            data.economy().recordMinting(
-                    recipe,
-                    MneraIds.itemId(outputSample),
-                    outputSample.getCount(),
-                    recipe.totalFaceValue(),
-                    false,
-                    null,
-                    level.getGameTime()
-            );
-            data.setDirty();
+
         }
         setChanged();
         return fePerTick;
     }
 
-    private ItemStack resolveOutputStack(MintRecipe recipe) {
-        String id = recipe.outputItemId(mod -> ModList.get() != null && ModList.get().isLoaded(mod));
-        Item item = MneraIds.getItem(id);
-        if (item == null) {
-            item = MneraIds.getItem(recipe.outputTender().primaryItemId());
-        }
-        if (item == null && recipe.outputDenomination() != null) {
-            item = MneraIds.getItem(recipe.outputDenomination().mneraItemId());
-        }
-        return item == null ? ItemStack.EMPTY : new ItemStack(item, recipe.outputCount());
-    }
 
     private boolean canAcceptOutput(ItemStack produced) {
         ItemStack existing = items.get(SLOT_OUTPUT);
@@ -383,9 +355,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
                 pullFaces,
                 excluded,
                 16,
-                s -> MneraRuntimeData.mintRecipes().isValidInputItem(
-                        MneraIds.itemId(s), MneraIds.ITEM_TAG_MATCHER, ModList.get()::isLoaded
-                ) && MheraBridge.matchesPullingFilter(upgs, s),
+                s -> MintPress.accepts(s, false) && MheraBridge.matchesPullingFilter(upgs, s),
                 be -> be != this,
                 this::freeInputCapacity,
                 this::insertIntoMintInputs
@@ -588,9 +558,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
     @Override
     public boolean canPlaceItemThroughFace(int slot, ItemStack stack, @Nullable Direction dir) {
         if (slot == SLOT_INPUT_0 || slot == SLOT_INPUT_1) {
-            return MneraRuntimeData.mintRecipes().isValidInputItem(
-                    MneraIds.itemId(stack), MneraIds.ITEM_TAG_MATCHER, ModList.get()::isLoaded
-            );
+            return MintPress.accepts(stack, false);
         }
         if (slot == SLOT_BATTERY) {
             return isValidBatteryItem(stack);
@@ -627,7 +595,7 @@ public class MintMachineBlockEntity extends BlockEntity implements WorldlyContai
         if (slot == SLOT_BATTERY) {
             return isValidBatteryItem(stack);
         }
-        return true;
+        return (slot == SLOT_INPUT_0 || slot == SLOT_INPUT_1) && MintPress.accepts(stack, false);
     }
 
     @Override

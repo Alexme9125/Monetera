@@ -4,6 +4,7 @@ import com.monetera.mnera.MneraRegistries;
 import com.monetera.mnera.block.PrimitiveMintMachineBlock;
 import com.monetera.mnera.compat.MheraSoftBridge;
 import com.monetera.mnera.core.MintRecipe;
+import com.monetera.mnera.village.MintPress;
 import com.monetera.mnera.core.MintRecipeRegistry;
 import com.monetera.mnera.core.TriModePowerMath;
 import com.monetera.mnera.menu.PrimitiveMintMachineMenu;
@@ -155,28 +156,10 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
 
         ItemStack in0 = items.get(SLOT_INPUT_0);
         ItemStack in1 = items.get(SLOT_INPUT_1);
-        String in0Id = MneraNative.itemId(in0);
-        String in1Id = MneraNative.itemId(in1);
-
-        Optional<MintRecipeRegistry.MatchResult> matchOpt = MneraDataLoader.mintRecipes().findMatch(
-                in0Id,
-                in0.getCount(),
-                in1Id,
-                in1.getCount(),
-                MneraNative::itemIdHasTag,
-                ModList.get()::isLoaded,
-                true
-        );
+        Optional<MintRecipeRegistry.MatchResult> matchOpt = MintPress.match(in0, in1, true);
 
         if (matchOpt.isEmpty()) {
-            boolean blocked = MneraDataLoader.mintRecipes().requiresIndustrialMint(
-                    in0Id,
-                    in0.getCount(),
-                    in1Id,
-                    in1.getCount(),
-                    MneraNative::itemIdHasTag,
-                    ModList.get()::isLoaded
-            ) || isIndustrialOnlyIngredient(in0Id) || isIndustrialOnlyIngredient(in1Id);
+            boolean blocked = MintPress.accepts(in0, false) || MintPress.accepts(in1, false);
             if (blocked != blockedByIndustrialTier) {
                 blockedByIndustrialTier = blocked;
                 dirty = true;
@@ -193,8 +176,7 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
             }
             MintRecipeRegistry.MatchResult match = matchOpt.get();
             MintRecipe recipe = match.recipe();
-            String outputId = recipe.outputItemId(MneraNative::isModLoaded);
-            ItemStack expectedOut = MneraNative.stack(outputId, recipe.outputCount());
+            ItemStack expectedOut = MintPress.output(in0, in1, match);
 
             if (!expectedOut.isEmpty() && canAcceptOutput(expectedOut)) {
                 if (!recipe.id().equals(activeRecipeId)) {
@@ -246,7 +228,7 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
                         } else {
                             existingOut.grow(expectedOut.getCount());
                         }
-                        MneraWorldManager.recordCoinsMinted(level, recipe, outputId, expectedOut.getCount(), true, null);
+
                     }
                 }
             }
@@ -263,13 +245,6 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
         }
     }
 
-    private boolean isIndustrialOnlyIngredient(String itemId) {
-        if (itemId == null || itemId.isBlank()) {
-            return false;
-        }
-        return MneraDataLoader.mintRecipes().isValidInputItem(itemId, MneraNative::itemIdHasTag, ModList.get()::isLoaded)
-                && !MneraDataLoader.mintRecipes().isValidPrimitiveInputItem(itemId, MneraNative::itemIdHasTag, ModList.get()::isLoaded);
-    }
 
     private int resolveBurnTicks(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
@@ -332,9 +307,7 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
     @Override
     public boolean canPlaceItemThroughFace(int slot, ItemStack stack, Direction dir) {
         if (slot == SLOT_INPUT_0 || slot == SLOT_INPUT_1) {
-            return MneraDataLoader.mintRecipes().isValidPrimitiveInputItem(
-                    MneraNative.itemId(stack), MneraNative::itemIdHasTag, ModList.get()::isLoaded
-            );
+            return MintPress.accepts(stack, true);
         }
         if (slot == SLOT_FUEL) {
             return resolveBurnTicks(stack) > 0;
@@ -415,7 +388,7 @@ public final class PrimitiveMintMachineBlockEntity extends MneraBlockEntityBase
         if (slot == SLOT_FUEL) {
             return resolveBurnTicks(stack) > 0;
         }
-        return true;
+        return (slot == SLOT_INPUT_0 || slot == SLOT_INPUT_1) && MintPress.accepts(stack, true);
     }
 
     // --- MenuProvider ---

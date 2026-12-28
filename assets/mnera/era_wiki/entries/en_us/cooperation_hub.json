@@ -23,7 +23,15 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "The §<item;mnera:cooperation_hub> has no crafting recipe. Any village with a Vanilla Bell (minecraft:bell) and at least 2 villagers within 48 blocks automatically elects an adult villager as [Mayor]. Right-clicking the Mayor and supplying the default startup package (100 UC in cash or bank funds, 32 Logs, 16 Iron Ingots, and 32 Basic Food) signs a formal partnership, converting the Bell into a Village Cooperation Hub and replacing individual Emerald trades with bulk Universal Currency orders."
+          "text": "A village with a bell and at least two villagers within 48 blocks elects an adult mayor. Use the mayor to review the terms. Signing converts the bell into a Village Cooperation Hub and opens bulk trading."
+        },
+        {
+          "type": "paragraph",
+          "text": "Sneak-use an unsigned mayor. The bank supplies your first blank at no cost. Use the sealed case on the mayor with your main hand to cover your first signing fee. You still need the logs, iron and food."
+        },
+        {
+          "type": "paragraph",
+          "text": "After signing, sneak-use the §<link;mnera:cooperation_hub#overview;Village Cooperation Hub> to request a bank commission. A routine order takes one gold ingot and one iron ingot. On acceptance the bank credits you 39 UC and the village 11 UC."
         },
         {
           "type": "table",
@@ -34,7 +42,7 @@
           "rows": [
             [
               "Default partnership cost",
-              "100 UC (credited to village treasury) + 32 Logs + 16 Iron Ingots + 32 Basic Food"
+              "100 UC or a first-job credit, plus 32 logs, 16 iron ingots and 32 basic foods."
             ],
             [
               "Paginated warehouse zones",
@@ -185,6 +193,64 @@
             "Each pair lists small and large orders. New residents need beds and room under the population cap. Factories and offices offer jobs to unemployed adults.",
             "Black concrete covers an existing road, stone bricks widen the verge and lamps stand beside the road. Sandstone requires a confirmed desert village street.",
             "Unsuitable ground or blocked entrances trigger a new survey before construction. Work in progress pauses until obstructions clear."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shops",
+      "title": "Store plans and regular orders",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Sneak-use the hub. Choose the business, size and building style, read the bill of materials and supply everything from your inventory. The village finds a site and builds the shop. Check the building list for its counter coordinates. Sneak-use that counter.",
+            "Build small stores at level 1 and large ones at level 3. Use the cartography table in the electronics store. It buys Chemiera phones for 72 UC, laptops for 144 UC and graphics cards for 180 UC. Small stores carry one regular line, large ones three. Both take special orders.",
+            "Stores share local demand. The village sets money aside when you sign. Deliver all or part of an order from your main hand. The bank pays your personal account for what arrives. Open quantities and reserves carry over. Weekly renewal only fills the shortfall. Stop renewal and cancel an order before dispatch to release its funds.",
+            "Use the grindstone in a tool shop to sign regular contracts and take special orders. An intact stone, iron or diamond pickaxe fetches 4, 30 or 150 UC respectively. Damaged tools are refused.",
+            "Use the smoker in a restaurant with bread, baked potatoes, steak or another meal in your main hand. Restaurants take basic or fine foods the village catalog permits for purchase. Spot sales pay half the base price."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tavern",
+      "title": "Tavern prices",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Sneak-use the tavern barrel with a bottle. Check the quote and sell one or a batch. The tavern only draws on unreserved village funds. Honey fetches 4 UC per bottle.",
+            "Cultivera wine is priced by the grade of the bottled drink. Standard, premium and reserve bottles fetch 12, 20 and 32 UC respectively. Flavor and barrel wood do not determine grade. Small taverns take up to 4 bottles per batch and large taverns up to 16."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "depot",
+      "title": "Deliveries",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Build a small distribution center at level 5 or a large one at level 7. Connect it to stores with dirt paths, stone bricks or black concrete. End the road within nine blocks of each counter. Keep the route loaded when dispatching.",
+            "Sneak-use the smithing table with goods or bottles. Payment follows arrival. Orders in transit cannot be cancelled. Supply diesel or a charged item to speed things up. A power cabinet increases capacity.",
+            "The signer can authorize a freight barrel at the distribution center. Place a new empty barrel against the smithing table within 60 seconds. Feed it with a Transitera station ejector or a hopper. Existing containers are never linked.",
+            "Only funded orders are collected. Payment goes to the contractor on arrival. Spot goods, damaged tools and excess items remain in the barrel. A replacement barrel requires a new authorization even in the same place."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "service",
+      "title": "Utilities and building equipment",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Place a Chemiera service station next to the hub. Sneak-use the hub to select a plan. Internal power and water boost local output. Public contracts pay 1 UC per 200,000 FE or 10,000 mB of water actually received.",
+            "Meeting at least 90% of both water and electricity demand earns a 25% premium under a stable contract. Missed targets still earn the base rate. Only running hub ticks count towards demand.",
+            "Install a laptop in a finished office to inspect demand or a workshop controller in a factory to select its production focus. The workplaces operate without these upgrades."
           ]
         }
       ]

@@ -19,6 +19,13 @@ public final class BeaconMenu extends AbstractContainerMenu {
     private final Level level;
     private final Block block;
     UUID selected;
+    public MarketDesk market;
+
+    /** Captured server context is inaccessible to client-supplied coordinates. */
+    public BeaconMenu merchant(MarketDesk desk) {
+        market = desk;
+        return this;
+    }
     private final RelocationService relocation = new RelocationService();
 
     /** The quote never outlives this physical menu. */

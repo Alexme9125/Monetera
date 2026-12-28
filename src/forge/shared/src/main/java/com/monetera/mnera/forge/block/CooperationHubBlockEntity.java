@@ -240,7 +240,22 @@ public class CooperationHubBlockEntity extends BlockEntity implements WorldlyCon
         }
     }
 
+    public long[] offerMunicipalService(long fe, int waterMb, long gameTick) {
+        if (!(level instanceof ServerLevel server) || villageId == null || isRemoved()
+                || server.getGameTime() != gameTick) return new long[2];
+        var data = MoneteraForgeSavedData.get(server);
+        var village = data.getVillage(villageId).orElse(null);
+        if (village == null || !village.district().supply.enabled()) return new long[2];
+        var center = village.getHubPos();
+        if (center.x() != worldPosition.getX() || center.y() != worldPosition.getY()
+                || center.z() != worldPosition.getZ()) return new long[2];
+        long[] accepted = village.district().supply.offer(village, gameTick, fe, waterMb);
+        data.setDirty();
+        return accepted;
+    }
+
     public void serverTick(ServerLevel level) {
+        offerMunicipalService(0, 0, level.getGameTime());
         flushLiveSlotCache();
         resolveVillageId();
 

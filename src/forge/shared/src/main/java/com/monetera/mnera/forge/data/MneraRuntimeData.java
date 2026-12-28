@@ -299,7 +299,7 @@ public final class MneraRuntimeData {
             syncedClientActiveEvents = Collections.unmodifiableList(clientEvents);
             hasClientSync = true;
             LOGGER.debug(
-                    "Applied S2C Monetera catalog sync: {} goods, {} mint recipes, {} tenders, {} active events",
+                    "Applied S2C Monetera catalog sync: {} goods, {} legacy mint valuation entries (bank blanks only), {} tenders, {} active events",
                     clientGoods.allGoods().size(),
                     clientRecipes.allRecipes().size(),
                     clientTenders.allTenders().size(),
@@ -609,7 +609,7 @@ public final class MneraRuntimeData {
             lastDatapackPayload = payload;
             rebuildAllLayers(payload, true);
             LOGGER.info(
-                    "Monetera data reloaded: {} mint recipes, {} trade goods ({} tag rules), {} categories, "
+                    "Monetera data reloaded: {} legacy mint valuation entries (bank blanks only), {} trade goods ({} tag rules), {} categories, "
                             + "{} legal tenders, {} village levels, {} workplaces, {} market event templates.",
                     mintRecipes.allRecipes().size(),
                     goodsCatalog.allGoods().size(),

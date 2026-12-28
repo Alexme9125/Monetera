@@ -147,6 +147,9 @@ public final class MneraForgeRegistries {
                     "relocation_beacon",
                     () -> new MneraBlockItem(MOVE_BEACON.get(), tabProps(), "gui.mnera.move.hint"));
 
+    public static final RegistryObject<Item> BANK_BLANK = ITEMS.register("bank_blank", () -> new Item(tabProps().stacksTo(1)));
+    public static final RegistryObject<Item> MINT_CASE = ITEMS.register("mint_case", () -> new Item(tabProps().stacksTo(1)));
+
     public static final RegistryObject<Item> COIN_1 = registerCoin(CurrencyDenomination.X1);
     public static final RegistryObject<Item> COIN_5 = registerCoin(CurrencyDenomination.X5);
     public static final RegistryObject<Item> COIN_10 = registerCoin(CurrencyDenomination.X10);

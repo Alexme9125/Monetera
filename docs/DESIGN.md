@@ -19,8 +19,8 @@
 ### 1.1 Blocks (4)
 | Registry ID | English | 中文 | Notes |
 |---|---|---|---|
-| `mnera:primitive_mint_machine` | Primitive Minting Machine | 原始铸币机 | Horizontal facing + `active` boolean property. 100% Vanilla recipe (zero industrial ingredients). Burnable fuel only (coal/charcoal/coal_block/blaze_rod/planks, NO FE power, NO upgrade/terminal slots, 1.5× slower). Mints **Vanilla low-to-mid denominations (`1x–100x`) only**. |
-| `mnera:mint_machine` | Industrial Minting Machine | 工业铸币机 | Horizontal facing + `active` boolean property. **Pure Electric** (FE input and a battery discharge slot, no solid fuel). 4 Machinera upgrade slots + terminal charging slot. Mints **all denominations (`1x–1000x`) & all Vanilla/Machinera/modded alloys** at full speed (1.0×, overclockable). Conditional recipe: Machinera industrial materials when `mhera` is loaded; high-tier Vanilla redstone/diamond upgrade recipe when `mhera` is absent. |
+| `mnera:primitive_mint_machine` | Primitive Minting Machine | 原始铸币机 | Horizontal facing + `active` boolean property. 100% Vanilla recipe (zero industrial ingredients). Burnable fuel only (coal/charcoal/coal_block/blaze_rod/planks, NO FE power, NO upgrade/terminal slots, 1.5× slower). Presses introductory and routine bank blanks. |
+| `mnera:mint_machine` | Industrial Minting Machine | 工业铸币机 | Horizontal facing + `active` boolean property. **Pure Electric** (FE input and a battery discharge slot, no solid fuel). 4 Machinera upgrade slots + terminal charging slot. Presses all bank blanks, including development commissions. Conditional recipe: Machinera industrial materials when `mhera` is loaded; high-tier Vanilla redstone/diamond upgrade recipe when `mhera` is absent. |
 | `mnera:atm_machine` | Industrial ATM | 工业ATM机 | Horizontal facing. Bank deposit/withdraw, denomination exchange, personal/guild account management, player transfers, terminal charging slot (FE/coal fallback). Pure Vanilla recipe. |
 | `mnera:cooperation_hub` | Village Cooperation Hub | 村庄合作枢纽 | Replaces village Bell upon Mayor negotiation. Blast-proof (`resistance = 3600000`, `strength = -1` / protected break), 1000-slot SavedData-backed 2-zone warehouse (500 Inbound + 500 Outbound), village `MEETING` POI compatible. |
 
@@ -83,52 +83,27 @@
   - Shaped (`["ICI", "PFP", "SSS"]`): `I = minecraft:iron_ingot`, `C = minecraft:copper_ingot`, `P = minecraft:piston`, `F = minecraft:furnace`, `S = minecraft:stone_bricks` (works unconditionally with or without Machinera!).
 - **Power Source**: Pure burnable fuel only (standard furnace fuel: Coal = 1600 ticks, Charcoal = 1600 ticks, Coal Block = 16000 ticks, Blaze Rod = 2400 ticks, Planks/Logs/Sticks). **Does NOT connect to Machinera FE grids**, has **NO upgrade slots** and **NO terminal charging slot**.
 - **Inventory Slots (4)**:
-  - `0, 1`: 2 Metal Input Slots
-  - `2`: Output Coin Slot
+  - `0, 1`: 2 Bank Blank Slots
+  - `2`: Sealed Case Output Slot
   - `3`: Burnable Fuel Slot
-- **Allowed Recipes (`primitiveAllowed = true`)**:
-  - **Strictly Vanilla low-to-mid denominations (`1x–100x`) only** (Copper `1x`, Iron `5x`, 2×Iron `10x`, Gold `20x`, Gold+Iron `50x`, 2×Gold+Emerald `100x`).
-  - **Blocks** high denominations (`200x`, `500x`, `1000x` such as Diamond/Netherite/Iridium) AND all modded/Machinera metals & alloys (Tin, Bronze, Silver, Steel, Mixed Metal, Advanced Alloy, Iridium) — GUI displays a clear warning directing the player to upgrade to the electric Industrial Minting Machine!
-  - Minting duration is `1.5×` the Industrial Minting Machine base time.
+- Both input slots accept numbered bank blanks. Process an introductory or routine blank in 180 ticks with furnace fuel. Take the sealed case from the output and return it to the issuing bank.
 
 #### B. Industrial Minting Machine (`mnera:mint_machine`)
 - **Conditional Crafting Recipes**:
   - **When `mhera` IS installed** (`mod_loaded("mhera")`): Requires Machinera industrial components — `["PEP", "CMC", "PBP"]` where `P = mhera:iron_plate`, `E = mhera:electric_motor`, `C = mhera:circuit`, `M = mnera:primitive_mint_machine`, `B = mhera:machine`!
   - **When `mhera` is NOT installed** (`not(mod_loaded("mhera"))`): High-tier Vanilla/Redstone precision upgrade recipe — `["IDI", "RMR", "GBG"]` where `I = minecraft:iron_block`, `D = minecraft:diamond`, `R = minecraft:redstone_block`, `M = mnera:primitive_mint_machine`, `G = minecraft:gold_ingot`, `B = minecraft:piston` (ideal for FE tech modpacks like Create/Mekanism/Thermal).
 - **Inventory Slots (9)**:
-  - `0, 1`: 2 Metal/Alloy Input Slots (allows single-metal or dual-metal/alloy minting!)
-  - `2`: Output Coin Slot
+  - `0, 1`: 2 Bank Blank Slots
+  - `2`: Sealed Case Output Slot
   - `3`: Electric Battery Discharge Slot (accepts Machinera rechargeable/single-use batteries & FE energy items — **NO solid coal/fuel burning!**)
   - `4`: Terminal Charging Slot (charges `mnera:comm_terminal` from the machine's FE energy buffer)
   - `5..8`: 4 Upgrade Slots (when Machinera installed, accepts `mhera:overclocker_upgrade`, `mhera:transformer_upgrade`, `mhera:energy_storage_upgrade`, `mhera:ejector_upgrade`, `mhera:advanced_ejector_upgrade`, `mhera:pulling_upgrade`, `mhera:advanced_pulling_upgrade`)
 - The Industrial Minting Machine accepts up to 128 FE/t across all sides. It stores 64,000 FE. Each of up to four I/O upgrades multiplies the input limit by four.
   - **Battery Discharge (Slot 3)**: Discharges Machinera batteries (when Machinera loaded) or FE energy-storing items (always).
-- **Allowed Recipes**: **ALL** denominations (`1x–1000x`), ALL Vanilla + Machinera + modded common-tag metals and alloys! Full `1.0×` base speed (overclockable with `mhera:overclocker_upgrade`).
-- **Minting Recipes (Data-Driven + Common Tag Support `c:ingots/*` & `forge:ingots/*`)**:
-  Base minting energy: `1,600 FE` (base 80 ticks @ 20 FE/t; scales with denomination & overclockers).
-  Every minted coin injects its face value into the global **Money Supply (`totalMintedCurrency`)** in `MacroEconomyEngine`!
-
-  | Output Denomination | Output Count | Inputs (Tag or Item ID) | Energy (FE) | Time (ticks) | Availability |
-  |---|---:|---|---:|---:|---|
-  | `1x` (`mhera:coin` / `mnera:coin_1`) | 2 | 1× Copper Ingot (`#ingots/copper`) | 1,200 | 60 | Always |
-  | `1x` | 2 | 1× Tin Ingot (`#ingots/tin`) | 1,200 | 60 | Machinera / Modded |
-  | `5x` (`mnera:coin_5`) | 1 | 1× Iron Ingot (`#ingots/iron`) | 1,600 | 80 | Always |
-  | `5x` | 2 | 1× Copper + 1× Tin (`#ingots/copper` + `#ingots/tin`) | 2,000 | 80 | Machinera / Modded |
-  | `10x` (`mnera:coin_10`) | 1 | 1× Bronze Ingot (`#ingots/bronze`) OR 2× Iron Ingot | 2,400 | 100 | Always / Machinera |
-  | `20x` (`mnera:coin_20`) | 1 | 1× Silver Ingot (`#ingots/silver`) OR 1× Gold Ingot (`#ingots/gold`) | 3,200 | 100 | Always / Machinera |
-  | `20x` | 1 | 1× Steel / Refined Iron Ingot (`#ingots/steel` / `mhera:refined_iron_ingot`) | 3,200 | 100 | Machinera / Modded |
-  | `50x` (`mnera:coin_50`) | 1 | 1× Gold Ingot + 1× Iron Ingot | 4,800 | 120 | Always |
-  | `50x` | 1 | 1× Gold Ingot + 1× Steel/Silver Ingot | 4,800 | 120 | Machinera / Modded |
-  | `100x` (`mnera:coin_100`) | 1 | 2× Gold Ingot + 1× Emerald/Diamond (`minecraft:emerald`) | 7,200 | 140 | Always |
-  | `100x` | 1 | 1× Mixed Metal Ingot / Advanced Alloy (`mhera:alloy` / `mhera:mixed_metal_ingot`) + 1× Gold Ingot | 7,200 | 140 | Machinera |
-  | `200x` (`mnera:coin_200`) | 1 | 1× Diamond + 2× Gold Ingot | 10,000 | 160 | Always |
-  | `200x` | 1 | 2× Advanced Alloy (`mhera:alloy`) + 1× Diamond | 10,000 | 160 | Machinera |
-  | `500x` (`mnera:coin_500`) | 1 | 1× Netherite Scrap + 2× Gold Ingot | 16,000 | 200 | Always |
-  | `500x` | 2 | 1× Netherite Ingot | 16,000 | 200 | Always (yields 2× `500x` = 1000!) |
-  | `1000x` (`mnera:coin_1000`) | 1 | 1× Netherite Ingot + 1× Diamond | 24,000 | 240 | Always |
-  | `1000x` | 1 | 1× Iridium (`mhera:iridium` / `mhera:iridium_ore`) + 1× Advanced Alloy (`mhera:alloy`) | 24,000 | 240 | Machinera |
-
-  *(Note: all recipes are defined in `data/mnera/mint_recipes/*.json` and overridable via datapack, `config/mnera/mint_recipes.json`, or `MneraRegistryApi`!)*
+- The electric press takes 120 ticks and 4,800 FE per introductory or routine commission. A development order takes 480 ticks and 19,200 FE. Upgrades affect processing time and power use.
+- The bank supplies the first blank free of charge. The sealed case covers one signing fee. A replacement invalidates the previous serial even if a hopper has already removed its output.
+- Subsequent jobs at a signed hub draw on one weekly issue allowance. A routine commission costs one gold ingot and one iron ingot, paying 39 UC to the contractor and 11 UC to the village. A development order uses four of each, paying 164 UC and 36 UC respectively. Only acceptance by the issuing bank releases funds. Existing coins keep their value.
+- Legacy mint recipe data remains available to catalog and valuation integrations. Machine input, recipe viewers and automation use the bank commission list.
 
 ---
 
@@ -172,10 +147,10 @@
 
 ### 5.2 Initial Negotiation Conditions
 - Default negotiation package (configurable in `config/mnera/general.json`):
-  - **Currency**: `100` UC (cash in inventory/negotiation slot OR bank balance if player has ATM account)
+  - **Signing fee** of 100 UC from cash or a bank account, or a first-job credit. Sneak-use a mayor for a blank. Return the sealed case to that mayor before signing.
   - **Basic Supplies**: `32×` Any Logs (`#minecraft:logs`), `16×` Iron Ingots (`#ingots/iron`), `32×` Basic Food (Bread / Baked Potato / Cooked Meat / Carrot)
 - Upon successful negotiation:
-  1. Consumes the currency & supplies; credits initial `100 UC` into the village's own `villageBalance`.
+  1. Collects supplies and applies the credit or payment. The initial village working-capital rule still applies.
   2. Replaces the village Bell block with `mnera:cooperation_hub` (keeping it registered as village center / `MEETING` POI).
   3. Marks the village as **Partnered (`partnered = true`)** bound to the player (or their active Guild/Company account).
   4. All villagers within the village radius have vanilla emerald trading disabled (`PlayerInteractEvent.EntityInteract` cancels vanilla trade GUI and shows localized cooperation notice).
@@ -427,8 +402,8 @@ Output is delivered in whole units as time passes. A paid shift survives stop re
 3. **Serene Seasons (`sereneseasons`) & Ecliptic Seasons (`eclipticseasons`)**: Pure reflection soft adapters under `SeasonBridge`.
 4. **Farmer's Delight (`farmersdelight`) & Kaleidoscope Cookery (`kaleidoscope_cookery`)**: Data-driven JSON goods & seasonal tables; items dynamically activated only when present in Minecraft's item registry.
 5. **The One Probe (`theoneprobe`) & Jade (`jade`)**: Shared `JadeSoftBridge` providers showing Hub village name/level/funds/active orders/CPI, **unemployment rate, low-unemployment bonus readout, active aid construction status**, Mint power/progress, ATM status, and Mayor status + unemployment rate.
-6. **JEI (`jei`)**: Soft plugin registering `mnera:minting` recipe category showing all active Minting Machine metal/alloy recipes.
-7. **Common Tags**: Mint recipes & trade goods match `#c:ingots/*` (NeoForge 1.21.1+) and `#forge:ingots/*` (Forge 1.19.2) automatically supporting Create, Mekanism, Thermal, etc.
+6. **JEI (`jei`)**: Soft plugin registering `mnera:minting` recipe category showing the bank blank and sealed case recipes.
+7. **Common Tags**: Trade goods match `#c:ingots/*` (NeoForge 1.21.1+) and `#forge:ingots/*` (Forge 1.19.2) automatically supporting Create, Mekanism, Thermal, etc.
 8. **3-Layer User/Modder Extensibility**:
    - **Layer 1 — Datapack JSON**: `data/<ns>/mnera/goods/*.json`, `data/<ns>/mnera/mint_recipes/*.json`, `data/<ns>/mnera/seasons/*.json`, `data/<ns>/mnera/levels/*.json`, and `data/<ns>/mnera/workplaces/*.json` (hot-reloaded on `/reload`!).
    - **Layer 2 — External Config Folder**: `config/mnera/general.json`, `config/mnera/custom_goods.json`, `config/mnera/custom_mint_recipes.json`, and `config/mnera/custom_workplaces.json` (auto-generated with clean examples on first launch!).
