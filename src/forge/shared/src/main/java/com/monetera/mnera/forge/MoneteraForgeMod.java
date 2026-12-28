@@ -58,7 +58,9 @@ public final class MoneteraForgeMod {
         }
 
         LOGGER.info(
-                "Monetera (Forge {}) initialized [spiExtensions={}, mhera={}, ecera={}, trera={}, seasons={}].",
+                "Monetera {} (Forge {}) initialized [spiExtensions={}, mhera={}, ecera={}, trera={}, seasons={}].",
+                ModList.get().getModContainerById(MneraIds.MOD_ID)
+                        .map(mod -> mod.getModInfo().getVersion().toString()).orElse("development"),
                 ForgeCompat.mcVersionLabel(),
                 extensionsLoaded,
                 MheraBridge.isLoaded(),

@@ -31,14 +31,12 @@ public final class JeiSoftBridge {
 
     /** Returns all active {@link MintRecipe} entries eligible for {@code mnera:primitive_mint_machine}. */
     public static List<MintRecipe> getPrimitiveMintingRecipes() {
-        Predicate<String> modLoaded = mod -> ModList.get() != null && ModList.get().isLoaded(mod);
-        return MneraRuntimeData.clientMintRecipes().getPrimitiveRecipes(modLoaded);
+        return com.monetera.mnera.village.MintOrders.recipes(true);
     }
 
     /** Returns all active {@link MintRecipe} entries for {@code mnera:mint_machine} filtered by loaded mods. */
     public static List<MintRecipe> getActiveMintingRecipes() {
-        Predicate<String> modLoaded = mod -> ModList.get() != null && ModList.get().isLoaded(mod);
-        return MneraRuntimeData.clientMintRecipes().activeRecipes(modLoaded);
+        return com.monetera.mnera.village.MintOrders.recipes(false);
     }
 
     /** Returns all live client-synchronized village trade goods including Pass-3 tag-batch rules. */

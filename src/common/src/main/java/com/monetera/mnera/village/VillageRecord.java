@@ -246,6 +246,7 @@ public final class VillageRecord {
         setBiomeStyleId(layout.style());
         occupiedZones.clear();
         reservedTreraPads.clear();
+        district.moved(planning,move,layout);
         planning.startNewSite(layout);
         for (var job : layout.jobs()) {
             addOccupiedZone(job.getBoundingBox());
@@ -284,6 +285,16 @@ public final class VillageRecord {
     private boolean chunkLoaderInstalled;
     private long nextAutoExpansionRetryTick;
     private final Map<String, Object> extensions = new LinkedHashMap<>();
+    private TradeDistrict district = new TradeDistrict();
+
+    /** The commercial manifest survives weekly replacement of the bulk market. */
+    public TradeDistrict district() { return district; }
+
+    /** Store in the same atomic village snapshot as warehouse, finance and construction. */
+    public void saveDistrict() {
+        if (district.active() || district.projects > 0 || extensions.containsKey("mnera:shops"))
+            extensions.put("mnera:shops", district.save());
+    }
     private EconomyEventBus instanceEventBus;
 
     /**
@@ -738,6 +749,7 @@ public final class VillageRecord {
         this.villageBalance -= sink;
         finance.spend(sink);
         this.level = next.level();
+        district.milestone("upgrade_" + this.level);
         int targetRadius = Math.max(MIN_CONFIGURABLE_RADIUS, next.expansionRadiusMax());
         if (this.maxExpansionRadius == previousDefaultMax || this.maxExpansionRadius < targetRadius) {
             this.maxExpansionRadius = Math.max(this.minExpansionRadius, targetRadius);
@@ -2147,7 +2159,10 @@ public final class VillageRecord {
         int before = constructionQueue.size();
         constructionQueue.stream()
                 .filter(ConstructionJob::isCompleted)
-                .forEach(planning::completed);
+                .forEach(job -> {
+                    planning.completed(job);
+                    district.complete(job);
+                });
         constructionQueue.removeIf(ConstructionJob::isCompleted);
         return before - constructionQueue.size();
     }
@@ -2284,6 +2299,7 @@ public final class VillageRecord {
             return;
         }
         setExtensions(JsonLite.parseObject(json));
+        district = TradeDistrict.load(JsonLite.asObject(extensions.get("mnera:shops")));
     }
 
     private static Object deepCopyJsonValue(Object value) {

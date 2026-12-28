@@ -57,6 +57,9 @@ import com.monetera.mnera.platform.MneraNbt;
 import com.monetera.mnera.progress.CommerceProgress;
 import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
+import com.monetera.mnera.village.MintOrders;
+import com.monetera.mnera.village.MarketDesk;
+import com.monetera.mnera.village.DepotInlet;
 import com.monetera.mnera.village.BasketSettlement;
 import com.monetera.mnera.village.BeaconMenu;
 import com.monetera.mnera.village.BlockPos3i;
@@ -224,6 +227,7 @@ public final class MneraWorldManager {
                 }
                 if (event.getPlacedBlock().is(MneraRegistries.BEACON.get()))
                     readBeacon(player,serverLevel,event.getPos(),null,"open");
+                if (DepotInlet.placed(serverLevel,dimensionId,player,event.getPos(),data.allVillages(),data.bank())) data.setDirty();
                 String placedId = MneraNative.blockId(event.getPlacedBlock());
                 if (data.industrialTiers().recordItemMilestone(
                         player.getUUID(), placedId, MneraNative::isModLoaded, MneraNative::itemIdHasTag)) {
@@ -310,6 +314,19 @@ public final class MneraWorldManager {
         BlockPos pos = event.getPos();
         if (!level.hasChunkAt(pos)) return;
         Block block = level.getBlockState(pos).getBlock();
+        if (player.isShiftKeyDown() && !player.isSpectator()) {
+            var data = getData(level);
+            MarketDesk desk = MarketDesk.find(pos, MneraNative.blockId(block), MneraNative.dimensionId(level), data.allVillages());
+            if (desk != null) {
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.SUCCESS);
+                var provider = new SimpleMenuProvider(
+                        (id, inv, user) -> new BeaconMenu(MneraRegistries.BEACON_MENU.get(), id, level, pos, block).merchant(desk),
+                        Component.translatable("gui.mnera.shop.title"));
+                player.openMenu(provider, buf -> buf.writeBlockPos(pos));
+                return;
+            }
+        }
         boolean moving = block == MneraRegistries.MOVE_BEACON.get();
         if (!moving && block != MneraRegistries.BEACON.get()) return;
         event.setCanceled(true);
@@ -333,6 +350,10 @@ public final class MneraWorldManager {
     private static String readBeacon(
             ServerPlayer player, ServerLevel level, BlockPos pos, BeaconMenu menu, String cmd) {
         var data = getData(level);
+        if (menu != null && menu.market != null) {
+            return menu.market.run(player, level, data.allVillages(), v -> canManageVillage(player, data, v),
+                    new LevelTerrainProbe(level, data), data.bank(), data.ledgerService(), data.economy(), cmd, data::setDirty);
+        }
         if (menu != null && level.getBlockState(pos).is(MneraRegistries.MOVE_BEACON.get())) {
             String dim = MneraNative.dimensionId(level);
             var world =
@@ -834,12 +855,14 @@ public final class MneraWorldManager {
             syncMacroAccountTotals(data);
         }
         if (market.advanceDemandCycleIfDue(dayTime, marketWeek, gameTime).isPresent()) {
+            MintOrders.close(data.bank(), data.economy());
             data.setDirty();
         }
         boolean runAutoFulfill = (gameTime % cfg.autoFulfillIntervalTicks()) == 0L;
         boolean runAidTick = (gameTime % 20L) == 0L;
 
         for (VillageRecord v : data.allVillages()) {
+            if (v.district().arrivals(v, data.ledgerService(), data.economy(), gameTime)) data.setDirty();
             if (v.inTransit()) continue;
             if (!v.isPartnered()) {
                 continue;
@@ -853,6 +876,11 @@ public final class MneraWorldManager {
             // 3a. Auto-fulfill Buy Orders & Expansion Desire from Inbound 0..499
             if (runAutoFulfill) {
                 processAutoFulfill(overworld, data, v, gameTime);
+                if (v.district().hasInlet()) {
+                    var districtLevel = resolveDimensionLevel(overworld.getServer(),v.getDimensionId(),null);
+                    if (districtLevel != null && DepotInlet.dispatch(districtLevel,v,
+                            new LevelTerrainProbe(districtLevel,data),data.ledgerService(),data.economy(),data.bank())) data.setDirty();
+                }
             }
 
             // 3b. Fixed weekly calendar dayTime demand order refresh (never early-reset on all-orders-completed)
@@ -864,7 +892,7 @@ public final class MneraWorldManager {
                     if (neverInitialized) {
                         v.anchorStipendIfUnset(dayTime);
                     } else if (v.finance().settleWeek(v, dayTime, refreshTicks,
-                            cfg.weeklyMunicipalStipendRatio(), data.ledgerService(), data.economy(), gameTime)) {
+                            cfg.weeklyMunicipalStipendRatio(), data.ledgerService(), data.economy(), gameTime, MneraNative::itemExists)) {
                         data.setDirty();
                     }
                     refreshVillageOrders(overworld, data, v, dayTime);
@@ -1478,6 +1506,7 @@ public final class MneraWorldManager {
             UUID villageId = village.getVillageId();
             UUID mayorUuid = target.getUUID();
             BlockPos hubPos = new BlockPos(village.getHubPos().x(), village.getHubPos().y(), village.getHubPos().z());
+            if (MarketDesk.mayor(player, village, data.bank(), data.ledgerService(), serverLevel.getGameTime(), data::setDirty)) return;
             startMayorNegotiation(player, serverLevel, target);
             player.openMenu(
                     new SimpleMenuProvider(
@@ -2101,6 +2130,7 @@ public final class MneraWorldManager {
             village.setChunkLoaderInstalled(false);
             long overworldGameTime = level.getServer().overworld().getGameTime();
             village.terminatePartnership(overworldGameTime);
+            village.district().endPartnership(village,data.ledgerService(),overworldGameTime);
             syncMacroAccountTotals(data);
             data.setDirty();
             if (level.getBlockState(pos).is(MneraRegistries.COOPERATION_HUB_BLOCK.get())) {
@@ -3092,7 +3122,7 @@ public final class MneraWorldManager {
         }
 
         // 1. Deduct startup currency (prefer bank account, else physical cash in inventory with exact change)
-        long costIc = cfg.negotiationCostUc();
+        long costIc = MintOrders.cost(data.bank(), player.getUUID(), cfg.negotiationCostUc());
         boolean paidByBank = false;
         var ref = data.bank().resolveSettlementAccount(player.getUUID());
         List<ItemStack> refund = List.of();
@@ -3141,6 +3171,7 @@ public final class MneraWorldManager {
             sendMayorSync(player, level, village);
             return;
         }
+        MintOrders.signed(data.bank(), player.getUUID());
         if (costIc > 0L && !paidByBank) data.economy().recordCashPaidToVillage(costIc);
         // 2. Consume all active startup supplies from NegotiationRequirementRegistry
         for (NegotiationRequirementStatus reqStatus : check.items()) {
@@ -3553,7 +3584,7 @@ public final class MneraWorldManager {
         root.put("biome", village.getBiomeStyle().id());
         root.put("originalTrait", village.industry().originalTrait());
         root.put("population", village.getPopulation());
-        root.put("reqIc", cfg.negotiationCostUc());
+        root.put("reqIc", MintOrders.cost(data.bank(), player.getUUID(), cfg.negotiationCostUc()));
         root.put("haveIc", check.availableIc());
         root.put("icOk", check.icOk());
         root.put("reqLogs", check.reqLogs());
@@ -4116,7 +4147,7 @@ public final class MneraWorldManager {
             }
         }
         return new NegotiationCheck(
-                availIc, availIc >= cfg.negotiationCostUc(),
+                availIc, availIc >= MintOrders.cost(data.bank(), player.getUUID(), cfg.negotiationCostUc()),
                 statuses,
                 reqLogs, logsCount, logsOk,
                 reqIron, ironCount, ironOk,

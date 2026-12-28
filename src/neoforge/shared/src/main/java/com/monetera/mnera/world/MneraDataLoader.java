@@ -291,7 +291,7 @@ public final class MneraDataLoader {
         MheraSoftBridge.invalidateWorkshopRecipeCache();
 
         LOGGER.info(
-                "Loaded Monetera data: {} mint recipes, {} trade goods, {} legal tenders, {} categories, {} levels, {} available workplaces, disableMheraMetalFormerCoinRecipe={}",
+                "Loaded Monetera data: {} legacy mint valuation entries (bank blanks only), {} trade goods, {} legal tenders, {} categories, {} levels, {} available workplaces, disableMheraMetalFormerCoinRecipe={}",
                 mintRecipes.allRecipes().size(),
                 goodsCatalog.allGoods().size(),
                 LegalTenderRegistry.global().allTenders().size(),
@@ -522,7 +522,7 @@ public final class MneraDataLoader {
             syncedClientActiveEvents = Collections.unmodifiableList(clientEvents);
             hasClientSync = true;
             LOGGER.debug(
-                    "Applied S2C Monetera catalog sync: {} goods, {} mint recipes, {} tenders, {} active events",
+                    "Applied S2C Monetera catalog sync: {} goods, {} legacy mint valuation entries (bank blanks only), {} tenders, {} active events",
                     clientGoods.allGoods().size(),
                     clientRecipes.allRecipes().size(),
                     clientTenders.allTenders().size(),

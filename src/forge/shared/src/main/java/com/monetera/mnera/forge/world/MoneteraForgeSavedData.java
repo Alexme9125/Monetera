@@ -25,6 +25,7 @@ import com.monetera.mnera.village.ProjectType;
 import com.monetera.mnera.village.SlotStack;
 import com.monetera.mnera.village.SpawnMarker;
 import com.monetera.mnera.village.VillageEmploymentStats;
+import com.monetera.mnera.village.MintOrders;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.VillageTradeOrder;
 import com.monetera.mnera.village.WorkplaceArchetype;
@@ -344,6 +345,7 @@ public final class MoneteraForgeSavedData extends SavedData {
                 LOGGER.warn("Skipping corrupted Mnera village entry #{}: {}", i, e.getMessage());
             }
         }
+        if (MintOrders.restoreSigners(data.bank(),data.villages.values())) data.setDirty();
         data.syncMacroAccountTotals();
         data.macroEconomy.finishLoadingAccounts();
         return data;
@@ -580,6 +582,7 @@ public final class MoneteraForgeSavedData extends SavedData {
         esTag.put("Profs", profCounts);
         t.put("EmpStats", esTag);
 
+        v.saveDistrict();
         if (!v.getExtensions().isEmpty()) {
             putLargeString(t, "ExtJson", v.extensionsToJson());
         }

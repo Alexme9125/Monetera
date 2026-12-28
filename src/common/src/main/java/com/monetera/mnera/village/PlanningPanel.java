@@ -169,10 +169,32 @@ public final class PlanningPanel {
         mx = mouseX;
         my = mouseY;
         try {
-            render(d, area, data, beacon);
+            if (JsonLite.getBoolean(data,"merchant",false)) merchant(d,area,data);
+            else render(d, area, data, beacon);
         } finally {
             display = null;
         }
+    }
+
+    private void merchant(Display d, Box b, Map<String,Object> data) {
+        String key = "gui.mnera.shop.";
+        d.rect(b.x(),b.y(),b.w(),b.h(), DARK);
+        d.text(str(data,"town"), b.x()+4,b.y()+4,b.w()/2-5,1,AQUA);
+        d.text(d.translate(key+"cash", JsonLite.getLong(data,"money",0)), b.x()+b.w()/2,b.y()+4,b.w()/2-5,1,GOLD);
+        int y=b.y()+18;
+        var rows=JsonLite.asArray(data.get("lines"));
+        if (rows==null) return;
+        for (Object value : rows) {
+            var r=JsonLite.asObject(value);
+            var args=JsonLite.getStringList(r,"args").stream().map(s -> s.startsWith("@") ?
+                    d.translate(key+s.substring(1)) : s.startsWith("$") ? d.itemName(s.substring(1)) : s).toArray();
+            String text=d.translate(key+str(r,"text"),args), action=str(r,"action");
+            if (action.isEmpty()) d.text(text,b.x()+4,y+4,b.w()-8,1,BLUE);
+            else button(new Box(b.x()+3,y,b.w()-6,17),text,action,true,
+                    str(r,"text").equals("cancel") || str(r,"text").equals("reissue") ? RED : AQUA);
+            y+=18;
+        }
+        d.text(d.translate(key+str(data,"notice")),b.x()+4,b.bottom()-15,b.w()-8,.92F,GREEN);
     }
 
     private String reviewing = "";

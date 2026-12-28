@@ -30,6 +30,9 @@ import com.monetera.mnera.forge.util.MneraVillagerHelpers;
 import com.monetera.mnera.progress.CommerceProgress;
 import com.monetera.mnera.village.Aabb3i;
 import com.monetera.mnera.village.AidConstructionProject;
+import com.monetera.mnera.village.MintOrders;
+import com.monetera.mnera.village.MarketDesk;
+import com.monetera.mnera.village.DepotInlet;
 import com.monetera.mnera.village.BasketSettlement;
 import com.monetera.mnera.village.BeaconMenu;
 import com.monetera.mnera.village.CivicPlanner;
@@ -240,6 +243,19 @@ public final class MoneteraForgeWorldManager {
         BlockPos pos = event.getPos();
         if (!level.hasChunkAt(pos)) return;
         Block block = level.getBlockState(pos).getBlock();
+        if (player.isShiftKeyDown() && !player.isSpectator()) {
+            var data = MoneteraForgeSavedData.get(level);
+            MarketDesk desk = MarketDesk.find(pos, MneraIds.blockId(block), level.dimension().location().toString(), data.allVillages());
+            if (desk != null) {
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.SUCCESS);
+                var provider = new SimpleMenuProvider(
+                        (id, inv, user) -> new BeaconMenu(MneraForgeRegistries.BEACON_MENU.get(), id, level, pos, block).merchant(desk),
+                        Component.translatable("gui.mnera.shop.title"));
+                net.minecraftforge.network.NetworkHooks.openScreen(player, provider, buf -> buf.writeBlockPos(pos));
+                return;
+            }
+        }
         boolean moving = block == MneraForgeRegistries.MOVE_BEACON.get();
         if (!moving && block != MneraForgeRegistries.BEACON.get()) return;
         event.setCanceled(true);
@@ -268,6 +284,10 @@ public final class MoneteraForgeWorldManager {
     private static String readBeacon(
             ServerPlayer player, ServerLevel level, BlockPos pos, BeaconMenu menu, String cmd) {
         var data = MoneteraForgeSavedData.get(level);
+        if (menu != null && menu.market != null) {
+            return menu.market.run(player, level, data.allVillages(), v -> canManageVillage(player, data, v),
+                    new ServerTerrainProbe(level, data.placedBlocks()), data.bank(), data.ledger(), data.economy(), cmd, data::setDirty);
+        }
         if (menu != null && level.getBlockState(pos).is(MneraForgeRegistries.MOVE_BEACON.get())) {
             String dim = level.dimension().location().toString();
             var world =
@@ -453,6 +473,9 @@ public final class MoneteraForgeWorldManager {
             }
             if (player instanceof ServerPlayer sp && event.getPlacedBlock().is(MneraForgeRegistries.BEACON.get()))
                 readBeacon(sp,level,event.getPos(),null,"open");
+            if (player instanceof ServerPlayer owner && DepotInlet.placed(level,dim,owner,event.getPos(),data.allVillages(),data.bank())) {
+                data.setDirty();
+            }
             String blockId = MneraIds.blockId(event.getPlacedBlock().getBlock());
             boolean milestone = data.tiers().recordItemMilestone(
                     player.getUUID(), blockId, mod -> ModList.get() != null && ModList.get().isLoaded(mod),
@@ -557,6 +580,7 @@ public final class MoneteraForgeWorldManager {
                 event.setCanceled(true);
                 event.setCancellationResult(InteractionResult.SUCCESS);
                 if (!village.isPartnered()) {
+                    if (MarketDesk.mayor(player, village, data.bank(), data.ledger(), level.getGameTime(), data::setDirty)) return;
                     startMayorNegotiation(player, villager);
                     openMayorNegotiationScreen(player, village, villager.getUUID());
                 } else {
@@ -962,9 +986,11 @@ public final class MoneteraForgeWorldManager {
         int refreshTicks = Math.max(200, cfg.demandRefreshTicks());
         data.economy().refreshMarketEvents(gameTime);
         if (data.economy().advanceDemandCycleIfDue(dayTime, refreshTicks, gameTime).isPresent()) {
+            MintOrders.close(data.bank(), data.economy());
             data.setDirty();
         }
         for (VillageRecord village : data.allVillages()) {
+            if (village.district().arrivals(village, data.ledger(), data.economy(), gameTime)) data.setDirty();
             if (village.inTransit()) continue;
             if (!village.isPartnered()) {
                 continue;
@@ -975,6 +1001,8 @@ public final class MoneteraForgeWorldManager {
             // 2. Auto-Fulfill Buy Orders & Expansion Desire from Inbound 0..499
             if (gameTime % Math.max(20, cfg.autoFulfillIntervalTicks()) == 0L) {
                 runAutoFulfill(data, village, gameTime);
+                if (exactLevel != null && village.district().hasInlet() && DepotInlet.dispatch(exactLevel,village,
+                        new ServerTerrainProbe(exactLevel,data.placedBlocks()),data.ledger(),data.economy(),data.bank())) data.setDirty();
             }
 
             // 3. Fixed Weekly Calendar Demand Refresh (dayTime-based; never early-reset on all-orders-completed)
@@ -992,7 +1020,7 @@ public final class MoneteraForgeWorldManager {
                 if (neverInitialized) {
                     village.anchorStipendIfUnset(dayTime);
                 } else if (village.finance().settleWeek(village, dayTime, refreshTicks,
-                        cfg.weeklyMunicipalStipendRatio(), data.ledger(), data.economy(), gameTime)) {
+                        cfg.weeklyMunicipalStipendRatio(), data.ledger(), data.economy(), gameTime, MneraIds::itemExists)) {
                     data.setDirty();
                 }
                 refreshVillageOrders(dimLevel, data, village, dayTime);
@@ -1400,7 +1428,7 @@ public final class MoneteraForgeWorldManager {
             }
         }
         return new NegotiationStatus(
-                cashIc, bankIc, cfg.negotiationCostUc(),
+                cashIc, bankIc, MintOrders.cost(data.bank(), player.getUUID(), cfg.negotiationCostUc()),
                 haveLogs, reqLogs,
                 haveIron, reqIron,
                 haveFood, reqFood,
@@ -1510,6 +1538,7 @@ public final class MoneteraForgeWorldManager {
             data.economy().recordCashPaidToVillage(payFromCash);
         }
 
+        MintOrders.signed(data.bank(), player.getUUID());
         // 3. Consume all active data-driven startup supplies
         for (NegotiationRequirementRegistry.NegotiationRequirement req :
                 activeNegotiationRequirements(village.getBiomeStyle().id())) {
@@ -2591,6 +2620,7 @@ public final class MoneteraForgeWorldManager {
         long tick = player.getServer().overworld().getGameTime();
         List<AidConstructionProject> pendingAid = new ArrayList<>(village.getAidProjects());
         village.terminatePartnership(tick);
+        village.district().endPartnership(village,data.ledger(),tick);
         if (village.isPartnered()) {
             return new ActionFeedback(false, "status.mnera.hub.not_owner");
         }

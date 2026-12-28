@@ -52,7 +52,8 @@ public final class MoneteraMod {
 
         LOGGER.info(
                 "Monetera {} initialized (SPI extensions={}, optional compat: mhera={}, ecera={}, trera={}, avera={})",
-                MoneteraApi.API_VERSION,
+                ModList.get().getModContainerById(MneraConstants.MOD_ID)
+                        .map(mod -> mod.getModInfo().getVersion().toString()).orElse("development"),
                 discoveredExtensions,
                 MheraSoftBridge.isMheraLoaded(),
                 ModList.get() != null && ModList.get().isLoaded(MneraConstants.MOD_ECERA),

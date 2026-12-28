@@ -52,7 +52,7 @@ def fixture(server, mc):
     return config, root
 
 
-def run(mc):
+def run(mc, shops=False):
     forge = mc in MC[:2]
     build = ROOT / "src" / ("forge" if forge else "neoforge") / mc / "build"
     build.mkdir(exist_ok=True)
@@ -66,8 +66,20 @@ def run(mc):
         server.mkdir(parents=True)
         (server / "eula.txt").write_text("eula=true\n")
         (server / "mnera-goods-test").touch()
+        if shops:
+            import shutil
+            (server / "mnera-commerce-test").touch()
+            mods = server / "mods"
+            mods.mkdir()
+            for name, mod in [("Machinera","mhera"), ("Chemiera","chera"), ("Transitera","trera"), ("Cultivera","cvera")]:
+                source = ROOT.parent / name / "src/forge" / mc / "build/devlibs"
+                jar = source / f"{mod}-forge-{mc}-4.1.0.jar"
+                shutil.copy2(jar,mods / jar.name)
         (server / "server.properties").write_text("server-ip=127.0.0.1\nserver-port=0\nonline-mode=false\n"
-                                                  "view-distance=4\nsimulation-distance=4\nlevel-type=minecraft:flat\n")
+                                                  "view-distance=4\nsimulation-distance=4\nlevel-type=minecraft:flat\n"
+                                                  'generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},'
+                                                  '{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],'
+                                                  '"biome":"minecraft:plains"}\n')
     else:
         # Load the production jar alone so no companion QA world overrides our fixture.
         spec = manifest["server"]
@@ -123,6 +135,9 @@ def run(mc):
     assert status == (0, 0), status
     if forge:
         assert "MNERA_GOODS_DELIVERIES_OK" in read_text(log)
+        assert "MNERA_COMMISSION_CHECKS_OK" in read_text(log)
+        if shops:
+            assert "MNERA_STORE_CHECKS_OK" in read_text(log)
     write(run_dir / "result.json", {"mc": mc, "status": "passed", "commands": report})
     print(f"{mc} goods checks passed", flush=True)
 
@@ -130,4 +145,8 @@ def run(mc):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mc", required=True, choices=MC)
-    run(parser.parse_args().mc)
+    parser.add_argument("--shops", action="store_true", help="Include sibling Forge development jars and exercise shop contracts.")
+    args = parser.parse_args()
+    if args.shops and args.mc not in MC[:2]:
+        parser.error("Use run_commerce.py for NeoForge")
+    run(args.mc,args.shops)

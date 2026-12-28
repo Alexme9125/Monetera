@@ -1,5 +1,6 @@
 package com.monetera.mnera.menu;
 
+import com.monetera.mnera.village.MintPress;
 import com.monetera.mnera.MneraRegistries;
 import com.monetera.mnera.blockentity.MintMachineBlockEntity;
 import com.monetera.mnera.core.TriModePowerMath;
@@ -47,8 +48,18 @@ public final class MintMachineMenu extends AbstractContainerMenu {
         addDataSlots(data);
 
         // Slot 0 & 1: Metal / Alloy inputs
-        addSlot(new Slot(container, MintMachineBlockEntity.SLOT_INPUT_0, 38, 26));
-        addSlot(new Slot(container, MintMachineBlockEntity.SLOT_INPUT_1, 58, 26));
+        addSlot(new Slot(container, MintMachineBlockEntity.SLOT_INPUT_0, 38, 26) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return MintPress.accepts(stack, false);
+            }
+        });
+        addSlot(new Slot(container, MintMachineBlockEntity.SLOT_INPUT_1, 58, 26) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return MintPress.accepts(stack, false);
+            }
+        });
 
         // Slot 2: Minted Coin output (extract only)
         addSlot(new Slot(container, MintMachineBlockEntity.SLOT_OUTPUT, 112, 26) {

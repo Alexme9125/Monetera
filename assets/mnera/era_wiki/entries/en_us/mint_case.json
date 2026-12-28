@@ -1,0 +1,47 @@
+{
+  "id": "mint_case",
+  "category": "currency",
+  "order": 110,
+  "title": "Sealed mint case",
+  "summary": "The contractor returns this case to the bank for inspection. It has no cash value.",
+  "icon": "mnera:mint_case",
+  "tags": [
+    "mnera",
+    "mint_case",
+    "mint",
+    "Sealed mint case"
+  ],
+  "item_bindings": [
+    "mnera:mint_case"
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "First partnership",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "Sneak-use an unsigned mayor. The bank supplies your first blank at no cost. Use the sealed case on the mayor with your main hand to cover your first signing fee. You still need the logs, iron and food.",
+            "Put a §<link;mnera:bank_blank#overview;bank mint blank> in either input of a primitive or industrial mint. A hopper can extract the §<link;mnera:mint_case#overview;sealed mint case>. Extraction does not issue currency.",
+            "Lost the first blank or case? Sneak-use the mayor with paper. Request later replacements at the hub. This voids the old serial. Each job pays once."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commission",
+      "title": "Further commissions",
+      "blocks": [
+        {
+          "type": "bullets",
+          "items": [
+            "After signing, sneak-use the §<link;mnera:cooperation_hub#overview;Village Cooperation Hub> to request a bank commission. A routine order takes one gold ingot and one iron ingot. On acceptance the bank credits you 39 UC and the village 11 UC.",
+            "A village upgrade or the first completion of a building of a given type and size can unlock a development order. Supply four gold and four iron ingots. Use the industrial mint. The bank credits you 164 UC and the village 36 UC. Both orders draw on the same weekly issue limit.",
+            "Hold the case and use the bank page of the issuing village’s hub. You can hold one commission at a time."
+          ]
+        }
+      ]
+    }
+  ]
+}

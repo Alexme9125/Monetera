@@ -3,7 +3,7 @@
   "category": "machines",
   "order": 10,
   "title": "Primitive Minting Machine",
-  "summary": "Fuel-fired early-game mechanical coin press that stamps pure-Vanilla 1x to 100x denominations at 1.5x base duration.",
+  "summary": "Burns furnace fuel for first and routine commissions.",
   "icon": "mnera:primitive_mint_machine",
   "tags": [
     "mnera",
@@ -22,7 +22,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "The §<item;mnera:primitive_mint_machine> is a fuel-fired mechanical press crafted from standard Vanilla materials. It burns furnace fuels to stamp Copper, Iron, Gold, and Emeralds into 1x to 100x Universal Currency without any electrical grid, and later upgrades into the electric §<link;mnera:mint_machine#overview;Industrial Minting Machine>."
+          "text": "Burns furnace fuel for first and routine commissions. Place a §<link;mnera:bank_blank#overview;bank mint blank> in either input. Return the §<link;mnera:mint_case#overview;sealed mint case> for inspection."
         },
         {
           "type": "table",
@@ -36,24 +36,20 @@
               "Solid furnace fuel (ticks down only while actively pressing a valid recipe)"
             ],
             [
-              "Inventory layout (4 slots)",
-              "2 metal input slots, 1 coin output slot, and 1 fuel slot"
+              "Processing slots",
+              "Two blank inputs and one case output. The press processes one order at a time."
             ],
             [
-              "Supported denominations",
-              "Pure-Vanilla 1x, 5x, 10x, 20x, 50x, and 100x recipes only"
-            ],
-            [
-              "Pressing speed",
-              "1.5x Industrial Mint base duration (90 to 210 ticks per cycle)"
+              "First and routine jobs",
+              "180 ticks (9 seconds)"
             ],
             [
               "Grid and slot limits",
               "No FE cable input, no upgrade slots, and no terminal charging slot"
             ],
             [
-              "Sided hopper & comparator I/O",
-              "Top: inputs; Sides: inputs + fuel; Bottom: coin output + empty bucket; comparator 0 to 15"
+              "Hoppers",
+              "Feed blanks from above and collect sealed cases from below."
             ]
           ]
         },
@@ -66,60 +62,14 @@
     },
     {
       "id": "recipes_and_fuel",
-      "title": "Supported coin recipes and fuel burn times",
+      "title": "Orders and replacements",
       "blocks": [
-        {
-          "type": "table",
-          "headers": [
-            "Denomination",
-            "Ingredients",
-            "Output",
-            "Pressing duration"
-          ],
-          "rows": [
-            [
-              "Universal Currency (1x) / Coin",
-              "1x Copper Ingot (#ingots/copper)",
-              "2 coins (2 UC)",
-              "90 ticks (4.5s)"
-            ],
-            [
-              "Universal Currency (5x)",
-              "1x Iron Ingot (#ingots/iron)",
-              "1 coin (5 UC)",
-              "120 ticks (6.0s)"
-            ],
-            [
-              "Universal Currency (10x)",
-              "2x Iron Ingot (1 + 1 across input slots)",
-              "1 coin (10 UC)",
-              "150 ticks (7.5s)"
-            ],
-            [
-              "Universal Currency (20x)",
-              "1x Gold Ingot (#ingots/gold)",
-              "1 coin (20 UC)",
-              "150 ticks (7.5s)"
-            ],
-            [
-              "Universal Currency (50x)",
-              "1x Gold Ingot + 1x Iron Ingot",
-              "1 coin (50 UC)",
-              "180 ticks (9.0s)"
-            ],
-            [
-              "Universal Currency (100x)",
-              "2x Gold Ingot + 1x Emerald (#gems/emerald)",
-              "1 coin (100 UC)",
-              "210 ticks (10.5s)"
-            ]
-          ]
-        },
         {
           "type": "bullets",
           "items": [
-            "Burn durations match standard furnace fuels. Overworld Planks or Logs last 300 ticks, Coal or Charcoal 1,600 ticks, Blaze Rods 2,400 ticks, Dried Kelp Blocks 4,000 ticks, Coal Blocks 16,000 ticks, and Lava Buckets 20,000 ticks (returning an empty Bucket).",
-            "Inserting Diamonds, Netherite, or modded metals such as Tin or Bronze displays a Requires Industrial Mint notice and pauses ignition so fuel is never wasted."
+            "Sneak-use an unsigned mayor. The bank supplies your first blank at no cost. Use the sealed case on the mayor with your main hand to cover your first signing fee. You still need the logs, iron and food.",
+            "Lost the first blank or case? Sneak-use the mayor with paper. Request later replacements at the hub. This voids the old serial. Each job pays once.",
+            "Burn durations match standard furnace fuels. Overworld Planks or Logs last 300 ticks, Coal or Charcoal 1,600 ticks, Blaze Rods 2,400 ticks, Dried Kelp Blocks 4,000 ticks, Coal Blocks 16,000 ticks, and Lava Buckets 20,000 ticks (returning an empty Bucket)."
           ]
         }
       ]

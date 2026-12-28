@@ -1,5 +1,6 @@
 package com.monetera.mnera.forge.gui;
 
+import com.monetera.mnera.village.MintPress;
 import com.monetera.mnera.forge.MneraForgeRegistries;
 import com.monetera.mnera.forge.block.PrimitiveMintMachineBlockEntity;
 import com.monetera.mnera.forge.util.ForgeCompat;
@@ -53,8 +54,18 @@ public class PrimitiveMintMachineMenu extends AbstractContainerMenu {
         this.data = be != null ? be.dataAccess : new SimpleContainerData(5);
 
         // Input slots: Slot 0 (38, 22), Slot 1 (58, 22)
-        addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_INPUT_0, 38, 22));
-        addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_INPUT_1, 58, 22));
+        addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_INPUT_0, 38, 22) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return MintPress.accepts(stack, true);
+            }
+        });
+        addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_INPUT_1, 58, 22) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return MintPress.accepts(stack, true);
+            }
+        });
 
         // Output coin slot: Slot 2 (114, 22) — extract only
         addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_OUTPUT, 114, 22) {

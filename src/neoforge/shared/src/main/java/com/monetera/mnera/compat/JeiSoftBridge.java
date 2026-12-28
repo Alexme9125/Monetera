@@ -21,11 +21,11 @@ public final class JeiSoftBridge {
 
     /** Returns all currently active Industrial Minting Machine recipes (server-synced when connected). */
     public static List<MintRecipe> activeMintRecipes() {
-        return MneraDataLoader.clientMintRecipes().activeRecipes(MneraNative::isModLoaded);
+        return com.monetera.mnera.village.MintOrders.recipes(false);
     }
 
     /** Returns all currently active Primitive Minting Machine recipes ({@code primitiveAllowed == true}). */
     public static List<MintRecipe> activePrimitiveMintRecipes() {
-        return MneraDataLoader.clientMintRecipes().getPrimitiveRecipes(MneraNative::isModLoaded);
+        return com.monetera.mnera.village.MintOrders.recipes(true);
     }
 }

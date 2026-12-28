@@ -3,7 +3,7 @@
   "category": "machines",
   "order": 20,
   "title": "Industrial Minting Machine",
-  "summary": "Pure-electric coin press powered by FE or batteries that unlocks all 9 denominations, modded alloys, terminal charging, and machine upgrades.",
+  "summary": "Powered mint for bank blanks, including development orders. Also charges commercial terminals.",
   "icon": "mnera:mint_machine",
   "tags": [
     "mnera",
@@ -24,7 +24,7 @@
       "blocks": [
         {
           "type": "paragraph",
-          "text": "The §<item;mnera:mint_machine> upgrades a §<link;mnera:primitive_mint_machine#overview;Primitive Minting Machine> into a pure-electric press capable of minting all 9 Universal Currency denominations (1x to 1000x) from both Vanilla metals and modded alloys. It accepts FE cables or electric batteries in its battery slot and does not burn solid fuel. Its crafting recipe adapts automatically, using Iron Plates, an Electric Motor, Basic Circuits, and a Basic Machine Casing when Machinera is loaded, or Iron Blocks, a Diamond, Redstone Blocks, Gold Ingots, and a Piston in standalone Vanilla."
+          "text": "Powered mint for bank blanks, including development orders. Also charges commercial terminals. Place a §<link;mnera:bank_blank#overview;bank mint blank> in either input. Return the §<link;mnera:mint_case#overview;sealed mint case> for inspection."
         },
         {
           "type": "table",
@@ -38,8 +38,16 @@
               "Input up to 128 FE/t, capacity 64,000 FE"
             ],
             [
-              "Inventory layout (9 slots)",
-              "2 order-independent metal input slots, 1 coin output slot, 1 battery discharge slot, 1 terminal charger slot, and 4 upgrade slots"
+              "Processing slots",
+              "Two blank inputs and one case output. The press processes one order at a time."
+            ],
+            [
+              "First and routine jobs",
+              "4,800 FE / 120 ticks"
+            ],
+            [
+              "Development jobs",
+              "19,200 FE / 480 ticks"
             ],
             [
               "Terminal charging priority",
@@ -50,8 +58,8 @@
               "Machinera Overclocker, I/O, Energy Storage, Ejector, Advanced Ejector, Pulling, and Advanced Pulling Upgrades"
             ],
             [
-              "Sided hopper & comparator I/O",
-              "Top: mint inputs; Sides: inputs + batteries; Bottom: minted coins + depleted batteries; comparator 0 to 15"
+              "Hoppers",
+              "Feed blanks from above and collect sealed cases from below."
             ]
           ]
         },
@@ -94,9 +102,8 @@
         {
           "type": "bullets",
           "items": [
-            "Beyond the 6 Vanilla recipes, the Industrial Minting Machine unlocks 200x (Diamond + Gold, or Advanced Alloy + Diamond), 500x (Netherite Scrap + Gold, or Netherite Ingot), and 1000x (Netherite + Diamond, or Iridium + Advanced Alloy), plus Tin, Bronze, Silver, Steel, Refined Iron, and Mixed Metal Ingot routes detailed on each coin page.",
-            "Every minted coin adds its face value to the money supply. Sustained minting can raise §<link;mnera:economy_overview#overview;Market CPI> at the weekly close.",
-            "When Machinera is installed, 1x recipes output §<item;mhera:coin> and the Metal Former iron-casing coin cutting recipe is disabled by default (disableMheraMetalFormerCoinRecipe in config/mnera/general.json)."
+            "After signing, sneak-use the §<link;mnera:cooperation_hub#overview;Village Cooperation Hub> to request a bank commission. A routine order takes one gold ingot and one iron ingot. On acceptance the bank credits you 39 UC and the village 11 UC.",
+            "A village upgrade or the first completion of a building of a given type and size can unlock a development order. Supply four gold and four iron ingots. Use the industrial mint. The bank credits you 164 UC and the village 36 UC. Both orders draw on the same weekly issue limit."
           ]
         }
       ]

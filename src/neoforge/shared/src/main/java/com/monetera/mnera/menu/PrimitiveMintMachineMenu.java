@@ -1,5 +1,6 @@
 package com.monetera.mnera.menu;
 
+import com.monetera.mnera.village.MintPress;
 import com.monetera.mnera.MneraRegistries;
 import com.monetera.mnera.blockentity.PrimitiveMintMachineBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -49,8 +50,18 @@ public final class PrimitiveMintMachineMenu extends AbstractContainerMenu {
         addDataSlots(data);
 
         // Slot 0 & 1: Metal inputs
-        addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_INPUT_0, 38, 22));
-        addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_INPUT_1, 58, 22));
+        addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_INPUT_0, 38, 22) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return MintPress.accepts(stack, true);
+            }
+        });
+        addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_INPUT_1, 58, 22) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return MintPress.accepts(stack, true);
+            }
+        });
 
         // Slot 2: Minted Coin output (extract only)
         addSlot(new Slot(container, PrimitiveMintMachineBlockEntity.SLOT_OUTPUT, 114, 22) {

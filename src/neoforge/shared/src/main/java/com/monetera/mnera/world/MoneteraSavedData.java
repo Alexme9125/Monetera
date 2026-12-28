@@ -30,6 +30,7 @@ import com.monetera.mnera.village.SpawnMarker;
 import com.monetera.mnera.village.SupplyCycleClock;
 import com.monetera.mnera.village.VillageEmploymentStats;
 import com.monetera.mnera.village.VillageLevelTable;
+import com.monetera.mnera.village.MintOrders;
 import com.monetera.mnera.village.VillageRecord;
 import com.monetera.mnera.village.VillageTradeOrder;
 import com.monetera.mnera.village.WorkplaceArchetype;
@@ -331,6 +332,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
                 }
             }
         }
+        if (MintOrders.restoreSigners(data.bank(),data.villages.values())) data.setDirty();
         data.syncMacroAccountTotals();
         data.economy.finishLoadingAccounts();
         return data;
@@ -577,6 +579,7 @@ public final class MoneteraSavedData extends MneraSavedDataBase {
         empTag.putString("profs_json", JsonLite.toJson(new LinkedHashMap<>(es.activeProfessionCounts())));
         empTag.putLong("scan_tick", es.lastScanTick());
         t.put("employment", empTag);
+        v.saveDistrict();
         if (!v.getExtensions().isEmpty()) {
             putLargeString(t, "extensions_json", v.extensionsToJson());
         }

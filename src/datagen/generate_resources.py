@@ -1069,6 +1069,13 @@ def generate(target: str, destination: Path) -> int:
             )
             item_definition(coin_name)
 
+        for part, texture in (("bank_blank", "coin_1"), ("mint_case", "coin_100")):
+            asset(f"models/item/{part}", {
+                "parent": "minecraft:item/generated",
+                "textures": {"layer0": "minecraft:item/paper" if part == "bank_blank" else "minecraft:item/book", "layer1": mod("item/" + texture)},
+            })
+            item_definition(part)
+
         # Communication Terminal + Empty variant model
         comm_model: dict = {
             "parent": "minecraft:item/generated",

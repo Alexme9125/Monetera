@@ -14,8 +14,7 @@ import java.util.List;
 
 /**
  * Optional Wikiera {@link EraRecipeProvider} Java SPI exposing Monetera's dynamic Primitive
- * Minting and Industrial Minting recipes (including custom legal tender outputs and datapack/SPI
- * recipe extensions). Strictly isolated in {@code compat/wikiera/}.
+ * Minting and Industrial Minting recipes for bank commissions. Strictly isolated in {@code compat/wikiera/}.
  */
 public final class MneraRecipeProvider implements EraRecipeProvider {
 
