@@ -161,6 +161,10 @@ def audit_jar(name: str, jar_path: Path, mods_toml_path: str, is_forge: bool, is
             issues.append(f"[{name}] Missing {mods_toml_path}")
         else:
             toml_text = zf.read(mods_toml_path).decode("utf-8")
+            icon_key = "iconFile" if name == "neoforge-26.2" else "logoFile"
+            icons = re.findall(r'(?m)^\s*(iconFile|logoFile)\s*=\s*"([^"]*)"', toml_text)
+            if icons != [(icon_key, "logo.png")]:
+                issues.append(f"[{name}] Expected {icon_key} for logo.png, found {icons}")
             unexpanded = re.findall(r"\$\{[^}]+\}", toml_text)
             if unexpanded:
                 issues.append(f"[{name}] Unexpanded template vars in {mods_toml_path}: {unexpanded}")

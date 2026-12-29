@@ -88,6 +88,7 @@ tasks.named('processResources') {
             expand version: project.version,
                     neoForgeVersion: neoForgeVersion,
                     minecraftVersion: minecraftVersion,
+                    iconKey: minecraftVersion == '26.2' ? 'iconFile' : 'logoFile',
                     mheraVersion: mheraVersion,
                     loaderMetadata: loaderMetadata
         }

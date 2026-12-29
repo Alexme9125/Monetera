@@ -26,6 +26,11 @@ def main() -> int:
     args = ap.parse_args()
 
     repo = pathlib.Path(args.repo).resolve()
+    version = next(
+        line.split("=", 1)[1].strip()
+        for line in (repo / "gradle.properties").read_text(encoding="utf-8").splitlines()
+        if line.startswith("mod_version=")
+    )
     mode_slug = "with-mhera" if args.with_mhera else "standalone"
     run_rel = args.run_rel or f"build/smoke-{mode_slug}"
     run_dir = repo / "src" / "forge" / args.mc / run_rel
@@ -130,7 +135,7 @@ def main() -> int:
     expect_mhera = "true" if args.with_mhera else "false"
     checks = [
         ("booted", "Done (" in full),
-        ("mnera_init", f"Monetera (Forge {args.mc}) initialized" in full),
+        ("mnera_init", f"Monetera {version} (Forge {args.mc}) initialized" in full),
         (f"mhera_flag_{expect_mhera}", f"mhera={expect_mhera}" in full),
         ("data_reloaded", "Monetera data reloaded:" in full),
         ("cmd_status", f"[MNERA] Machinera={expect_mhera}" in full),

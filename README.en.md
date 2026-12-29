@@ -72,7 +72,7 @@ Progression rules, treasury formulas, and building specifications are documented
 
 ## Commands and customization
 
-Servers provide `/mnera` subcommands for market diagnostics and village administration (including `/mnera status`, `/mnera cpi`, `/mnera season`, `/mnera villages`, `/mnera goods inspect <id>`, `/mnera goods audit`, and operator reload or management commands).
+Servers provide `/mnera` subcommands for market diagnostics and village administration (including `/mnera status`, `/mnera cpi`, `/mnera season`, `/mnera villages`, `/mnera goods inspect <id>`, `/mnera goods audit`, and operator commands for minting coins, expanding villages and reloading configuration).
 
 Modpack authors and addon developers can extend trade catalogs and economic rules through external configuration, datapacks, or Java interfaces.
 

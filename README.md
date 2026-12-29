@@ -74,7 +74,7 @@
 
 ## 指令与自定义扩展
 
-服务器提供 `/mnera` 命令用于查看宏观行情与管理合作村庄（如 `status`、`cpi` 与 `season` 状态查询，`villages`、`goods inspect <ID>` 与 `goods audit` 诊断，以及管理员重载与调试子命令）。
+服务器提供 `/mnera` 命令用于查看宏观行情与管理合作村庄（如 `status`、`cpi` 与 `season` 状态查询，`villages`、`goods inspect <ID>` 与 `goods audit` 诊断，以及限管理员使用的铸币、村庄扩建和重新加载配置等命令）。
 
 整合包作者与附属开发者可通过外部配置、数据包或 Java 接口扩展贸易与金融机制。
 
